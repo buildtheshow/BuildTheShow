@@ -33039,7 +33039,7 @@ See you soon!
       const ids = `mat-shared-${type}`;
       detailHtml = `<div class="mat-shared-link-panel"><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button></li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</div>`;
     } else if (organization === 'by_role') {
-      detailHtml = characters.length ? materialRows(type) : '<div class="materials-empty">Add roles in Characters &amp; Roles before adding role-specific sides or music.</div>';
+      detailHtml = characters.length ? materialRows(type) : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
     } else {
       detailHtml = '<div class="materials-empty">No link is needed. Have sides, music, or dance instructions ready to hand out at the audition.</div>';
     }
