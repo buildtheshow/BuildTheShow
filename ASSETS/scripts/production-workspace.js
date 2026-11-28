@@ -27259,7 +27259,7 @@ See you soon!
   }
 
   function _createAudSetupController() {
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerView: 'timeline', plannerZoom: 2, plannerViewport: null, plannerLane: '', plannerFilter: '', plannerSelection: '', plannerSlotScope: '', plannerManage: false, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerView: 'timeline', plannerZoom: null, plannerViewport: null, plannerLane: '', plannerFilter: '', plannerSelection: '', plannerSlotScope: '', plannerManage: false, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
     const sections = ['Audition type', 'Booking type', 'Dates & location', null, 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
@@ -27996,9 +27996,15 @@ See you soon!
       return `ap-dayplanner-${escapeId(record.id + '-' + index)}`;
     }
 
+    function setDayplannerDate(date) {
+      if (date === state.plannerDate) return;
+      state.plannerDate = date;
+      state.plannerZoom = null;
+    }
+
     function openDayplanner(record, index) {
       flushDraft(record);
-      state.plannerDate = ensureDays(record)[index].date || '';
+      setDayplannerDate(ensureDays(record)[index].date || '');
       state.plannerLane = dayplannerCardId(record, index);
       state.plannerManage = true;
       state.plannerFilter = '';
@@ -28068,12 +28074,25 @@ See you soon!
     }
 
     const dayplannerZoomLevels = [
-      { step: 60, scale: 1, label: '1 hour' },
-      { step: 30, scale: 2, label: '30 minutes' },
-      { step: 15, scale: 4, label: '15 minutes' },
-      { step: 10, scale: 6, label: '10 minutes' },
-      { step: 5, scale: 8, label: '5 minutes' },
+      { step: 60, scale: 1 },
+      { step: 30, scale: 2 },
+      { step: 15, scale: 4 },
+      { step: 10, scale: 6 },
+      { step: 5, scale: 8 },
     ];
+
+    function dayplannerZoomScale(step) {
+      const preset = dayplannerZoomLevels.find(level => level.step === step);
+      if (preset) return preset.scale;
+      const finer = dayplannerZoomLevels.find(level => level.step < step);
+      const coarser = dayplannerZoomLevels.findLast(level => level.step > step);
+      if (finer && coarser) {
+        const progress = (coarser.step - step) / (coarser.step - finer.step);
+        return coarser.scale + progress * (finer.scale - coarser.scale);
+      }
+      const nearest = finer || coarser;
+      return nearest.scale * nearest.step / step;
+    }
 
     function dayplannerSharedBreaks(lanes) {
       const ranges = new Map();
@@ -28098,13 +28117,23 @@ See you soon!
     function dayplannerTimeline(lanes, displayColumns, selected, matches) {
       const scheduled = lanes.filter(lane => lane.day.date && lane.start !== null && lane.end !== null && lane.start < lane.end);
       if (!scheduled.length) return '<p class="ap-setup-note">Set audition hours to see the timeline.</p>';
-      const zoom = dayplannerZoomLevels[state.plannerZoom];
-      const start = Math.floor(Math.min(...scheduled.map(lane => lane.start)) / zoom.step) * zoom.step;
-      const end = Math.ceil(Math.max(...scheduled.map(lane => lane.end)) / zoom.step) * zoom.step;
+      const slotLengths = scheduled.filter(lane => lane.slots.length).map(lane => Number(lane.record.slot ?? 10));
+      const defaultStep = slotLengths.length ? Math.min(...slotLengths) : 15;
+      const step = state.plannerZoom ?? defaultStep;
+      const steps = [...new Set([...dayplannerZoomLevels.map(level => level.step), defaultStep, step])].sort((a, b) => b - a);
+      const zoomIndex = steps.indexOf(step);
+      const coarser = steps[zoomIndex - 1];
+      const finer = steps[zoomIndex + 1];
+      const scale = dayplannerZoomScale(step);
+      const label = step === 60 ? '1 hour' : step === 1 ? '1 minute' : `${step} minutes`;
+      const firstStart = Math.min(...scheduled.map(lane => lane.start));
+      const start = dayplannerZoomLevels.some(level => level.step === step) ? Math.floor(firstStart / step) * step : firstStart;
+      const tickCount = Math.ceil((Math.max(...scheduled.map(lane => lane.end)) - start) / step);
+      const end = start + tickCount * step;
       const clock = minute => auditionSlotClock(minute % 1440);
       const formatRange = (from, to) => BTSFormatTimeRange(clock(from), clock(to));
-      const ticks = Array.from({ length: (end - start) / zoom.step + 1 }, (_, index) => {
-        const minute = index * zoom.step;
+      const ticks = Array.from({ length: tickCount + 1 }, (_, index) => {
+        const minute = index * step;
         return `<span style="--ap-minute-offset:${minute}">${e(BTSFormatTime(clock(start + minute)))}</span>`;
       }).join('');
       const heads = displayColumns.map(lane => {
@@ -28127,7 +28156,7 @@ See you soon!
           const length = event.end - event.start;
           const status = { block: 'Blocked', break: 'Break', 'drop-in': 'Drop-in' }[event.status];
           const callLabel = group && event.slot ? `Call ${++callNumber}` : '';
-          const text = length * zoom.scale >= 17 ? status || callLabel || BTSFormatTime(clock(event.start)) : '';
+          const text = length * scale >= 17 ? status || callLabel || BTSFormatTime(clock(event.start)) : '';
           const attrs = `class="ap-setup-timeline-event" data-status="${event.status}" data-overlaps="${matches.has(event)}" data-source="${event === selected}" style="--ap-minute-offset:${event.start - start};--ap-minute-length:${length}"`;
           const range = formatRange(event.start, event.end);
           const label = e(`${lane.name}, ${range}${status ? ', ' + status : ''}`);
@@ -28139,15 +28168,15 @@ See you soon!
         return `<div class="ap-setup-timeline-lane" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
       }).join('');
       const sharedBands = shared.spans.map(({ start: from, end: to }) => `<div class="ap-setup-timeline-shared-break" style="--ap-minute-offset:${from - start};--ap-minute-length:${to - from}" title="${e(formatRange(from, to))}">
-        ${(to - from) * zoom.scale >= 20 ? `<span>Shared break · ${e(formatRange(from, to))}</span>` : ''}
+        ${(to - from) * scale >= 20 ? `<span>Shared break · ${e(formatRange(from, to))}</span>` : ''}
       </div>`).join('');
       return `<div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
-        <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" aria-label="Zoom out"${state.plannerZoom === 0 ? ' disabled' : ''}>−</button>
-        <span aria-live="polite">Time marks every <strong>${zoom.label}</strong></span>
-        <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" aria-label="Zoom in"${state.plannerZoom === dayplannerZoomLevels.length - 1 ? ' disabled' : ''}>+</button>
+        <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
+        <span aria-live="polite">Time marks every <strong>${label}</strong></span>
+        <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
       </div>
-      <div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${zoom.scale}" data-timeline-date="${e(state.plannerDate)}">
-        <div class="ap-setup-timeline" data-hourly="${zoom.step === 60}" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${zoom.scale}px;--ap-tick-size:${zoom.step}">
+      <div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
+        <div class="ap-setup-timeline" data-hourly="${step === 60}" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${scale}px;--ap-tick-size:${step}">
           <div class="ap-setup-timeline-corner" aria-hidden="true"></div>${heads}
           <div class="ap-setup-timeline-axis" aria-hidden="true">${ticks}</div>
           <div class="ap-setup-timeline-plot">${columns}${sharedBands}</div>
@@ -28202,7 +28231,7 @@ See you soon!
         return;
       }
       const dates = [...byDate.keys()].sort((a, b) => a && b ? a.localeCompare(b) : Number(!a) - Number(!b));
-      if (!byDate.has(state.plannerDate)) state.plannerDate = dates[0];
+      if (!byDate.has(state.plannerDate)) setDayplannerDate(dates[0]);
       const lanes = dayplannerLanes(byDate.get(state.plannerDate), comparison);
       const displayColumns = dayplannerColumns(lanes);
       const active = lanes.find(lane => lane.id === state.plannerLane) || lanes[0];
@@ -28296,7 +28325,7 @@ See you soon!
         focus(selector);
       };
       host.querySelectorAll('[data-planner-date][aria-pressed="false"]').forEach(button => button.onclick = () => {
-        state.plannerDate = button.dataset.plannerDate;
+        setDayplannerDate(button.dataset.plannerDate);
         state.plannerSelection = state.plannerFilter = '';
         state.plannerSlotScope = '';
         timeline?.scrollTo(0, 0);
@@ -28307,8 +28336,8 @@ See you soon!
         state.plannerSlotScope = '';
         rerender(`[data-planner-view="${state.plannerView}"]`);
       });
-      host.querySelectorAll('[data-planner-zoom]').forEach(button => button.onclick = () => {
-        state.plannerZoom += Number(button.dataset.plannerZoom);
+      host.querySelectorAll('[data-planner-zoom]:enabled').forEach(button => button.onclick = () => {
+        state.plannerZoom = Number(button.dataset.zoomStep);
         renderDayplanner(comparison);
         const same = host.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
         (same || host.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
