@@ -28089,7 +28089,7 @@ See you soon!
       const spans = [];
       for (const { start, end } of shared.sort((a, b) => a.start - b.start)) {
         const previous = spans.at(-1);
-        if (previous && start <= previous.end) previous.end = Math.max(previous.end, end);
+        if (previous && start < previous.end) previous.end = Math.max(previous.end, end);
         else spans.push({ start, end });
       }
       return { spans, events: new Set(shared.map(({ start, end }) => `${start}-${end}`)) };
