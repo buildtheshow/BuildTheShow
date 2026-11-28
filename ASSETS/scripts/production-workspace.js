@@ -28155,6 +28155,29 @@ See you soon!
       </div>`;
     }
 
+    function dayplannerDateButton(date, entries, selected) {
+      const colours = [...new Set(entries.map(({ record }) => colour(record)))];
+      const stops = colours.map((accent, index) =>
+        `${accent} ${index * 100 / colours.length}% ${(index + 1) * 100 / colours.length}%`);
+      const fill = colours.length > 1 ? `linear-gradient(to right, ${stops.join(', ')})` : colours[0];
+      const windows = entries.map(({ record, index }) => record.days[index])
+        .filter(day => day.start && day.end && timeToMins(day.start) < timeToMins(day.end));
+      const range = windows.length ? BTSFormatTimeRange(
+        auditionSlotClock(Math.min(...windows.map(day => timeToMins(day.start)))),
+        auditionSlotClock(Math.max(...windows.map(day => timeToMins(day.end))))
+      ) : '';
+      const weekday = _getAudDow(date);
+      return `<button type="button" class="ap-setup-schedule-date" data-planner-date="${e(date)}" aria-pressed="${selected}" style="--audition-schedule-accent:${colours[0]};--ap-dayplanner-date-fill:${fill}">
+        ${weekday ? `<span aria-hidden="true">${_makeAudDateBadge(date, undefined, 'span')}</span>` : ''}
+        <span class="ap-setup-schedule-date-details">
+          <strong>${weekday
+            ? `<time datetime="${e(date)}"><span aria-hidden="true">${e(weekday)}</span><span class="sr-only">${e(niceDate(date))}</span></time>`
+            : 'Dates to add'}</strong>
+          ${range ? `<span class="ap-setup-schedule-time">${e(range)}</span>` : ''}
+        </span>
+      </button>`;
+    }
+
     function renderDayplanner(comparison) {
       const host = document.getElementById('aud-dayplanner');
       if (!host) return;
@@ -28227,12 +28250,11 @@ See you soon!
           : `<p class="ap-setup-note">${affected ? 'No overlapping booking slots in this view.' : 'No booking slots for this selection.'}</p>`}
       </div>`;
       host.innerHTML = `<section class="ap-setup-dayplanner-shell">
-        <header class="ap-setup-planner-heading"><h2>Dayplanner</h2></header>
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-toolbar">
-            <label class="ap-setup-dayplanner-date">Audition day
-              <select data-planner-date>${dates.map(date => `<option value="${e(date)}"${date === state.plannerDate ? ' selected' : ''}>${e(date ? niceDate(date) : 'Dates to add')}</option>`).join('')}</select>
-            </label>
+            <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
+              ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
+            </div>
             <div class="ap-setup-dayplanner-switch" role="group" aria-label="Dayplanner view">
               <button type="button" data-planner-view="timeline" aria-pressed="${showTimeline}">Timeline</button>
               <button type="button" data-planner-view="slots" aria-pressed="${!showTimeline}">Booking slots</button>
@@ -28273,13 +28295,13 @@ See you soon!
         renderDayplanner(comparison);
         focus(selector);
       };
-      host.querySelector('[data-planner-date]').onchange = event => {
-        state.plannerDate = event.currentTarget.value;
+      host.querySelectorAll('[data-planner-date][aria-pressed="false"]').forEach(button => button.onclick = () => {
+        state.plannerDate = button.dataset.plannerDate;
         state.plannerSelection = state.plannerFilter = '';
         state.plannerSlotScope = '';
         timeline?.scrollTo(0, 0);
-        rerender('[data-planner-date]');
-      };
+        rerender('[data-planner-date][aria-pressed="true"]');
+      });
       host.querySelectorAll('[data-planner-view]').forEach(button => button.onclick = () => {
         state.plannerView = button.dataset.plannerView;
         state.plannerSlotScope = '';
