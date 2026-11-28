@@ -27703,8 +27703,9 @@ See you soon!
         ${days.map((item, dayIndex) => `<button type="button" role="tab" data-schedule-day="${dayIndex}" id="${scheduleId}-tab-${dayIndex}" aria-controls="${scheduleId}" aria-selected="${dayIndex === index}" tabindex="${dayIndex === index ? 0 : -1}">${dateLabel(item, dayIndex)}</button>`).join('')}
       </div>` : '';
       const other = otherAuditionsForDay(record, day, comparison);
+      const plannedDay = comparison.byDay.get(day);
       const selected = other.overlaps.find(overlap => overlap.key === state.selectedOverlap[record.id]) || other.overlaps[0];
-      const slots = draftDaySlots(record, day, comparison.byDay.get(day)?.slots || []);
+      const slots = draftDaySlots(record, day, plannedDay?.slots || []);
       const selectedSlots = overlappingSlots(slots, Number(record.slot ?? 10), selected);
       selectedSlots.forEach(slot => { slot.overlap = true; });
       const blockable = overlapBlockTimes(selectedSlots);
@@ -27717,8 +27718,14 @@ See you soon!
       const emptyMessage = !day.date || !hasHours
         ? 'Add a date, start time and finish time under Dates & location first.'
         : end <= start
-          ? 'Set a finish time after the start time under Dates & location to generate slots.'
+          ? 'Set a finish time after the start time under Dates & location.'
           : 'No slots fit. Check the booking length, time between appointments and breaks.';
+      const dropInHours = !hasSlots && plannedDay ? `<section class="ap-setup-drop-in-hours" aria-label="Open for drop-ins">
+        <h4>Open for drop-ins</h4>
+        ${plannedDay.windows.length ? `<ul>${plannedDay.windows.map(([from, to]) =>
+          `<li>${e(BTSFormatTimeRange(auditionSlotClock(from), auditionSlotClock(to)))}</li>`).join('')}</ul>`
+          : '<p>Scheduled breaks cover the full audition day.</p>'}
+      </section>` : '';
       const breakEditorId = `ap-setup-break-editor-${escapeId(record.id)}-${index}`;
       const addBreakButton = `<button type="button" data-add-break="${index}" aria-controls="${breakEditorId}" aria-expanded="false">+ Add break</button>`;
       const copiedBreaks = copyableBreaks(day, days[index - 1]);
@@ -27732,7 +27739,8 @@ See you soon!
                 ${hasSlots ? `<span class="ap-setup-schedule-count">${openCount} open · ${slots.length - openCount} blocked · ${slots.length} total${breaks.length ? ` · ${breaks.length} ${breaks.length === 1 ? 'break' : 'breaks'}` : ''}</span>` : ''}
               </div>
             </header>
-            ${hasSlots && !slots.length ? `<p class="ap-setup-schedule-empty">${emptyMessage}</p>` : ''}
+            ${(hasSlots ? !slots.length : !plannedDay) ? `<p class="ap-setup-schedule-empty">${emptyMessage}</p>` : ''}
+            ${dropInHours}
             ${overlapControls}
             ${slots.length || breaks.length ? `<div class="aud-block-calendar">${buildAuditionSchedulerBlockSlotsHtml(record.id, slots, index, breaks)}</div>` : ''}
             ${otherBreakControls(day, other.breaks)}
@@ -27774,7 +27782,10 @@ See you soon!
           <aside class="ap-setup-schedule-reminder">
             <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
             <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
-          </aside>` : '<p class="ap-setup-note">Cattle calls run during the advertised hours, so they do not use bookable time slots.</p>'}
+          </aside>` : `<header class="ap-setup-schedule-intro">
+            <h3>Drop-in schedule for ${e(headingName)}</h3>
+            <p>Cattle Call lets performers drop in during the open hours below. For bookable time slots, <button type="button" class="ap-setup-change-booking" data-step="1">change the booking type</button>.</p>
+          </header>`}
           ${dayTabs}
           ${card}
         </section>`;
