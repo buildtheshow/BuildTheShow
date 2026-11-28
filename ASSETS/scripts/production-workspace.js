@@ -27788,7 +27788,7 @@ See you soon!
       return `${hasSlots ? '' : `<p class="ap-setup-note">Cattle Call lets performers drop in during the open hours below. For bookable time slots, <button type="button" class="ap-setup-change-booking" data-planner-booking>change the booking type</button>.</p>`}${card}`;
     }
 
-    function dayplannerGuide() {
+    function dayplannerGuide(showTimeline = false) {
       return `
           <div class="ap-setup-schedule-guide">
             <div class="ap-setup-schedule-guide-card">
@@ -27796,20 +27796,24 @@ See you soon!
                 <h4>Block a time slot</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
               </div>
-              <p>Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.</p>
+              <p>${showTimeline
+                ? 'Tap an audition heading to open its booking slots. Tap a slot to block it, or tap it again to reopen it.'
+                : 'Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.'}</p>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-guide-heading">
                 <h4>Add a scheduled break</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
               </div>
-              <p>Choose a start and end time and we'll adjust your audition slots around it. Ideal for lunch and longer breaks.</p>
+              <p>${showTimeline
+                ? 'Choose + Add break below the timeline, pick an audition, and enter the start and end times. To share a break, copy it from another audition under Manage audition hours and breaks.'
+                : "Choose a start and end time and we'll adjust your audition slots around it. Ideal for lunch and longer breaks."}</p>
             </div>
           </div>
-          <aside class="ap-setup-schedule-reminder">
+          ${showTimeline ? '' : `<aside class="ap-setup-schedule-reminder">
             <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
             <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
-          </aside>`;
+          </aside>`}`;
     }
 
     function editor(record) {
@@ -28234,6 +28238,7 @@ See you soon!
               <button type="button" data-planner-view="slots" aria-pressed="${!showTimeline}">Booking slots</button>
             </div>
           </div>
+          ${showTimeline ? dayplannerGuide(true) : ''}
           ${selected && (showTimeline || affected || exactSlot) ? `<div class="ap-setup-dayplanner-selection">
             <div aria-live="polite"><strong>${e(selected.name)} · ${e(BTSFormatTimeRange(auditionSlotClock(selected.start), auditionSlotClock(selected.end)))}</strong>
               ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
@@ -28254,7 +28259,7 @@ See you soon!
               <div id="${active.id}" class="ap-setup-dayplanner-active">${scheduleBuilder(active.record, comparison, active.index)}</div>
             </div>
           </details>
-          ${showTimeline ? '' : '<button type="button" class="ap-setup-planner-button ap-setup-dayplanner-add-break" data-planner-quick-break>+ Add break</button>'}
+          <button type="button" class="ap-setup-planner-button ap-setup-dayplanner-add-break${showTimeline ? ' ap-setup-timeline-add-break' : ''}" data-planner-quick-break>+ Add break</button>
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
@@ -28327,17 +28332,22 @@ See you soon!
       manage.querySelector('summary').onclick = () => { state.plannerManage = !manage.open; };
       host.querySelector('[data-planner-quick-break]')?.addEventListener('click', () => {
         state.plannerManage = true;
-        if (state.plannerFilter) state.plannerLane = state.plannerFilter;
+        const breakLane = showTimeline ? selected?.lane : state.plannerFilter;
+        if (breakLane) state.plannerLane = breakLane;
         renderDayplanner(comparison);
         host.querySelector('[data-add-break]')?.click();
+        host.querySelector('[data-planner-manage-select]')?.focus();
       });
       const manageSelect = host.querySelector('[data-planner-manage-select]');
       if (manageSelect) {
         manageSelect.value = active.id;
         manageSelect.onchange = () => {
+          const editingBreak = Boolean(manage.querySelector('[data-break-editor]:not([hidden])'));
           state.plannerManage = manage.open;
           state.plannerLane = manageSelect.value;
-          rerender('[data-planner-manage-select]');
+          renderDayplanner(comparison);
+          if (editingBreak) host.querySelector('[data-add-break]')?.click();
+          focus('[data-planner-manage-select]');
         };
       }
       host.querySelector('[data-planner-block]')?.addEventListener('click', () => {
