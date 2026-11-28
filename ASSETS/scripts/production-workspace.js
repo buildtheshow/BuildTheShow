@@ -27523,7 +27523,8 @@ See you soon!
           const end = timeToMins(day.end);
           if (start >= end) continue;
 
-          const slots = plannedDaySlots(record, day);
+          const slots = draftDaySlots(record, day);
+          const blockedStarts = new Set(slots.filter(slot => getAudSlotState(slot) === 'block').map(slot => timeToMins(slot.slot_time)));
           const appointments = slots.map(slot => {
             const from = timeToMins(slot.slot_time);
             return [from, from + Number(record.slot ?? 10)];
@@ -27550,7 +27551,7 @@ See you soon!
           } else {
             appointments.forEach(window => segments.push([window]));
           }
-          const entry = { record, day, slots, segments, windows: segments.flat() };
+          const entry = { record, day, slots, segments, blockedStarts, windows: segments.flat().filter(([from]) => !blockedStarts.has(from)) };
           byDay.set(day, entry);
           if (!byDate.has(day.date)) byDate.set(day.date, []);
           byDate.get(day.date).push(entry);
@@ -27563,16 +27564,25 @@ See you soon!
       const current = comparison.byDay.get(day);
       const overlaps = [];
       const breaks = [];
-      if (!current) return { overlaps, breaks };
+      const unchangedBlocks = new Set();
+      if (!current) return { overlaps, breaks, unchangedBlocks };
+      const saved = day.overlapBlocks || {};
+      const slotStarts = new Set(current.slots.map(slot => slot.slot_time));
       for (const other of comparison.byDate.get(day.date) || []) {
         if (other.record.id === record.id) continue;
         const name = other.record.name || sessionTypeLabel(other.record.type);
         const accent = colour(other.record);
-        for (const windows of other.segments) {
-          if (!windows.some(window => current.windows.some(own => windowsOverlap(own, window)))) continue;
-          const from = windows[0][0];
-          const to = windows[windows.length - 1][1];
+        for (const segment of other.segments) {
+          const from = segment[0][0];
+          const to = segment[segment.length - 1][1];
           const key = JSON.stringify([other.record.id, other.day.id, day.date, from, to]);
+          const windows = segment.filter(([start]) => !other.blockedStarts.has(start));
+          const block = saved[key];
+          if (block?.date === day.date && block.slotTimes?.every(time => {
+            const start = timeToMins(time);
+            return slotStarts.has(time) && windows.some(window => windowsOverlap([start, start + Number(record.slot ?? 10)], window));
+          })) unchangedBlocks.add(key);
+          if (!windows.some(window => current.windows.some(own => windowsOverlap(own, window)))) continue;
           overlaps.push({ key, name, accent, from, to, windows });
         }
         for (const item of other.day.breaks || []) {
@@ -27582,12 +27592,13 @@ See you soon!
       }
       overlaps.sort((first, second) => first.from - second.from);
       breaks.sort((first, second) => first.item.start.localeCompare(second.item.start));
-      return { overlaps, breaks };
+      return { overlaps, breaks, unchangedBlocks };
     }
 
     function overlappingSlots(slots, duration, overlap) {
       if (!overlap) return [];
       return slots.filter(slot => {
+        if (getAudSlotState(slot) === 'block') return false;
         const start = timeToMins(slot.slot_time);
         return overlap.windows.some(window => windowsOverlap([start, start + duration], window));
       });
@@ -27618,16 +27629,12 @@ See you soon!
       return slots.filter(slot => !slot.taken && !booked.has(slot.id)).map(slot => slot.slot_time);
     }
 
-    function scheduleOverlapControls(day, overlaps, selected, slotCount, totalOverlapping, canBlock) {
+    function scheduleOverlapControls(day, { overlaps, unchangedBlocks }, selected, slotCount, totalOverlapping, canBlock) {
       const saved = day.overlapBlocks || {};
-      const current = saved[selected?.key];
-      const review = Object.entries(saved).filter(([key, block]) => {
-        if (key === selected?.key) return JSON.stringify(block.slotTimes) !== JSON.stringify(canBlock);
-        return !overlaps.some(overlap => overlap.key === key);
-      });
-      if (!overlaps.length && !review.length) return '';
+      const applied = Object.entries(saved);
+      if (!overlaps.length && !applied.length) return '';
       return `<section class="ap-setup-overlap" aria-label="Audition overlaps">
-        <h4>Overlapping auditions</h4>
+        ${overlaps.length ? '<h4>Overlapping auditions</h4>' : ''}
         ${overlaps.length ? `<div class="ap-setup-overlap-ranges">
           ${overlaps.map(overlap => `<button type="button" data-overlap-select="${e(overlap.key)}" aria-pressed="${overlap === selected}" style="--ap-overlap-accent:${overlap.accent}">
             <strong>${e(overlap.name)}</strong>
@@ -27637,14 +27644,12 @@ See you soon!
         </div>
         <div class="ap-setup-overlap-actions">
           <span aria-live="polite">${slotCount === null ? 'Audition hours overlap' : `${slotCount} of ${totalOverlapping} overlapping ${totalOverlapping === 1 ? 'slot' : 'slots'} in the selected range${slotCount > canBlock.length ? ' · Existing bookings will be kept' : ''}`}</span>
-          ${current
-            ? `<button type="button" data-overlap-undo="${e(selected.key)}">Undo overlap block</button>`
-            : canBlock.length ? `<button type="button" data-overlap-block="${e(selected.key)}">Block overlapping slots here</button>` : ''}
+          ${canBlock.length && !saved[selected.key] ? `<button type="button" data-overlap-block="${e(selected.key)}">Block overlapping slots here</button>` : ''}
         </div>` : ''}
-        ${review.length ? `<div class="ap-setup-overlap-review">
-          ${review.map(([key, block]) => `<div>
-            <span><strong>Review overlap block</strong> · ${e(block.name)} · ${e(BTSFormatTimeRange(block.start, block.end))}</span>
-            ${key === selected?.key ? '' : `<button type="button" data-overlap-undo="${e(key)}">Undo overlap block</button>`}
+        ${applied.length ? `<div class="ap-setup-overlap-review">
+          ${applied.map(([key, block]) => `<div>
+            <span><strong>${unchangedBlocks.has(key) ? 'Overlap block applied' : 'Review overlap block'}</strong> · ${e(block.name)} · ${e(BTSFormatTimeRange(block.start, block.end))}</span>
+            <button type="button" data-overlap-undo="${e(key)}">Undo overlap block</button>
           </div>`).join('')}
         </div>` : ''}
       </section>`;
@@ -27708,7 +27713,7 @@ See you soon!
       const other = otherAuditionsForDay(record, day, comparison);
       const plannedDay = comparison.byDay.get(day);
       const selected = other.overlaps.find(overlap => overlap.key === state.selectedOverlap[record.id]) || other.overlaps[0];
-      const slots = draftDaySlots(record, day, plannedDay?.slots || []);
+      const slots = (plannedDay?.slots || []).map(slot => ({ ...slot }));
       const duration = Number(record.slot ?? 10);
       const selectedSlots = overlappingSlots(slots, duration, selected);
       for (const overlap of other.overlaps) {
@@ -27722,7 +27727,7 @@ See you soon!
       }
       const blockable = overlapBlockTimes(selectedSlots);
       const totalOverlapping = slots.filter(slot => slot.overlapAccent).length;
-      const overlapControls = scheduleOverlapControls(day, other.overlaps, selected, hasSlots ? selectedSlots.length : null, totalOverlapping, blockable);
+      const overlapControls = scheduleOverlapControls(day, other, selected, hasSlots ? selectedSlots.length : null, totalOverlapping, blockable);
       const openCount = slots.filter(slot => getAudSlotState(slot) === 'open').length;
       const start = timeToMins(day.start);
       const end = timeToMins(day.end);
@@ -28278,7 +28283,7 @@ See you soon!
         const key = event.currentTarget.dataset.overlapBlock;
         const overlap = other.overlaps.find(item => item.key === key);
         if (!overlap) return;
-        const slots = draftDaySlots(record, day, comparison.byDay.get(day)?.slots || []);
+        const slots = comparison.byDay.get(day)?.slots || [];
         const slotTimes = overlapBlockTimes(overlappingSlots(slots, Number(record.slot ?? 10), overlap));
         if (!slotTimes.length) return;
         day.overlapBlocks ||= {};
@@ -28291,7 +28296,7 @@ See you soon!
         };
         save(record);
         render();
-        focusControl('.ap-setup-overlap-actions [data-overlap-undo]');
+        focusControl(`[data-overlap-undo="${CSS.escape(key)}"]`);
       });
       schedule.querySelectorAll('[data-overlap-undo]').forEach(button => button.onclick = () => {
         delete day.overlapBlocks[button.dataset.overlapUndo];
