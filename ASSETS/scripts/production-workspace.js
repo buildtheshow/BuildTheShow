@@ -27385,9 +27385,9 @@ See you soon!
         ensureDays(record).forEach((day, index) => {
           if (!day.date) out.push({ step: 2, key: 'date', day: index, text: 'Add a date.' });
           if (!day.start) out.push({ step: 2, key: 'start', day: index, text: 'Add a start time.' });
-          if (!day.end || day.start && day.end <= day.start) out.push({ step: 2, key: 'end', day: index, text: 'Add a finish time after the start.' });
+          if (!day.end || day.start && day.end <= day.start) out.push({ step: 2, key: 'end', day: index, text: 'Add a finish time after the start.', invalid: Boolean(day.end) });
           if (record.methods.includes('in_person') && (!day.venue?.name || !day.venue?.address)) out.push({ step: 2, key: 'venue', day: index, text: 'Choose a venue with its full address.' });
-          if (day.date && ensureDays(record).some((other, otherIndex) => otherIndex < index && other.date === day.date)) out.push({ step: 2, key: 'date', day: index, text: 'This date is already listed. Change it or remove this day.' });
+          if (day.date && ensureDays(record).some((other, otherIndex) => otherIndex < index && other.date === day.date)) out.push({ step: 2, key: 'date', day: index, text: 'This date is already listed. Change it or remove this day.', invalid: true });
         });
         if (['group', 'arrival'].includes(record.mode) && Number(record.capacity) < 1) out.push({ step: 1, key: 'capacity', text: 'Add the number of places.' });
         if (record.mode !== 'walkin' && Number(record.slot) < 1) out.push({ step: 1, key: 'slot', text: record.mode === 'group' ? 'Add the minutes per group session.' : 'Add the minutes per person.' });
@@ -28476,19 +28476,30 @@ See you soon!
     }
 
     function updateMissing(card, record) {
-      if(!card)return;
-      card.querySelectorAll('.ap-setup-missing-note').forEach(node=>node.remove());
-      const issues=missing(record);
-      const headerStatus=card.querySelector('.ap-setup-header-status');if(headerStatus){headerStatus.innerHTML=completion(record);bindNeedsAction(headerStatus,record);}
-      const editorRoot=card.querySelector('.ap-setup-editor');if(!editorRoot)return;
-      const visibleIssues=issues.filter(issue=>issue.step===state.step);
-      visibleIssues.forEach(issue=>{
-        let target;
-        if(issue.day!==undefined){target=issue.key==='venue'?editorRoot.querySelector(`[data-audition-venue="${issue.day}"]`):editorRoot.querySelector(`[data-day="${issue.day}"][data-day-field="${issue.key}"]`);}
-        else target=editorRoot.querySelector(`[data-field="${issue.key}"]`)||editorRoot.querySelector(`[data-multi="${issue.key}"]`);
-        const group=target?.closest('.ap-setup-field')||target?.closest('fieldset')||target?.parentElement;
-        if(group){const note=document.createElement('small');note.className='ap-setup-missing-note';note.innerHTML=`<span>✱</span> ${e(issue.text)}`;const title=group.querySelector(':scope > .ap-setup-field-title');(title||group).append(note);target?.setAttribute('aria-invalid','true');}
-      });
+      if (!card) return;
+      const headerStatus = card.querySelector('.ap-setup-header-status');
+      if (headerStatus) {
+        headerStatus.innerHTML = completion(record);
+        bindNeedsAction(headerStatus, record);
+      }
+      const editorRoot = card.querySelector('.ap-setup-editor');
+      if (!editorRoot) return;
+      editorRoot.querySelectorAll('.ap-setup-required-marker').forEach(marker => marker.remove());
+      for (const issue of missing(record).filter(item => item.step === state.step)) {
+        const selector = issue.day === undefined
+          ? `[data-field="${issue.key}"], [data-multi="${issue.key}"]`
+          : issue.key === 'venue' ? `[data-audition-venue="${issue.day}"]` : `[data-day="${issue.day}"][data-day-field="${issue.key}"]`;
+        const target = editorRoot.querySelector(selector);
+        const title = target?.closest('.ap-setup-field')?.querySelector(':scope > .ap-setup-field-title')
+          || target?.closest('.ap-setup-capacity')?.querySelector('h3')
+          || target?.closest('fieldset')?.querySelector(':scope > legend');
+        if (!title) continue;
+        const marker = document.createElement('span');
+        marker.className = 'ap-setup-required-marker';
+        marker.innerHTML = `<span aria-hidden="true">*</span><span class="sr-only"> ${e(issue.text)}</span>`;
+        if (issue.invalid) marker.title = issue.text;
+        title.append(marker);
+      }
     }
 
     function draftSaveStatus(id) {
