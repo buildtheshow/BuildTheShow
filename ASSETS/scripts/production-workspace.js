@@ -28125,7 +28125,7 @@ See you soon!
         const bookable = usesTimeSlots(lane.record);
         const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
         const count = lane.slots.length;
-        const unit = group ? (count === 1 ? 'call' : 'calls') : (count === 1 ? 'slot' : 'slots');
+        const unit = group ? (count === 1 ? 'group' : 'groups') : (count === 1 ? 'slot' : 'slots');
         return `<button type="button" class="ap-setup-timeline-heading" data-planner-open-lane="${e(lane.id)}" aria-label="${e(`View ${lane.label} booking slots`)}" style="--ap-lane-accent:${lane.accent}">
           <strong>${e(lane.label)}</strong>
           <span>${bookable ? `${e(lane.record.slot || '10')} min` : 'Drop-in'}</span>
@@ -28135,16 +28135,16 @@ See you soon!
       const shared = dayplannerSharedBreaks(scheduled);
       const columns = displayColumns.map(lane => {
         const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
-        let callNumber = 0;
+        let groupNumber = 0;
         const marks = lane.events.slice().sort((a, b) => a.start - b.start).map(event => {
           if (event.status === 'break' && shared.events.has(`${event.start}-${event.end}`)) return '';
           const length = event.end - event.start;
           const status = { block: 'Blocked', break: 'Break', 'drop-in': 'Drop-in' }[event.status];
-          const callLabel = group && event.slot ? `Call ${++callNumber}` : '';
-          const text = length * scale >= 17 ? status || callLabel || BTSFormatTime(clock(event.start)) : '';
+          const groupLabel = group && event.slot ? `Group ${++groupNumber}` : '';
+          const text = length * scale >= 17 ? status || groupLabel || BTSFormatTime(clock(event.start)) : '';
           const attrs = `class="ap-setup-timeline-event" data-status="${event.status}" data-overlaps="${matches.has(event)}" data-source="${event === selected}" style="--ap-minute-offset:${event.start - start};--ap-minute-length:${length}"`;
           const range = formatRange(event.start, event.end);
-          const label = e(`${lane.name}, ${range}${status ? ', ' + status : ''}`);
+          const label = e([lane.name, range, status, groupLabel].filter(Boolean).join(', '));
           if (event.status === 'break' || event.status === 'block' || !text) {
             return `<span ${attrs} title="${label}">${e(text)}</span>`;
           }
