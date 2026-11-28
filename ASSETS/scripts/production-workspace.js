@@ -28278,7 +28278,6 @@ See you soon!
       const countOpen = bookingSlots.filter(slot => getAudSlotState(slot) === 'open').length;
       const countBreaks = tileEntries.length - bookingSlots.length;
       const slotView = showTimeline ? '' : `<div class="ap-setup-dayplanner-slot-view"${filteredLane ? ` data-audition-type="${e(filteredLane.record.type)}" style="--ap-accent:${filteredLane.accent}"` : ''}>
-        ${affected || exactSlot ? '' : dayplannerGuide()}
         <div class="ap-setup-dayplanner-toolbar">
           ${exactSlot ? '' : `<label class="ap-setup-dayplanner-date">Audition <select data-planner-filter><option value="">All auditions</option>${auditionOptions(displayColumns)}</select></label>`}
           ${tileEntries.length ? `<span class="ap-setup-schedule-count">${countOpen} open · ${bookingSlots.length - countOpen} blocked · ${bookingSlots.length} total${countBreaks ? ` · ${countBreaks} ${countBreaks === 1 ? 'break' : 'breaks'}` : ''}</span>` : ''}
@@ -28297,7 +28296,7 @@ See you soon!
               <button type="button" data-planner-view="slots" aria-pressed="${!showTimeline}">Booking slots</button>
             </div>
           </div>
-          ${showTimeline ? dayplannerGuide(true) : ''}
+          ${showTimeline || (!affected && !exactSlot) ? dayplannerGuide(showTimeline) : ''}
           <details class="ap-setup-dayplanner-manage"${state.plannerManage ? ' open' : ''}>
             <summary>Manage audition hours and breaks</summary>
             <div class="ap-setup-dayplanner-manage-content">
@@ -28305,6 +28304,10 @@ See you soon!
               <div id="${active.id}" class="ap-setup-dayplanner-active">${scheduleBuilder(active.record, comparison, active.index)}</div>
             </div>
           </details>
+          <aside class="ap-setup-schedule-reminder">
+            <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
+            <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
+          </aside>
           ${selected && (showTimeline || affected || exactSlot) ? `<div class="ap-setup-dayplanner-selection">
             <div aria-live="polite"><strong>${e(selected.name)} · ${e(BTSFormatTimeRange(auditionSlotClock(selected.start), auditionSlotClock(selected.end)))}</strong>
               ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
@@ -28318,10 +28321,6 @@ See you soon!
             </div>
           </div>` : ''}
           ${showTimeline ? dayplannerTimeline(lanes, displayColumns, selected, matches) : slotView}
-          <aside class="ap-setup-schedule-reminder">
-            <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
-            <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
-          </aside>
           <button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>
           <form class="ap-setup-schedule-break-adder" id="ap-dayplanner-break-editor" data-break-editor hidden>
             ${lanes.length > 1 ? `<fieldset class="ap-setup-break-auditions">
