@@ -28018,7 +28018,7 @@ See you soon!
           }
           return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event === selected}" title="${label}">${content}</button>`;
         }).join('');
-        return `<div class="ap-setup-timeline-lane" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
+        return `<div class="ap-setup-timeline-lane" data-audition-type="${e(lane.record.type)}" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
       }).join('');
       const sharedBands = shared.spans.map(({ start: from, end: to }) => `<div class="ap-setup-timeline-shared-break" style="--ap-minute-offset:${from - start};--ap-minute-length:${to - from}" title="${e(formatRange(from, to))}">
         ${(to - from) * scale >= 20 ? `<span>Shared break · ${e(formatRange(from, to))}</span>` : ''}
