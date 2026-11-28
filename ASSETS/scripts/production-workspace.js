@@ -26031,14 +26031,14 @@ See you soon!
       const draft = draftDayIndex !== undefined;
       const timeLabel = formatSlotTime(slot.slot_time || slot.start_time || '');
       const toggle = draft
-        ? `data-draft-slot-day="${draftDayIndex}" data-draft-slot-time="${esc(slot.slot_time)}" aria-pressed="${state === 'block'}" aria-label="${esc(formatSlotTime(slot.slot_time))} blocked"`
+        ? `data-draft-slot-day="${draftDayIndex}" data-draft-slot-time="${esc(slot.slot_time)}" aria-pressed="${state === 'block'}" aria-label="${esc(formatSlotTime(slot.slot_time))} blocked${slot.overlapBlocked ? ' by an overlap' : ''}"${slot.overlapBlocked ? ' aria-disabled="true"' : ''}`
         : 'tabindex="-1"';
 
       return `
-      <div class="aud-block-slot-cell state-${esc(state)}"${draft ? '' : ` onclick="cycleAudSlotLabel('${slot.id}','${sessionId}')" title="Click to ${state === 'open' ? 'block' : 'open'} this slot"`}>
+      <div class="aud-block-slot-cell state-${esc(state)}${slot.overlap && state === 'open' ? ' ap-setup-slot-overlap' : ''}"${draft ? '' : ` onclick="cycleAudSlotLabel('${slot.id}','${sessionId}')" title="Click to ${state === 'open' ? 'block' : 'open'} this slot"`}>
         <div class="aud-block-slot-time">${draft ? draftTimeHTML(timeLabel) : buildAuditionSchedulePlaceholderTimeLabelHtml(timeLabel)}</div>
         <div class="aud-block-slot-bottom">
-          <button class="aud-block-slot-state state-${esc(state)}" type="button" ${toggle}>${esc(getAudSlotLabel(slot))}</button>
+          <button class="aud-block-slot-state state-${esc(state)}" type="button" ${toggle}>${slot.overlap && state === 'open' ? 'Overlap' : esc(getAudSlotLabel(slot))}</button>
           <div class="aud-block-slot-cap">${esc(capLabel)}</div>
         </div>
       </div>`;
@@ -27244,7 +27244,7 @@ See you soon!
   }
 
   function _createAudSetupController() {
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, datesSelfTape: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
     const sections = ['Audition type', 'Booking type', 'Dates & location', 'Schedule', 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
@@ -27463,16 +27463,16 @@ See you soon!
         </details>` : '';
       return `<section class="ap-setup-daypanel"><section class="ap-setup-date-time"><div class="ap-setup-date-row">${dayField('Date', 'date', day.date, 'date', 'navproductioncalendar.svg')}${dayField('Start time', 'start', day.start, 'text', 'time-start.svg?v=36eec9f6eb48')}${dayField('Finish time', 'end', day.end, 'text', 'time-end.svg?v=687490467c6f')}</div></section>${inPersonDetails}${videoCallDetails}</section>`;
     }
-    function usesTimeSlots(record) {
-      return record.mode !== 'walkin' && !(record.methods.length === 1 && record.methods[0] === 'self_tape');
+    function hasAuditionHours(record) {
+      return record.methods.includes('in_person') || record.methods.includes('video_call');
     }
 
-    function draftDaySlots(record, day) {
+    function usesTimeSlots(record) {
+      return hasAuditionHours(record) && record.mode !== 'walkin';
+    }
+
+    function plannedDaySlots(record, day) {
       if (!usesTimeSlots(record) || !day.date || !day.start || !day.end) return [];
-      const publishedDate = audSessions.find(session => session.id === record.id)?.date;
-      const publishedSlots = new Map((audSlots[record.id] || [])
-        .filter(slot => (slot.slot_date || publishedDate) === day.date)
-        .map(slot => [slot.slot_time, slot]));
       return buildProposedAuditionSlots(record.id, {
         id: day.id,
         date: day.date,
@@ -27482,10 +27482,111 @@ See you soon!
         buffer: record.gap,
         capacity: ['group', 'arrival'].includes(record.mode) ? record.capacity : 1,
         breaks: day.breaks,
-      }).map(slot => {
+      });
+    }
+
+    function draftDaySlots(record, day, planned = plannedDaySlots(record, day)) {
+      const publishedDate = audSessions.find(session => session.id === record.id)?.date;
+      const publishedSlots = new Map((audSlots[record.id] || [])
+        .filter(slot => (slot.slot_date || publishedDate) === day.date)
+        .map(slot => [slot.slot_time, slot]));
+      const overlapTimes = new Set(Object.values(day.overlapBlocks || {})
+        .filter(block => block.date === day.date)
+        .flatMap(block => block.slotTimes || []));
+      return planned.map(slot => {
         const published = publishedSlots.get(slot.slot_time);
         const key = day.date + '|' + slot.slot_time;
-        return { ...slot, id: published?.id, label: day.slotOverrides?.[key] ?? published?.label };
+        const overlapBlocked = overlapTimes.has(slot.slot_time);
+        const taken = Boolean(published?.booked_profile_id
+          || Date.parse(published?.reserved_until) > Date.now()
+          || Date.parse(published?.hold_expires_at) > Date.now());
+        return {
+          ...slot, id: published?.id, overlapBlocked, taken,
+          label: overlapBlocked ? 'Block' : (day.slotOverrides?.[key] ?? published?.label),
+        };
+      });
+    }
+
+    const windowsOverlap = ([start, end], [otherStart, otherEnd]) => start < otherEnd && otherStart < end;
+
+    function compareAuditionDays() {
+      const byDate = new Map();
+      const byDay = new Map();
+      for (const record of state.records) {
+        if (!hasAuditionHours(record)) continue;
+        for (const day of ensureDays(record)) {
+          if (!day.date || !day.start || !day.end) continue;
+          const start = timeToMins(day.start);
+          const end = timeToMins(day.end);
+          if (start >= end) continue;
+
+          const slots = plannedDaySlots(record, day);
+          const appointments = slots.map(slot => {
+            const from = timeToMins(slot.slot_time);
+            return [from, from + Number(record.slot ?? 10)];
+          });
+          const breaks = auditionBreakWindows(day.breaks, start, end);
+          const segments = [];
+          if (record.mode === 'appointment' || record.mode === 'walkin') {
+            let cursor = start;
+            let appointmentIndex = 0;
+            for (const [pause, resume] of [...breaks, [end, end]]) {
+              if (cursor < pause) {
+                if (record.mode === 'walkin') {
+                  segments.push([[cursor, pause]]);
+                } else {
+                  const segment = [];
+                  while (appointmentIndex < appointments.length && appointments[appointmentIndex][0] < pause) {
+                    segment.push(appointments[appointmentIndex++]);
+                  }
+                  if (segment.length) segments.push(segment);
+                }
+              }
+              cursor = Math.max(cursor, resume);
+            }
+          } else {
+            appointments.forEach(window => segments.push([window]));
+          }
+          const entry = { record, day, slots, segments, windows: segments.flat() };
+          byDay.set(day, entry);
+          if (!byDate.has(day.date)) byDate.set(day.date, []);
+          byDate.get(day.date).push(entry);
+        }
+      }
+      return { byDate, byDay };
+    }
+
+    function otherAuditionsForDay(record, day, comparison) {
+      const current = comparison.byDay.get(day);
+      const overlaps = [];
+      const breaks = [];
+      if (!current) return { overlaps, breaks };
+      for (const other of comparison.byDate.get(day.date) || []) {
+        if (other.record.id === record.id) continue;
+        const name = other.record.name || sessionTypeLabel(other.record.type);
+        const accent = colour(other.record);
+        for (const windows of other.segments) {
+          if (!windows.some(window => current.windows.some(own => windowsOverlap(own, window)))) continue;
+          const from = windows[0][0];
+          const to = windows[windows.length - 1][1];
+          const key = JSON.stringify([other.record.id, other.day.id, day.date, from, to]);
+          overlaps.push({ key, name, accent, from, to, windows });
+        }
+        for (const item of other.day.breaks || []) {
+          if (!item.start || !item.end || item.start >= item.end) continue;
+          breaks.push({ name, accent, item });
+        }
+      }
+      overlaps.sort((first, second) => first.from - second.from);
+      breaks.sort((first, second) => first.item.start.localeCompare(second.item.start));
+      return { overlaps, breaks };
+    }
+
+    function overlappingSlots(slots, duration, overlap) {
+      if (!overlap) return [];
+      return slots.filter(slot => {
+        const start = timeToMins(slot.slot_time);
+        return overlap.windows.some(window => windowsOverlap([start, start + duration], window));
       });
     }
 
@@ -27504,6 +27605,65 @@ See you soon!
       });
     }
 
+    function overlapBlockTimes(slots) {
+      const booked = new Set();
+      for (const applicant of allApplicants || []) {
+        const assignments = Array.isArray(applicant.slot_assignments) ? applicant.slot_assignments : [];
+        if (!assignments.length && applicant.slot_id) booked.add(applicant.slot_id);
+        assignments.forEach(({ slot_id: slotId }) => { if (slotId) booked.add(slotId); });
+      }
+      return slots.filter(slot => !slot.taken && !booked.has(slot.id)).map(slot => slot.slot_time);
+    }
+
+    function scheduleOverlapControls(day, overlaps, selected, slotCount, canBlock) {
+      const saved = day.overlapBlocks || {};
+      const current = saved[selected?.key];
+      const review = Object.entries(saved).filter(([key, block]) => {
+        if (key === selected?.key) return JSON.stringify(block.slotTimes) !== JSON.stringify(canBlock);
+        return !overlaps.some(overlap => overlap.key === key);
+      });
+      if (!overlaps.length && !review.length) return '';
+      return `<section class="ap-setup-overlap" aria-label="Audition overlaps">
+        <h4>Overlapping auditions</h4>
+        ${overlaps.length ? `<div class="ap-setup-overlap-ranges">
+          ${overlaps.map(overlap => `<button type="button" data-overlap-select="${e(overlap.key)}" aria-pressed="${overlap === selected}" style="--ap-overlap-accent:${overlap.accent}">
+            <strong>${e(overlap.name)}</strong>
+            <span>${e(BTSFormatTimeRange(auditionSlotClock(overlap.from), auditionSlotClock(overlap.to)))}</span>
+            ${saved[overlap.key] ? '<small>Block applied</small>' : ''}
+          </button>`).join('')}
+        </div>
+        <div class="ap-setup-overlap-actions">
+          <span aria-live="polite">${slotCount === null ? 'Audition hours overlap' : `${slotCount} ${slotCount === 1 ? 'slot overlaps' : 'slots overlap'}${slotCount > canBlock.length ? ' · Existing bookings will be kept' : ''}`}</span>
+          ${current
+            ? `<button type="button" data-overlap-undo="${e(selected.key)}">Undo overlap block</button>`
+            : canBlock.length ? `<button type="button" data-overlap-block="${e(selected.key)}">Block overlapping slots here</button>` : ''}
+        </div>` : ''}
+        ${review.length ? `<div class="ap-setup-overlap-review">
+          ${review.map(([key, block]) => `<div>
+            <span><strong>Review overlap block</strong> · ${e(block.name)} · ${e(BTSFormatTimeRange(block.start, block.end))}</span>
+            ${key === selected?.key ? '' : `<button type="button" data-overlap-undo="${e(key)}">Undo overlap block</button>`}
+          </div>`).join('')}
+        </div>` : ''}
+      </section>`;
+    }
+
+    function otherBreakControls(day, breaks) {
+      if (!breaks.length) return '';
+      return `<section class="ap-setup-overlap-breaks" aria-label="Breaks on other auditions">
+        <h4>Breaks on other auditions</h4>
+        ${breaks.map(({ name, accent, item }, index) => {
+          const alreadyAdded = (day.breaks || []).some(current => current.start === item.start && current.end === item.end);
+          const canCopy = copyableBreaks(day, { breaks: [item] }).length > 0;
+          return `<div class="ap-setup-overlap-break">
+            <span style="--ap-overlap-accent:${accent}"><strong>${e(name)} break</strong> · ${e(BTSFormatTimeRange(item.start, item.end))}</span>
+            ${canCopy
+              ? `<button type="button" data-copy-other-break="${index}">Copy break to this audition</button>`
+              : `<small>${alreadyAdded ? 'Already on this audition' : 'Outside this audition’s hours'}</small>`}
+          </div>`;
+        }).join('')}
+      </section>`;
+    }
+
     function headerDaySummary(day, undatedLabel) {
       const weekday = _getAudDow(day.date);
       const timeRange = compactTimeRange(day.start, day.end);
@@ -27518,12 +27678,11 @@ See you soon!
       </span>`;
     }
 
-    function scheduleBuilder(record) {
-      if (!usesTimeSlots(record)) {
-        return record.mode === 'walkin'
-          ? '<p class="ap-setup-note">Cattle calls run during the advertised hours, so they do not use bookable time slots.</p>'
-          : '<p class="ap-setup-note">Self-tape auditions do not need time slots.</p>';
-      }
+    function scheduleBuilder(record, comparison) {
+      if (!hasAuditionHours(record)) return record.methods.includes('self_tape')
+        ? '<p class="ap-setup-note">Self-tape auditions do not need time slots.</p>'
+        : '<p class="ap-setup-note">Choose in-person or video call auditions to plan time slots.</p>';
+      const hasSlots = usesTimeSlots(record);
       const days = ensureDays(record);
       const index = Math.min(state.activeDay[record.id] || 0, days.length - 1);
       const day = days[index];
@@ -27543,7 +27702,13 @@ See you soon!
       const dayTabs = days.length > 1 ? `<div class="ap-setup-schedule-tabs" role="tablist" aria-label="Audition days">
         ${days.map((item, dayIndex) => `<button type="button" role="tab" data-schedule-day="${dayIndex}" id="${scheduleId}-tab-${dayIndex}" aria-controls="${scheduleId}" aria-selected="${dayIndex === index}" tabindex="${dayIndex === index ? 0 : -1}">${dateLabel(item, dayIndex)}</button>`).join('')}
       </div>` : '';
-      const slots = draftDaySlots(record, day);
+      const other = otherAuditionsForDay(record, day, comparison);
+      const selected = other.overlaps.find(overlap => overlap.key === state.selectedOverlap[record.id]) || other.overlaps[0];
+      const slots = draftDaySlots(record, day, comparison.byDay.get(day)?.slots || []);
+      const selectedSlots = overlappingSlots(slots, Number(record.slot ?? 10), selected);
+      selectedSlots.forEach(slot => { slot.overlap = true; });
+      const blockable = overlapBlockTimes(selectedSlots);
+      const overlapControls = scheduleOverlapControls(day, other.overlaps, selected, hasSlots ? selectedSlots.length : null, blockable);
       const openCount = slots.filter(slot => getAudSlotState(slot) === 'open').length;
       const start = timeToMins(day.start);
       const end = timeToMins(day.end);
@@ -27559,16 +27724,18 @@ See you soon!
       const copiedBreaks = copyableBreaks(day, days[index - 1]);
       const copyBreaksButton = copiedBreaks.length ? `<button type="button" data-copy-breaks="${index}">Copy breaks from previous day</button>` : '';
       const card = `
-          <article class="ap-setup-schedule-day" id="${scheduleId}"${dayTabs ? ` role="tabpanel" aria-labelledby="${scheduleId}-tab-${index}"` : ''} style="${buildAuditionScheduleCalendarThemeStyle(colour(record))}">
+          <article class="ap-setup-schedule-day" id="${scheduleId}" data-schedule-day-index="${index}"${dayTabs ? ` role="tabpanel" aria-labelledby="${scheduleId}-tab-${index}"` : ''} style="${buildAuditionScheduleCalendarThemeStyle(colour(record))};--ap-overlap-accent:${selected?.accent || colour(record)}">
             <header>
               ${dayTabs ? '' : dateLabel(day, index)}
               <div class="ap-setup-schedule-day-actions">
                 ${copyBreaksButton}
-                <span class="ap-setup-schedule-count">${openCount} open · ${slots.length - openCount} blocked · ${slots.length} total${breaks.length ? ` · ${breaks.length} ${breaks.length === 1 ? 'break' : 'breaks'}` : ''}</span>
+                ${hasSlots ? `<span class="ap-setup-schedule-count">${openCount} open · ${slots.length - openCount} blocked · ${slots.length} total${breaks.length ? ` · ${breaks.length} ${breaks.length === 1 ? 'break' : 'breaks'}` : ''}</span>` : ''}
               </div>
             </header>
-            ${slots.length ? '' : `<p class="ap-setup-schedule-empty">${emptyMessage}</p>`}
+            ${hasSlots && !slots.length ? `<p class="ap-setup-schedule-empty">${emptyMessage}</p>` : ''}
+            ${overlapControls}
             ${slots.length || breaks.length ? `<div class="aud-block-calendar">${buildAuditionSchedulerBlockSlotsHtml(record.id, slots, index, breaks)}</div>` : ''}
+            ${otherBreakControls(day, other.breaks)}
             <section class="ap-setup-schedule-breaks">
               <div class="ap-setup-schedule-break-adder" id="${breakEditorId}" data-break-editor="${index}" hidden>
                 <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
@@ -27584,7 +27751,7 @@ See you soon!
       const headingName = auditionName.toLowerCase() === defaultName ? defaultName : auditionName;
       return `
         <section class="ap-setup-schedule-builder">
-          <header class="ap-setup-schedule-intro">
+          ${hasSlots ? `<header class="ap-setup-schedule-intro">
             <h3>Time slots for ${e(headingName)}</h3>
             <p>Here's what your audition day looks like! We've worked out your time slots based on your audition hours and audition length.</p>
           </header>
@@ -27607,13 +27774,13 @@ See you soon!
           <aside class="ap-setup-schedule-reminder">
             <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
             <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
-          </aside>
+          </aside>` : '<p class="ap-setup-note">Cattle calls run during the advertised hours, so they do not use bookable time slots.</p>'}
           ${dayTabs}
           ${card}
         </section>`;
     }
 
-    function editor(record) {
+    function editor(record, comparison) {
       const step = [0, 1, 2, 5, 3, 4, 6][state.step] ?? state.step;
       const accent = colour(record);
       let body = '';
@@ -27691,7 +27858,7 @@ See you soon!
               </div>
               </aside>`}
         </section>`;
-      } else if (step === 5) body = scheduleBuilder(record);
+      } else if (step === 5) body = scheduleBuilder(record, comparison);
       else if (step === 3) body = `<fieldset><legend>What does this audition include?</legend><div class="ap-setup-grid">${activities.map(([key,label]) => multiChoice(label,'activities',key,record.activities.includes(key))).join('')}</div></fieldset>`;
       else if (step === 4) body = `<div class="ap-setup-grid">${record.type !== 'callback' ? `<section class="aud-materials-setting ap-setup-full"><div class="aud-materials-setting-copy"><strong>Audition materials</strong><span>${isAuditionSessionMaterialsEnabled(record.id) ? 'Performers can see the materials you share for this audition.' : 'No materials will be shared for this audition.'}</span></div><label class="aud-materials-setting-toggle"><span>${isAuditionSessionMaterialsEnabled(record.id) ? 'On' : 'Off'}</span><input type="checkbox" data-materials-session="${e(record.id)}" ${isAuditionSessionMaterialsEnabled(record.id) ? 'checked' : ''} aria-label="Audition materials for ${e(record.name)} ${isAuditionSessionMaterialsEnabled(record.id) ? 'on' : 'off'}"><span class="aud-materials-setting-track" aria-hidden="true"></span></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they prepare?<textarea data-field="prep" rows="3">${e(record.prep)}</textarea></label>${record.methods.includes('self_tape') ? `<section class="ap-setup-self-tape ap-setup-full"><header><h3>Self-tape</h3><p>Give performers the filming instructions for this audition.</p></header><label class="ap-setup-field ap-setup-full"><span class="ap-setup-field-title">What should they film?</span><textarea data-field="selfTapeInstructions" rows="3" placeholder="For example: record a short song and a scene, then submit both using the link in your confirmation email.">${e(record.selfTapeInstructions || '')}</textarea></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they bring?<textarea data-field="bring" rows="2">${e(record.bring)}</textarea></label><label class="ap-setup-field">When can they leave?<select data-field="finish"><option ${record.finish==='After their appointment'?'selected':''}>After their appointment</option><option ${record.finish==='After the whole session'?'selected':''}>After the whole session</option><option ${record.finish==='When released by the team'?'selected':''}>When released by the team</option></select></label><label class="ap-setup-field ap-setup-full">Arrival instructions (sent after booking)<textarea data-field="access" rows="2" placeholder="For example: check in with our producer at the welcome desk, then wait to be called.">${e(record.access)}</textarea><span class="ap-setup-field-help">These instructions go in the booking confirmation email and do not appear on the public audition page.</span></label><p class="ap-setup-full">Add shared links to audition materials under Materials. Files stay in your own storage; set links so anyone with the link can view.</p></div>`;
       else body = applicantView(record);
@@ -27774,12 +27941,25 @@ See you soon!
         .map(day => headerDaySummary(day, 'Dates to come')).join('');
     }
 
+    function renderOverlapSummary(card, record, comparison) {
+      const summary = card.querySelector('.ap-setup-overlap-summary');
+      if (!summary) return;
+      const byDate = new Map();
+      for (const day of ensureDays(record)) {
+        const { overlaps } = otherAuditionsForDay(record, day, comparison);
+        if (overlaps.length) byDate.set(day.date, overlaps.length);
+      }
+      summary.textContent = [...byDate].sort(([first], [second]) => first.localeCompare(second))
+        .map(([date, count]) => `${count} ${count === 1 ? 'overlap' : 'overlaps'} on ${niceDate(date)}`).join(' · ');
+    }
+
     function render() {
       const host = document.getElementById('aud-sessions-list');
       if (!host || !state.loaded) return;
       const countBadge = document.getElementById('aud-session-count-badge');
       if (countBadge) countBadge.textContent = String(state.records.length);
       host.replaceChildren();
+      const comparison = compareAuditionDays();
       const toggleEditor = record => {
         const previous = state.records.find(item => item.id === state.openId);
         if (previous) flushDraft(previous);
@@ -27823,6 +28003,10 @@ See you soon!
           headerStatus.className = 'ap-setup-header-status';
           titleRow.append(nameNode, headerStatus);
           renderHeaderDates(card, record);
+          const overlapSummary = document.createElement('div');
+          overlapSummary.className = 'ap-setup-overlap-summary';
+          titleRow.parentElement.append(overlapSummary);
+          renderOverlapSummary(card, record, comparison);
         }
         const img = card.querySelector('.aud-card-type-pill img');
         if (img) { img.src = '/ASSETS/Images/Icons/' + (types.find(type=>type.value===record.type)?.icon || 'Auditions.svg'); img.style.filter = 'brightness(0) invert(1)'; }
@@ -27832,7 +28016,7 @@ See you soon!
         const edit = document.createElement('button'); edit.type='button'; edit.className='ap-setup-edit'; edit.innerHTML=editing ? 'Done' : `${cardIcon('edit-pencil.svg')}Edit`; edit.setAttribute('aria-expanded',String(editing)); edit.onclick=event=>{event.stopPropagation();toggleEditor(record);}; actions.append(edit);
         head?.append(actions);
         if (editing) {
-          card.insertAdjacentHTML('beforeend', editor(record));
+          card.insertAdjacentHTML('beforeend', editor(record, comparison));
         } else {
           const remove = document.createElement('button'); remove.type='button'; remove.className='ap-setup-delete'; remove.innerHTML=cardIcon('Bin.svg'); remove.setAttribute('aria-label',`Delete ${record.name || sessionTypeLabel(record.type)}`); remove.title='Delete audition'; remove.onclick=event=>{event.stopPropagation();deleteAudition(record);}; actions.append(remove);
           const audienceHeading = `<strong>${cardIconLabel('Who attends?', 'performer2.svg')}</strong>`;
@@ -27841,14 +28025,14 @@ See you soon!
           attendance.querySelectorAll('input').forEach(input=>input.onchange=()=>{record.audience=input.value;save(record);render();});
         }
         host.append(card);
-        if (editing) bind(card.querySelector('.ap-setup-editor'), record);
+        if (editing) bind(card.querySelector('.ap-setup-editor'), record, comparison);
         updateMissing(card,record);
       });
       const add=document.createElement('button');add.type='button';add.className='ap-setup-add';add.textContent='+ Add audition';add.onclick=addAudition;host.append(add);
       const status=document.getElementById('aud-error');if(status)status.textContent=state.error;
     }
 
-    function bind(root, record) {
+    function bind(root, record, comparison) {
       const deadline = root.querySelector('[data-field="deadline"]');
       if (deadline && !record.deadline) {
         const defaultDeadline = defaultSelfTapeDeadline(record);
@@ -27968,7 +28152,7 @@ See you soon!
         const days=ensureDays(record),first=days[0],previous=days[days.length-1],index=days.length;
         let nextDate='';
         if(previous.date){const date=new Date(previous.date+'T12:00:00');date.setDate(date.getDate()+1);nextDate=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
-        const newDay={...structuredClone(first),id:'day-'+crypto.randomUUID(),date:nextDate,breaks:[],slotOverrides:{}};
+        const newDay={...structuredClone(first),id:'day-'+crypto.randomUUID(),date:nextDate,breaks:[],slotOverrides:{},overlapBlocks:{}};
         record.days.push(newDay);
         state.datesSelfTape[record.id] = false;
         state.activeDay[record.id]=index;state.step=2;save(record);render();
@@ -28010,6 +28194,7 @@ See you soon!
         document.getElementById(scheduleId)?.querySelector('[data-add-break]')?.focus();
       });
       root.querySelectorAll('[data-draft-slot-day]').forEach(button => button.onclick = () => {
+        if (button.getAttribute('aria-disabled') === 'true') return;
         const day = ensureDays(record)[Number(button.dataset.draftSlotDay)];
         const key = day.date + '|' + button.dataset.draftSlotTime;
         day.slotOverrides ||= {};
@@ -28049,6 +28234,54 @@ See you soon!
         const nextButton = schedule?.querySelector(`[data-remove-break][data-break-index="${breakIndex}"]`)
           || schedule?.querySelector('[data-add-break]');
         nextButton?.focus();
+      });
+      const schedule = root.querySelector('[data-schedule-day-index]');
+      if (schedule) bindOverlapControls(schedule, record, comparison);
+    }
+
+    function bindOverlapControls(schedule, record, comparison) {
+      const day = ensureDays(record)[Number(schedule.dataset.scheduleDayIndex)];
+      const scheduleId = schedule.id;
+      const other = otherAuditionsForDay(record, day, comparison);
+      const focusControl = selector => document.getElementById(scheduleId)?.querySelector(selector)?.focus();
+      schedule.querySelectorAll('[data-overlap-select]').forEach((button, index) => button.onclick = () => {
+        state.selectedOverlap[record.id] = button.dataset.overlapSelect;
+        render();
+        const next = document.getElementById(scheduleId)?.querySelectorAll('[data-overlap-select]')[index];
+        next?.focus();
+      });
+      schedule.querySelector('[data-overlap-block]')?.addEventListener('click', event => {
+        const key = event.currentTarget.dataset.overlapBlock;
+        const overlap = other.overlaps.find(item => item.key === key);
+        if (!overlap) return;
+        const slots = draftDaySlots(record, day, comparison.byDay.get(day)?.slots || []);
+        const slotTimes = overlapBlockTimes(overlappingSlots(slots, Number(record.slot ?? 10), overlap));
+        if (!slotTimes.length) return;
+        day.overlapBlocks ||= {};
+        day.overlapBlocks[key] = {
+          name: overlap.name,
+          date: day.date,
+          start: auditionSlotClock(overlap.from),
+          end: auditionSlotClock(overlap.to),
+          slotTimes,
+        };
+        save(record);
+        render();
+        focusControl('.ap-setup-overlap-actions [data-overlap-undo]');
+      });
+      schedule.querySelectorAll('[data-overlap-undo]').forEach(button => button.onclick = () => {
+        delete day.overlapBlocks[button.dataset.overlapUndo];
+        save(record);
+        render();
+        focusControl('[data-overlap-block], [data-add-break]');
+      });
+      schedule.querySelectorAll('[data-copy-other-break]').forEach(button => button.onclick = () => {
+        const item = other.breaks[Number(button.dataset.copyOtherBreak)]?.item;
+        if (!item || !copyableBreaks(day, { breaks: [item] }).length) return;
+        day.breaks = [...(day.breaks || []), structuredClone(item)];
+        save(record);
+        render();
+        focusControl('[data-add-break]');
       });
     }
 
