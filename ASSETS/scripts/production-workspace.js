@@ -27753,8 +27753,6 @@ See you soon!
           `<li>${e(BTSFormatTimeRange(auditionSlotClock(from), auditionSlotClock(to)))}</li>`).join('')}</ul>`
           : '<p>Scheduled breaks cover the full audition day.</p>'}
       </section>` : '';
-      const breakEditorId = `ap-setup-break-editor-${escapeId(record.id)}-${index}`;
-      const addBreakButton = `<button type="button" data-add-break="${index}" aria-controls="${breakEditorId}" aria-expanded="false">+ Add break</button>`;
       const copiedBreaks = copyableBreaks(day, days[index - 1]);
       const copyBreaksButton = copiedBreaks.length ? `<button type="button" data-copy-breaks="${index}">Copy breaks from previous day</button>` : '';
       const card = `
@@ -27775,15 +27773,6 @@ See you soon!
             ${dropInHours}
             ${overlapControls}
             ${otherBreakControls(day, other.breaks)}
-            <section class="ap-setup-schedule-breaks">
-              <div class="ap-setup-schedule-break-adder" id="${breakEditorId}" data-break-editor="${index}" hidden>
-                <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
-                <label>End <input type="text" data-break-end placeholder="12:30pm" autocomplete="off"></label>
-                <button type="button" data-confirm-break="${index}">Add break</button>
-                <span data-break-error role="status"></span>
-              </div>
-              ${addBreakButton}
-            </section>
           </article>`;
       return `${hasSlots ? '' : `<p class="ap-setup-note">Cattle Call lets performers drop in during the open hours below. For bookable time slots, <button type="button" class="ap-setup-change-booking" data-planner-booking>change the booking type</button>.</p>`}${card}`;
     }
@@ -27806,7 +27795,7 @@ See you soon!
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
               </div>
               <p>${showTimeline
-                ? 'Choose + Add break below the timeline, pick an audition, and enter the start and end times. To share a break, copy it from another audition under Manage audition hours and breaks.'
+                ? 'Choose + Add break below the timeline and enter the start and end times. To share a break, copy it from another audition under Manage audition hours and breaks.'
                 : "Choose a start and end time and we'll adjust your audition slots around it. Ideal for lunch and longer breaks."}</p>
             </div>
           </div>
@@ -28248,6 +28237,7 @@ See you soon!
       const exactSlot = state.plannerSlotScope === 'selected' && selected?.slot;
       const filteredLane = displayColumns.find(column => column.id === state.plannerFilter);
       if (!filteredLane) state.plannerFilter = '';
+      const breakLaneId = (!showTimeline && filteredLane?.id) || selected?.lane || active.id;
       const scopedLanes = affected && filteredLane ? filteredLane.lanes : lanes;
       const affectedSlots = [...matches].filter(event => event.slot && scopedLanes.some(lane => lane.id === event.lane));
       const blockable = scopedLanes.map(lane => ({
@@ -28290,6 +28280,13 @@ See you soon!
             </div>
           </div>
           ${showTimeline ? dayplannerGuide(true) : ''}
+          <details class="ap-setup-dayplanner-manage"${state.plannerManage ? ' open' : ''}>
+            <summary>Manage audition hours and breaks</summary>
+            <div class="ap-setup-dayplanner-manage-content">
+              ${lanes.length > 1 ? `<label class="ap-setup-dayplanner-date">Audition <select data-planner-manage-select>${auditionOptions(lanes)}</select></label>` : `<strong>${e(active.name)}</strong>`}
+              <div id="${active.id}" class="ap-setup-dayplanner-active">${scheduleBuilder(active.record, comparison, active.index)}</div>
+            </div>
+          </details>
           ${selected && (showTimeline || affected || exactSlot) ? `<div class="ap-setup-dayplanner-selection">
             <div aria-live="polite"><strong>${e(selected.name)} · ${e(BTSFormatTimeRange(auditionSlotClock(selected.start), auditionSlotClock(selected.end)))}</strong>
               ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
@@ -28303,14 +28300,17 @@ See you soon!
             </div>
           </div>` : ''}
           ${showTimeline ? dayplannerTimeline(lanes, displayColumns, selected, matches) : slotView}
-          <details class="ap-setup-dayplanner-manage"${state.plannerManage ? ' open' : ''}>
-            <summary>Manage audition hours and breaks</summary>
-            <div class="ap-setup-dayplanner-manage-content">
-              ${lanes.length > 1 ? `<label class="ap-setup-dayplanner-date">Audition <select data-planner-manage-select>${auditionOptions(lanes)}</select></label>` : `<strong>${e(active.name)}</strong>`}
-              <div id="${active.id}" class="ap-setup-dayplanner-active">${scheduleBuilder(active.record, comparison, active.index)}</div>
-            </div>
-          </details>
-          <button type="button" class="ap-setup-planner-button ap-setup-dayplanner-add-break${showTimeline ? ' ap-setup-timeline-add-break' : ''}" data-planner-quick-break>+ Add break</button>
+          <button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>
+          <form class="ap-setup-schedule-break-adder" id="ap-dayplanner-break-editor" data-break-editor hidden>
+            ${lanes.length > 1 ? `<fieldset class="ap-setup-break-auditions">
+              <legend>Audition</legend>
+              ${lanes.map(lane => `<label><input type="radio" name="break-audition" value="${e(lane.id)}"${lane.id === breakLaneId ? ' checked' : ''}> ${e(lane.label)}</label>`).join('')}
+            </fieldset>` : ''}
+            <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
+            <label>End <input type="text" data-break-end placeholder="12:30pm" autocomplete="off"></label>
+            <button type="submit" data-confirm-break>Add break</button>
+            <span data-break-error role="status"></span>
+          </form>
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
@@ -28381,24 +28381,37 @@ See you soon!
       const manage = host.querySelector('.ap-setup-dayplanner-manage');
       manage.ontoggle = () => { if (manage.isConnected) state.plannerManage = manage.open; };
       manage.querySelector('summary').onclick = () => { state.plannerManage = !manage.open; };
-      host.querySelector('[data-planner-quick-break]')?.addEventListener('click', () => {
-        state.plannerManage = true;
-        const breakLane = showTimeline ? selected?.lane : state.plannerFilter;
-        if (breakLane) state.plannerLane = breakLane;
-        renderDayplanner(comparison);
-        host.querySelector('[data-add-break]')?.click();
-        host.querySelector('[data-planner-manage-select]')?.focus();
-      });
+      const addBreak = host.querySelector('[data-planner-quick-break]');
+      const breakEditor = host.querySelector('[data-break-editor]');
+      addBreak.onclick = () => {
+        breakEditor.hidden = !breakEditor.hidden;
+        addBreak.setAttribute('aria-expanded', String(!breakEditor.hidden));
+        if (!breakEditor.hidden) breakEditor.querySelector('[data-break-start]').focus();
+      };
+      breakEditor.onsubmit = event => {
+        event.preventDefault();
+        const laneId = new FormData(breakEditor).get('break-audition') ?? breakLaneId;
+        const lane = lanes.find(item => item.id === laneId);
+        const start = breakEditor.querySelector('[data-break-start]');
+        const end = breakEditor.querySelector('[data-break-end]');
+        const breakTimes = resolveBreakTimes(start.value, end.value, lane.day);
+        if (!breakTimes) {
+          breakEditor.querySelector('[data-break-error]').textContent = 'Enter a start and a later end within the audition hours. If needed, add am or pm to specify the time.';
+          return;
+        }
+        lane.day.breaks ||= [];
+        lane.day.breaks.push(breakTimes);
+        save(lane.record);
+        render();
+        focus('[data-planner-quick-break]');
+      };
       const manageSelect = host.querySelector('[data-planner-manage-select]');
       if (manageSelect) {
         manageSelect.value = active.id;
         manageSelect.onchange = () => {
-          const editingBreak = Boolean(manage.querySelector('[data-break-editor]:not([hidden])'));
           state.plannerManage = manage.open;
           state.plannerLane = manageSelect.value;
-          renderDayplanner(comparison);
-          if (editingBreak) host.querySelector('[data-add-break]')?.click();
-          focus('[data-planner-manage-select]');
+          rerender('[data-planner-manage-select]');
         };
       }
       host.querySelector('[data-planner-block]')?.addEventListener('click', () => {
@@ -28689,27 +28702,7 @@ See you soon!
         day.breaks = [...(day.breaks || []), ...structuredClone(breaks)];
         save(record);
         render();
-        document.getElementById(scheduleId)?.querySelector('[data-add-break]')?.focus();
-      });
-      root.querySelector('[data-add-break]')?.addEventListener('click', event => {
-        const button = event.currentTarget;
-        const editor = document.getElementById(button.getAttribute('aria-controls'));
-        editor.hidden = !editor.hidden;
-        button.setAttribute('aria-expanded', String(!editor.hidden));
-        if (!editor.hidden) editor.querySelector('[data-break-start]').focus();
-      });
-      root.querySelectorAll('[data-confirm-break]').forEach(button => button.onclick = () => {
-        const day = ensureDays(record)[Number(button.dataset.confirmBreak)];
-        const editor = button.closest('[data-break-editor]');
-        const breakTimes = resolveBreakTimes(editor.querySelector('[data-break-start]').value, editor.querySelector('[data-break-end]').value, day);
-        if (!breakTimes) {
-          editor.querySelector('[data-break-error]').textContent = 'Enter a start and a later end within the audition hours. If needed, add am or pm to specify the time.';
-          return;
-        }
-        day.breaks ||= [];
-        day.breaks.push(breakTimes);
-        save(record);
-        render();
+        document.getElementById(scheduleId)?.querySelector('[data-planner-hours] button')?.focus();
       });
       const schedule = root.querySelector('[data-schedule-day-index]');
       if (schedule) bindOverlapControls(schedule, record, comparison);
@@ -28749,7 +28742,7 @@ See you soon!
         delete day.overlapBlocks[button.dataset.overlapUndo];
         save(record);
         render();
-        focusControl('[data-overlap-block], [data-add-break]');
+        focusControl('[data-overlap-block], [data-planner-hours] button');
       });
       schedule.querySelectorAll('[data-copy-other-break]').forEach(button => button.onclick = () => {
         const item = other.breaks[Number(button.dataset.copyOtherBreak)]?.item;
@@ -28757,7 +28750,7 @@ See you soon!
         day.breaks = [...(day.breaks || []), structuredClone(item)];
         save(record);
         render();
-        focusControl('[data-add-break]');
+        focusControl('[data-planner-hours] button');
       });
     }
 
