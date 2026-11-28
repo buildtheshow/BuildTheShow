@@ -28067,6 +28067,7 @@ See you soon!
       { step: 60, scale: 1, label: '1 hour' },
       { step: 30, scale: 2, label: '30 minutes' },
       { step: 15, scale: 4, label: '15 minutes' },
+      { step: 10, scale: 6, label: '10 minutes' },
       { step: 5, scale: 8, label: '5 minutes' },
     ];
 
@@ -28131,7 +28132,7 @@ See you soon!
           }
           return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event === selected}" title="${label}">${e(text)}</button>`;
         }).join('');
-        return `<div class="ap-setup-timeline-lane" data-audition-type="${e(lane.record.type)}" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
+        return `<div class="ap-setup-timeline-lane" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
       }).join('');
       const sharedBands = shared.spans.map(({ start: from, end: to }) => `<div class="ap-setup-timeline-shared-break" style="--ap-minute-offset:${from - start};--ap-minute-length:${to - from}" title="${e(formatRange(from, to))}">
         ${(to - from) * zoom.scale >= 20 ? `<span>Shared break · ${e(formatRange(from, to))}</span>` : ''}
