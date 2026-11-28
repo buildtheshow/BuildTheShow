@@ -28198,6 +28198,10 @@ See you soon!
         lane,
         times: overlapBlockTimes(affectedSlots.filter(event => event.lane === lane.id).map(event => event.slot)),
       })).filter(item => item.times.length);
+      const selectionNotes = [
+        showTimeline && [...matches].some(event => event.status === 'drop-in') ? 'Drop-in hours also overlap' : '',
+        affectedSlots.length > blockable.reduce((count, item) => count + item.times.length, 0) ? 'Existing bookings will be kept' : '',
+      ].filter(Boolean).join(' · ');
       const blockKey = selected ? JSON.stringify([selected.record.id, selected.day.id, selected.day.date, selected.start, selected.end]) : '';
       const applied = selected ? scopedLanes.filter(lane => lane.day.overlapBlocks?.[blockKey]) : [];
       const auditionOptions = list => list.map(lane => `<option value="${e(lane.id)}">${e(lane.label)}</option>`).join('');
@@ -28232,7 +28236,7 @@ See you soon!
           </div>
           ${selected && (showTimeline || affected || exactSlot) ? `<div class="ap-setup-dayplanner-selection">
             <div aria-live="polite"><strong>${e(selected.name)} · ${e(BTSFormatTimeRange(auditionSlotClock(selected.start), auditionSlotClock(selected.end)))}</strong>
-              <span>${affectedSlots.length} overlapping booking ${affectedSlots.length === 1 ? 'slot' : 'slots'}${showTimeline && [...matches].some(event => event.status === 'drop-in') ? ' · Drop-in hours also overlap' : ''}${affectedSlots.length > blockable.reduce((count, item) => count + item.times.length, 0) ? ' · Existing bookings will be kept' : ''}</span>
+              ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
             </div>
             <div class="ap-setup-dayplanner-actions">
               ${showTimeline && selected.slot ? '<button type="button" class="ap-setup-planner-button" data-planner-exact-slot>View booking slot</button>' : ''}
