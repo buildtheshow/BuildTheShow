@@ -28218,16 +28218,13 @@ See you soon!
         ${tileEntries.length ? `<div class="ap-setup-schedule-day ap-setup-shared-grid"><div class="aud-block-calendar">${buildAuditionSchedulerBlockSlotsHtml('', [], undefined, [], tileEntries)}</div></div>`
           : `<p class="ap-setup-note">${affected ? 'No overlapping booking slots in this view.' : 'No booking slots for this selection.'}</p>`}
       </div>`;
-      host.innerHTML = `<section class="aud-session-card ap-setup-dayplanner-shell">
+      host.innerHTML = `<section class="ap-setup-dayplanner-shell">
         <header class="ap-setup-planner-heading"><h2>Dayplanner</h2></header>
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-toolbar">
-            <div class="ap-setup-dayplanner-calendar-date">
-              ${state.plannerDate ? `<span class="ap-setup-schedule-date" aria-hidden="true">${_makeAudDateBadge(state.plannerDate, undefined, 'span')}</span>` : ''}
-              <label class="ap-setup-dayplanner-date">Audition day
-                <select data-planner-date>${dates.map(date => `<option value="${e(date)}"${date === state.plannerDate ? ' selected' : ''}>${e(date ? niceDate(date) : 'Dates to add')}</option>`).join('')}</select>
-              </label>
-            </div>
+            <label class="ap-setup-dayplanner-date">Audition day
+              <select data-planner-date>${dates.map(date => `<option value="${e(date)}"${date === state.plannerDate ? ' selected' : ''}>${e(date ? niceDate(date) : 'Dates to add')}</option>`).join('')}</select>
+            </label>
             <div class="ap-setup-dayplanner-switch" role="group" aria-label="Dayplanner view">
               <button type="button" data-planner-view="timeline" aria-pressed="${showTimeline}">Timeline</button>
               <button type="button" data-planner-view="slots" aria-pressed="${!showTimeline}">Booking slots</button>
