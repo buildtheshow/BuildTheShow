@@ -13475,7 +13475,7 @@ See you soon!
     document.querySelectorAll('.aud-inner-btn[data-inner]').forEach(el => {
       el.classList.toggle('active', el.dataset.inner === inner);
     });
-    ['settings','characters','materials','questions','prodinfo'].forEach(i => {
+    ['settings','dayplanner','characters','materials','questions','prodinfo'].forEach(i => {
       const el = document.getElementById('aud-inner-' + i);
       if (el) el.style.display = (i === inner) ? '' : 'none';
     });
@@ -13501,6 +13501,7 @@ See you soon!
       });
     }
     if (inner === 'prodinfo') loadProdInfo();
+    if (inner === 'dayplanner' || (inner === 'settings' && !document.querySelector('#aud-sessions-list .aud-session-card'))) renderAudSessions();
   }
 
   let auditionStatusEventsBound = false;
@@ -27247,8 +27248,8 @@ See you soon!
   }
 
   function _createAudSetupController() {
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
-    const sections = ['Audition type', 'Booking type', 'Dates & location', 'Schedule', 'Activities', 'Preparation', 'Review'];
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const sections = ['Audition type', 'Booking type', 'Dates & location', null, 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
       { value: 'dance_call', label: 'Dance call', name: 'Dance call', colour: '#dd8233', icon: 'Choreography.svg' },
@@ -27349,8 +27350,9 @@ See you soon!
     }
 
     function renderError() {
-      const host = document.getElementById('aud-sessions-list');
-      if (host) host.innerHTML = `<div class="ap-setup-error" role="alert"><strong>Audition drafts could not be loaded.</strong><p>${e(state.error)}</p><button type="button" onclick="window.BTSAuditionSetupRetry?.()">Try again</button></div>`;
+      document.querySelectorAll('#aud-sessions-list, #aud-dayplanner').forEach(host => {
+        host.innerHTML = `<div class="ap-setup-error" role="alert"><strong>Audition drafts could not be loaded.</strong><p>${e(state.error)}</p><button type="button" onclick="window.BTSAuditionSetupRetry?.()">Try again</button></div>`;
+      });
     }
 
     function missing(record) {
@@ -27421,20 +27423,21 @@ See you soon!
         )[0] || null;
     }
 
+    function dayField(uid, index, label, key, value, type, icon) {
+      const isTime = key === 'start' || key === 'end';
+      const errorId = `ap-setup-time-error-${uid}-${key}`;
+      return `<label class="ap-setup-field">
+        <span class="ap-setup-field-title${icon ? ' ap-setup-field-title--icon' : ''}">
+          ${icon ? `<span class="ap-setup-day-field-icon" style="--ap-day-field-icon: url('/ASSETS/Images/Icons/${icon}')" aria-hidden="true"></span>` : ''}${label}
+        </span>
+        <input type="${type}" data-day="${index}" data-day-field="${key}" value="${e(isTime ? BTSFormatTime(value) : value || '')}"${isTime ? ` data-day-time placeholder="${key === 'start' ? '9:00am' : '6:00pm'}" autocomplete="off" spellcheck="false" aria-describedby="${errorId}"` : ''}>
+        ${isTime ? `<small class="ap-setup-time-error" id="${errorId}" role="status"></small>` : ''}
+      </label>`;
+    }
+
     function dayHTML(record, day, index) {
       const uid = escapeId(record.id + '-' + index);
       const venueIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg>`;
-      const dayField = (label, key, value, type, icon) => {
-        const isTime = key === 'start' || key === 'end';
-        const errorId = `ap-setup-time-error-${uid}-${key}`;
-        return `<label class="ap-setup-field">
-          <span class="ap-setup-field-title${icon ? ' ap-setup-field-title--icon' : ''}">
-            ${icon ? `<span class="ap-setup-day-field-icon" style="--ap-day-field-icon: url('/ASSETS/Images/Icons/${icon}')" aria-hidden="true"></span>` : ''}${label}
-          </span>
-          <input type="${type}" data-day="${index}" data-day-field="${key}" value="${e(isTime ? BTSFormatTime(value) : value || '')}"${isTime ? ` data-day-time placeholder="${key === 'start' ? '9:00am' : '6:00pm'}" autocomplete="off" spellcheck="false" aria-describedby="${errorId}"` : ''}>
-          ${isTime ? `<small class="ap-setup-time-error" id="${errorId}" role="status"></small>` : ''}
-        </label>`;
-      };
       const venuePickerId = `ap-setup-venue-${uid}`;
       const inPersonDetails = record.methods.includes('in_person') ? `
         <section class="ap-setup-location">
@@ -27446,7 +27449,7 @@ See you soon!
         <details class="ap-setup-day-instructions">
           <summary>Room & location instructions (optional)</summary>
           <div class="ap-setup-day-instructions-content">
-            ${dayField('Room or studio', 'room', day.room, 'text')}
+            ${dayField(uid, index, 'Room or studio', 'room', day.room, 'text')}
             <label class="ap-setup-field">
               <span class="ap-setup-field-title">Location instructions</span>
               <textarea data-day="${index}" data-day-field="locationNotes" rows="2" placeholder="For example: use the side entrance. Studio 1 is upstairs.">${e(day.locationNotes || '')}</textarea>
@@ -27464,7 +27467,7 @@ See you soon!
             </label>
           </div>
         </details>` : '';
-      return `<section class="ap-setup-daypanel"><section class="ap-setup-date-time"><div class="ap-setup-date-row">${dayField('Date', 'date', day.date, 'date', 'navproductioncalendar.svg')}${dayField('Start time', 'start', day.start, 'text', 'time-start.svg?v=36eec9f6eb48')}${dayField('Finish time', 'end', day.end, 'text', 'time-end.svg?v=687490467c6f')}</div></section>${inPersonDetails}${videoCallDetails}</section>`;
+      return `<section class="ap-setup-daypanel"><section class="ap-setup-date-time"><div class="ap-setup-date-row">${dayField(uid, index, 'Date', 'date', day.date, 'date', 'navproductioncalendar.svg')}<button type="button" class="ap-setup-planner-button" data-open-dayplanner="${index}">Open Dayplanner</button></div></section>${inPersonDetails}${videoCallDetails}</section>`;
     }
     function hasAuditionHours(record) {
       return record.methods.includes('in_person') || record.methods.includes('video_call');
@@ -27686,15 +27689,12 @@ See you soon!
       </span>`;
     }
 
-    function scheduleBuilder(record, comparison) {
-      if (!hasAuditionHours(record)) return record.methods.includes('self_tape')
-        ? '<p class="ap-setup-note">Self-tape auditions do not need time slots.</p>'
-        : '<p class="ap-setup-note">Choose in-person or video call auditions to plan time slots.</p>';
+    function scheduleBuilder(record, comparison, index) {
       const hasSlots = usesTimeSlots(record);
       const days = ensureDays(record);
-      const index = Math.min(state.activeDay[record.id] || 0, days.length - 1);
       const day = days[index];
-      const scheduleId = `ap-setup-schedule-${escapeId(record.id)}`;
+      const uid = escapeId(record.id + '-' + index);
+      const scheduleId = `ap-setup-schedule-${uid}`;
       const dateLabel = (date, dayIndex) => {
         const weekday = _getAudDow(date.date);
         return `<span class="ap-setup-schedule-date">
@@ -27707,9 +27707,6 @@ See you soon!
           </span>
         </span>`;
       };
-      const dayTabs = days.length > 1 ? `<div class="ap-setup-schedule-tabs" role="tablist" aria-label="Audition days">
-        ${days.map((item, dayIndex) => `<button type="button" role="tab" data-schedule-day="${dayIndex}" id="${scheduleId}-tab-${dayIndex}" aria-controls="${scheduleId}" aria-selected="${dayIndex === index}" tabindex="${dayIndex === index ? 0 : -1}">${dateLabel(item, dayIndex)}</button>`).join('')}
-      </div>` : '';
       const other = otherAuditionsForDay(record, day, comparison);
       const plannedDay = comparison.byDay.get(day);
       const selected = other.overlaps.find(overlap => overlap.key === state.selectedOverlap[record.id]) || other.overlaps[0];
@@ -27733,11 +27730,13 @@ See you soon!
       const end = timeToMins(day.end);
       const hasHours = day.start && day.end;
       const breaks = day.breaks || [];
-      const emptyMessage = !day.date || !hasHours
-        ? 'Add a date, start time and finish time under Dates & location first.'
-        : end <= start
-          ? 'Set a finish time after the start time under Dates & location.'
-          : 'No slots fit. Check the booking length, time between appointments and breaks.';
+      const emptyMessage = !day.date
+        ? 'Add a date under Dates & location.'
+        : !hasHours
+          ? 'Set the start and finish times to see the schedule.'
+          : end <= start
+            ? 'Set a finish time after the start time.'
+            : 'No slots fit. Check the booking length, time between appointments and breaks.';
       const dropInHours = !hasSlots && plannedDay ? `<section class="ap-setup-drop-in-hours" aria-label="Open for drop-ins">
         <h4>Open for drop-ins</h4>
         ${plannedDay.windows.length ? `<ul>${plannedDay.windows.map(([from, to]) =>
@@ -27749,14 +27748,19 @@ See you soon!
       const copiedBreaks = copyableBreaks(day, days[index - 1]);
       const copyBreaksButton = copiedBreaks.length ? `<button type="button" data-copy-breaks="${index}">Copy breaks from previous day</button>` : '';
       const card = `
-          <article class="ap-setup-schedule-day" id="${scheduleId}" data-schedule-day-index="${index}"${dayTabs ? ` role="tabpanel" aria-labelledby="${scheduleId}-tab-${index}"` : ''} style="${buildAuditionScheduleCalendarThemeStyle(colour(record))}">
+          <article class="ap-setup-schedule-day" id="${scheduleId}" data-schedule-day-index="${index}" style="${buildAuditionScheduleCalendarThemeStyle(colour(record))}">
             <header>
-              ${dayTabs ? '' : dateLabel(day, index)}
+              ${dateLabel(day, index)}
               <div class="ap-setup-schedule-day-actions">
                 ${copyBreaksButton}
                 ${hasSlots ? `<span class="ap-setup-schedule-count">${openCount} open · ${slots.length - openCount} blocked · ${slots.length} total${breaks.length ? ` · ${breaks.length} ${breaks.length === 1 ? 'break' : 'breaks'}` : ''}</span>` : ''}
               </div>
             </header>
+            <form class="ap-setup-planner-hours" data-planner-hours="${index}">
+              ${dayField(uid, index, 'Start time', 'start', day.start, 'text', 'time-start.svg?v=36eec9f6eb48')}
+              ${dayField(uid, index, 'Finish time', 'end', day.end, 'text', 'time-end.svg?v=687490467c6f')}
+              <button type="submit" class="ap-setup-planner-button">Update hours</button>
+            </form>
             ${(hasSlots ? !slots.length : !plannedDay) ? `<p class="ap-setup-schedule-empty">${emptyMessage}</p>` : ''}
             ${dropInHours}
             ${overlapControls}
@@ -27802,15 +27806,14 @@ See you soon!
             <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
           </aside>` : `<header class="ap-setup-schedule-intro">
             <h3>Drop-in schedule for ${e(headingName)}</h3>
-            <p>Cattle Call lets performers drop in during the open hours below. For bookable time slots, <button type="button" class="ap-setup-change-booking" data-step="1">change the booking type</button>.</p>
+            <p>Cattle Call lets performers drop in during the open hours below. For bookable time slots, <button type="button" class="ap-setup-change-booking" data-planner-booking>change the booking type</button>.</p>
           </header>`}
-          ${dayTabs}
           ${card}
         </section>`;
     }
 
-    function editor(record, comparison) {
-      const step = [0, 1, 2, 5, 3, 4, 6][state.step] ?? state.step;
+    function editor(record) {
+      const step = [0, 1, 2, null, 3, 4, 6][state.step] ?? state.step;
       const accent = colour(record);
       let body = '';
       if (step === 0) body = `<div class="ap-setup-grid">${field('Audition name', 'name', record.name)}<fieldset class="ap-setup-full"><legend>Audition type</legend><div class="ap-setup-types">${types.map(type => `<label class="ap-setup-type ${record.type === type.value ? 'selected' : ''}" style="--type-colour:${type.colour}"><input type="radio" data-field="type" name="type-${e(record.id)}" value="${type.value}" ${record.type === type.value ? 'checked' : ''}><span><img src="/ASSETS/Images/Icons/${type.icon}" alt=""><strong>${type.label}</strong></span></label>`).join('')}</div></fieldset></div>`;
@@ -27837,8 +27840,8 @@ See you soon!
               ${placesPanel}
             </div>
             ${groupBooking ? '' : `<div class="ap-setup-booking-break-note">
-              <strong>We'll plan your breaks in the next few steps!</strong>
-              <p>For now, just focus on how much time you need with each performer and between individual auditions. You'll be able to add lunch breaks, coffee breaks and catch-up time separately when building your audition schedule.</p>
+              <strong>Plan your breaks in Dayplanner</strong>
+              <p>For now, just focus on how much time you need with each performer and between individual auditions. You'll be able to add lunch breaks, coffee breaks and catch-up time in Dayplanner.</p>
             </div>`}
           </section>` : '';
         const bookingSettings = tape ? modeSettings : `<div class="ap-setup-mode-panel${record.mode === 'group' ? ' ap-setup-mode-panel--group' : ''}">${modeExplainer}${modeSettings}</div>`;
@@ -27851,12 +27854,12 @@ See you soon!
         const days = ensureDays(record);
         const dayIndex = Math.min(state.activeDay[record.id] || 0, days.length - 1);
         const hasVenue = record.methods.includes('in_person');
-        const dateTitle = hasVenue ? 'Dates & Locations' : 'Dates & Times';
+        const dateTitle = hasVenue ? 'Dates & Locations' : 'Audition Dates';
         const dateHelp = tapeOnly
           ? 'Set when performers need to submit their self-tapes.'
           : hasVenue
-            ? 'Set when and where your in-person auditions will take place.'
-            : 'Set when your online auditions will take place.';
+            ? 'Choose the dates and venues for your in-person auditions. Set the hours in Dayplanner.'
+            : 'Choose the dates for your online auditions. Set the hours in Dayplanner.';
         body = `<section class="ap-setup-date-section">
           <header>
             <span class="ap-setup-date-icon" aria-hidden="true"><span class="ap-setup-date-tab-icon"></span></span>
@@ -27887,11 +27890,10 @@ See you soon!
               </div>
               </aside>`}
         </section>`;
-      } else if (step === 5) body = scheduleBuilder(record, comparison);
-      else if (step === 3) body = `<fieldset><legend>What does this audition include?</legend><div class="ap-setup-grid">${activities.map(([key,label]) => multiChoice(label,'activities',key,record.activities.includes(key))).join('')}</div></fieldset>`;
+      } else if (step === 3) body = `<fieldset><legend>What does this audition include?</legend><div class="ap-setup-grid">${activities.map(([key,label]) => multiChoice(label,'activities',key,record.activities.includes(key))).join('')}</div></fieldset>`;
       else if (step === 4) body = `<div class="ap-setup-grid">${record.type !== 'callback' ? `<section class="aud-materials-setting ap-setup-full"><div class="aud-materials-setting-copy"><strong>Audition materials</strong><span>${isAuditionSessionMaterialsEnabled(record.id) ? 'Performers can see the materials you share for this audition.' : 'No materials will be shared for this audition.'}</span></div><label class="aud-materials-setting-toggle"><span>${isAuditionSessionMaterialsEnabled(record.id) ? 'On' : 'Off'}</span><input type="checkbox" data-materials-session="${e(record.id)}" ${isAuditionSessionMaterialsEnabled(record.id) ? 'checked' : ''} aria-label="Audition materials for ${e(record.name)} ${isAuditionSessionMaterialsEnabled(record.id) ? 'on' : 'off'}"><span class="aud-materials-setting-track" aria-hidden="true"></span></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they prepare?<textarea data-field="prep" rows="3">${e(record.prep)}</textarea></label>${record.methods.includes('self_tape') ? `<section class="ap-setup-self-tape ap-setup-full"><header><h3>Self-tape</h3><p>Give performers the filming instructions for this audition.</p></header><label class="ap-setup-field ap-setup-full"><span class="ap-setup-field-title">What should they film?</span><textarea data-field="selfTapeInstructions" rows="3" placeholder="For example: record a short song and a scene, then submit both using the link in your confirmation email.">${e(record.selfTapeInstructions || '')}</textarea></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they bring?<textarea data-field="bring" rows="2">${e(record.bring)}</textarea></label><label class="ap-setup-field">When can they leave?<select data-field="finish"><option ${record.finish==='After their appointment'?'selected':''}>After their appointment</option><option ${record.finish==='After the whole session'?'selected':''}>After the whole session</option><option ${record.finish==='When released by the team'?'selected':''}>When released by the team</option></select></label><label class="ap-setup-field ap-setup-full">Arrival instructions (sent after booking)<textarea data-field="access" rows="2" placeholder="For example: check in with our producer at the welcome desk, then wait to be called.">${e(record.access)}</textarea><span class="ap-setup-field-help">These instructions go in the booking confirmation email and do not appear on the public audition page.</span></label><p class="ap-setup-full">Add shared links to audition materials under Materials. Files stay in your own storage; set links so anyone with the link can view.</p></div>`;
       else body = applicantView(record);
-      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${sections.map((name,index)=>`<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${name}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>`).join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status">${step === 5 ? '<span class="ap-setup-draft-cloud" aria-hidden="true"></span>' : ''}<span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
+      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${sections.map((name,index)=>name ? `<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${name}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>` : '').join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
     }
 
     function applicantView(record) {
@@ -27954,6 +27956,10 @@ See you soon!
         state.openId=record.id;
         state.step=firstIssue?.step||0;
         if (firstIssue?.step === 2) {
+          if (['start', 'end'].includes(firstIssue.key)) {
+            openDayplanner(record, firstIssue.day);
+            return;
+          }
           state.datesSelfTape[record.id] = firstIssue.key === 'deadline';
           if (firstIssue.day !== undefined) state.activeDay[record.id] = firstIssue.day;
         }
@@ -27982,6 +27988,66 @@ See you soon!
         .map(([date, count]) => `${count} ${count === 1 ? 'overlap' : 'overlaps'} on ${niceDate(date)}`).join(' · ');
     }
 
+    function dayplannerCardId(record, index) {
+      return `ap-dayplanner-${escapeId(record.id + '-' + index)}`;
+    }
+
+    function openDayplanner(record, index) {
+      flushDraft(record);
+      state.plannerDate = ensureDays(record)[index].date || '';
+      switchAudInner('dayplanner');
+      document.getElementById(dayplannerCardId(record, index))?.focus();
+    }
+
+    function renderDayplanner(comparison) {
+      const host = document.getElementById('aud-dayplanner');
+      if (!host) return;
+      const byDate = new Map();
+      for (const record of state.records.filter(hasAuditionHours)) {
+        ensureDays(record).forEach((day, index) => {
+          const date = day.date || '';
+          if (!byDate.has(date)) byDate.set(date, []);
+          byDate.get(date).push({ record, index });
+        });
+      }
+      if (!byDate.size) {
+        host.innerHTML = '<div class="aud-sessions-empty">Set up an in-person or video call audition in Audition Cards to start planning your day.</div>';
+        return;
+      }
+      const dates = [...byDate.keys()].sort((a, b) => a && b ? a.localeCompare(b) : Number(!a) - Number(!b));
+      if (!byDate.has(state.plannerDate)) state.plannerDate = dates[0];
+      const entries = byDate.get(state.plannerDate);
+      host.innerHTML = `<label class="ap-setup-dayplanner-date">Audition day
+        <select>${dates.map(date => `<option value="${e(date)}"${date === state.plannerDate ? ' selected' : ''}>${e(date ? niceDate(date) : 'Dates to add')}</option>`).join('')}</select>
+      </label>${entries.map(({record, index}) => {
+        const name = record.name || sessionTypeLabel(record.type);
+        const id = dayplannerCardId(record, index);
+        const icon = types.find(type => type.value === record.type)?.icon || 'Auditions.svg';
+        return `<section class="aud-session-card ap-setup-planner-card" data-session-id="${e(record.id)}" id="${id}" tabindex="-1" aria-labelledby="${id}-title" style="--ap-accent:${colour(record)}">
+          <header class="ap-setup-planner-heading"><img src="/ASSETS/Images/Icons/${icon}" alt=""><h2 id="${id}-title">${e(name)}</h2></header>
+          <div class="ap-setup-editor" data-audition-type="${e(record.type)}">
+            <div class="ap-setup-fields">${scheduleBuilder(record, comparison, index)}</div>
+            <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div></footer>
+          </div>
+        </section>`;
+      }).join('')}`;
+      host.querySelector('select').onchange = event => {
+        state.plannerDate = event.currentTarget.value;
+        renderDayplanner(comparison);
+        host.querySelector('select').focus();
+      };
+      for (const { record, index } of entries) {
+        const card = document.getElementById(dayplannerCardId(record, index));
+        bindSchedule(card, record, comparison);
+        card.querySelector('[data-planner-booking]')?.addEventListener('click', () => {
+          state.openId = record.id;
+          state.step = 1;
+          switchAudInner('settings');
+          document.querySelector(`#aud-sessions-list [data-session-id="${CSS.escape(record.id)}"] [data-step="1"]`)?.focus();
+        });
+      }
+    }
+
     function render() {
       const host = document.getElementById('aud-sessions-list');
       if (!host || !state.loaded) return;
@@ -27989,6 +28055,10 @@ See you soon!
       if (countBadge) countBadge.textContent = String(state.records.length);
       host.replaceChildren();
       const comparison = compareAuditionDays();
+      if (document.getElementById('aud-inner-dayplanner')?.style.display === '') {
+        renderDayplanner(comparison);
+        return;
+      }
       const toggleEditor = record => {
         const previous = state.records.find(item => item.id === state.openId);
         if (previous) flushDraft(previous);
@@ -28045,7 +28115,7 @@ See you soon!
         const edit = document.createElement('button'); edit.type='button'; edit.className='ap-setup-edit'; edit.innerHTML=editing ? 'Done' : `${cardIcon('edit-pencil.svg')}Edit`; edit.setAttribute('aria-expanded',String(editing)); edit.onclick=event=>{event.stopPropagation();toggleEditor(record);}; actions.append(edit);
         head?.append(actions);
         if (editing) {
-          card.insertAdjacentHTML('beforeend', editor(record, comparison));
+          card.insertAdjacentHTML('beforeend', editor(record));
         } else {
           const remove = document.createElement('button'); remove.type='button'; remove.className='ap-setup-delete'; remove.innerHTML=cardIcon('Bin.svg'); remove.setAttribute('aria-label',`Delete ${record.name || sessionTypeLabel(record.type)}`); remove.title='Delete audition'; remove.onclick=event=>{event.stopPropagation();deleteAudition(record);}; actions.append(remove);
           const audienceHeading = `<strong>${cardIconLabel('Who attends?', 'performer2.svg')}</strong>`;
@@ -28054,14 +28124,14 @@ See you soon!
           attendance.querySelectorAll('input').forEach(input=>input.onchange=()=>{record.audience=input.value;save(record);render();});
         }
         host.append(card);
-        if (editing) bind(card.querySelector('.ap-setup-editor'), record, comparison);
+        if (editing) bind(card.querySelector('.ap-setup-editor'), record);
         updateMissing(card,record);
       });
       const add=document.createElement('button');add.type='button';add.className='ap-setup-add';add.textContent='+ Add audition';add.onclick=addAudition;host.append(add);
       const status=document.getElementById('aud-error');if(status)status.textContent=state.error;
     }
 
-    function bind(root, record, comparison) {
+    function bind(root, record) {
       const deadline = root.querySelector('[data-field="deadline"]');
       if (deadline && !record.deadline) {
         const defaultDeadline = defaultSelfTapeDeadline(record);
@@ -28109,47 +28179,22 @@ See you soon!
         render();
         document.querySelector(`.aud-session-card[data-session-id="${CSS.escape(record.id)}"] [data-day-tab="${tab}"]`)?.focus();
       });
+      root.querySelectorAll('[data-open-dayplanner]').forEach(button => button.onclick = () => {
+        openDayplanner(record, Number(button.dataset.openDayplanner));
+      });
       root.querySelectorAll('[data-day-field]').forEach(input => {
+        if (input.hasAttribute('data-day-time')) return;
         const index = Number(input.dataset.day);
         const key = input.dataset.dayField;
         const day = ensureDays(record)[index];
-        const isTime = input.hasAttribute('data-day-time');
-        input.addEventListener(isTime ? 'change' : 'input', () => {
-          let value = input.value;
-          if (isTime) {
-            const clock = value.trim();
-            if (clock) {
-              const normalized = parseDayTime(/^\d{1,2}$/.test(clock) ? clock + ':00' : clock);
-              value = key === 'end' && day.start
-                ? timeEntryOptions(clock).find(option => option > day.start) ?? normalized
-                : normalized;
-            } else {
-              value = '';
-            }
-            const error = input.nextElementSibling;
-            if (value === null) {
-              input.value = BTSFormatTime(day[key]);
-              input.setAttribute('aria-invalid', 'true');
-              error.textContent = 'Enter a time like 9:00am.';
-              return;
-            }
-            input.value = BTSFormatTime(value);
-            input.removeAttribute('aria-invalid');
-            error.textContent = '';
-          }
-          day[key] = value;
-          if (key === 'date' || isTime) {
+        input.addEventListener('input', () => {
+          day[key] = input.value;
+          if (key === 'date') {
             const tab = root.querySelector(`[data-day-tab="${index}"]`);
             if (tab) tab.innerHTML = headerDaySummary(day, `Day ${index + 1}`);
           }
           save(record);
           updateMissing(root.closest('.aud-session-card'), record);
-        });
-        if (isTime) input.addEventListener('keydown', event => {
-          if (event.key === 'Enter' && !event.isComposing) {
-            event.preventDefault();
-            input.blur();
-          }
         });
       });
       root.querySelectorAll('[data-audition-venue]').forEach(container=>{
@@ -28190,25 +28235,40 @@ See you soon!
         const index=Number(button.dataset.removeDay);if(index<1||record.days.length<2)return;
         record.days.splice(index,1);state.activeDay[record.id]=Math.max(0,index-1);save(record);render();
       });
-      const scheduleTabs = [...root.querySelectorAll('[data-schedule-day]')];
-      scheduleTabs.forEach((button, index) => {
-        const selectDay = dayIndex => {
-          state.activeDay[record.id] = dayIndex;
-          render();
-          document.getElementById(scheduleTabs[dayIndex].id)?.focus();
+    }
+
+    function bindSchedule(root, record, comparison) {
+      const hours = root.querySelector('[data-planner-hours]');
+      hours.onsubmit = event => {
+        event.preventDefault();
+        const index = Number(hours.dataset.plannerHours);
+        const day = ensureDays(record)[index];
+        const start = hours.querySelector('[data-day-field="start"]');
+        const end = hours.querySelector('[data-day-field="end"]');
+        const readTime = input => {
+          const value = input.value.trim();
+          return value ? parseDayTime(/^\d{1,2}$/.test(value) ? value + ':00' : value) : null;
         };
-        button.onclick = () => {
-          if (button.getAttribute('aria-selected') !== 'true') selectDay(index);
-        };
-        button.onkeydown = event => {
-          const last = scheduleTabs.length - 1;
-          const destinations = { ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last };
-          const destination = destinations[event.key];
-          if (typeof destination !== 'number') return;
-          event.preventDefault();
-          selectDay(destination);
-        };
-      });
+        const startTime = readTime(start);
+        const endTime = (startTime && timeEntryOptions(end.value).find(option => option > startTime)) || readTime(end);
+        const startError = startTime ? '' : 'Enter a start time like 9:00am.';
+        const endError = !endTime ? 'Enter a finish time like 6:00pm.'
+          : startTime && endTime <= startTime ? 'Set a finish time after the start time.' : '';
+        for (const [input, error] of [[start, startError], [end, endError]]) {
+          input.setAttribute('aria-invalid', String(Boolean(error)));
+          input.nextElementSibling.textContent = error;
+        }
+        if (startError || endError) {
+          (startError ? start : end).focus();
+          return;
+        }
+        day.start = startTime;
+        day.end = endTime;
+        save(record);
+        render();
+        document.getElementById(dayplannerCardId(record, index))?.querySelector('[data-planner-hours] button').focus();
+      };
+
       root.querySelector('[data-copy-breaks]')?.addEventListener('click', event => {
         const button = event.currentTarget;
         const index = Number(button.dataset.copyBreaks);
@@ -28225,12 +28285,13 @@ See you soon!
       root.querySelectorAll('[data-draft-slot-day]').forEach(button => button.onclick = () => {
         if (button.getAttribute('aria-disabled') === 'true') return;
         const day = ensureDays(record)[Number(button.dataset.draftSlotDay)];
+        const scheduleId = button.closest('.ap-setup-schedule-day').id;
         const key = day.date + '|' + button.dataset.draftSlotTime;
         day.slotOverrides ||= {};
         day.slotOverrides[key] = button.getAttribute('aria-pressed') === 'true' ? 'Open' : 'Block';
         save(record);
         render();
-        document.querySelector(`[data-draft-slot-day="${button.dataset.draftSlotDay}"][data-draft-slot-time="${button.dataset.draftSlotTime}"]`)?.focus();
+        document.getElementById(scheduleId)?.querySelector(`[data-draft-slot-time="${button.dataset.draftSlotTime}"]`)?.focus();
       });
       root.querySelector('[data-add-break]')?.addEventListener('click', event => {
         const button = event.currentTarget;
@@ -28336,8 +28397,6 @@ See you soon!
     }
 
     function flushDraft(record) {
-      const active = document.activeElement;
-      if (active?.matches('[data-day-time]')) active.blur();
       if (state.timers[record.id]) save(record, true);
     }
 
@@ -28350,8 +28409,9 @@ See you soon!
       delete state.saveErrors[id];
 
       const updateStatus = () => {
-        const status = document.querySelector(`.aud-session-card[data-session-id="${CSS.escape(id)}"] [data-save-status]`);
-        if (status) status.textContent = draftSaveStatus(id);
+        document.querySelectorAll(`.aud-session-card[data-session-id="${CSS.escape(id)}"] [data-save-status]`).forEach(status => {
+          status.textContent = draftSaveStatus(id);
+        });
       };
 
       const enqueue = () => {
@@ -28453,7 +28513,10 @@ See you soon!
     if (!_audSetupController) _audSetupController = _createAudSetupController();
     if (!_audSetupController.state.loaded) {
       if (!_audSetupController.state.loading) {
-        container.innerHTML = '<div class="aud-sessions-empty">Loading your private audition drafts…</div>';
+        const loading = '<div class="aud-sessions-empty">Loading your private audition drafts…</div>';
+        container.innerHTML = loading;
+        const planner = document.getElementById('aud-dayplanner');
+        if (planner) planner.innerHTML = loading;
         _audSetupController.load();
       }
       return;
