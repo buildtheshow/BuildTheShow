@@ -27845,7 +27845,7 @@ See you soon!
                 <input type="datetime-local" data-field="deadline" value="${e(record.deadline || '')}">
                 <span class="ap-setup-field-help">${tapeOnly
                   ? 'Set a deadline that gives your team time to review submissions.'
-                  : 'The default is 11:59pm two days before the first audition. You can change it here.'}</span>
+                  : 'We recommend setting the deadline before your first audition day so your team has time to review all the self-tapes.'}</span>
               </label>
             </section>` : dayHTML(record, days[dayIndex], dayIndex)}
           </div>
