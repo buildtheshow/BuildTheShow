@@ -27268,7 +27268,7 @@ See you soon!
   }
 
   function _createAudSetupController() {
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerView: 'timeline', plannerZoom: null, plannerViewport: null, plannerLane: '', plannerFilter: '', plannerSelection: '', plannerSlotScope: '', datesSelfTape: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerZoom: null, plannerViewport: null, plannerLane: '', plannerSelection: '', datesSelfTape: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
     const sections = ['Audition type', 'Booking type', 'Dates & location', null, 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
@@ -27637,7 +27637,7 @@ See you soon!
       </span>`;
     }
 
-    function dayplannerGuide(showTimeline = false) {
+    function dayplannerGuide() {
       return `
           <div class="ap-setup-schedule-guide">
             <div class="ap-setup-schedule-guide-card">
@@ -27645,18 +27645,14 @@ See you soon!
                 <h4>Block a time slot</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
               </div>
-              <p>${showTimeline
-                ? 'Tap an audition heading to open its booking slots. Tap a slot to block it, or tap it again to reopen it.'
-                : 'Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.'}</p>
+              <p>Select a time slot on the timeline to block or reopen it.</p>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-guide-heading">
                 <h4>Add a scheduled break</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
               </div>
-              <p>${showTimeline
-                ? 'Choose + Add break below the timeline and enter the start and end times.'
-                : "Choose a start and end time and we'll adjust your audition slots around it. Ideal for lunch and longer breaks."}</p>
+              <p>Choose + Add break below the timeline and enter the start and end times.</p>
             </div>
           </div>`;
     }
@@ -27847,8 +27843,6 @@ See you soon!
       flushDraft(record);
       setDayplannerDate(ensureDays(record)[index].date || '');
       state.plannerLane = dayplannerCardId(record, index);
-      state.plannerFilter = '';
-      state.plannerSlotScope = '';
       state.plannerSelection = '';
       switchAudInner('dayplanner');
       document.querySelector('#aud-dayplanner [data-planner-date][aria-pressed="true"]')?.focus();
@@ -27861,13 +27855,7 @@ See you soon!
         const planned = comparison.byDay.get(day);
         const name = record.name || sessionTypeLabel(record.type);
         const accent = colour(record);
-        const slots = (planned?.slots || []).map(slot => ({
-          ...slot, plannerLane: id, plannerSessionId: record.id, plannerName: name, plannerAccent: accent, plannerType: record.type, plannerDayIndex: index,
-        }));
-        const breaks = (day.breaks || []).map((item, breakIndex) => ({
-          slot_time: item.start, breakEnd: item.end, breakIndex,
-          plannerLane: id, plannerSessionId: record.id, plannerName: name, plannerAccent: accent, plannerType: record.type, plannerDayIndex: index,
-        }));
+        const slots = planned?.slots || [];
         const events = slots.map(slot => {
           const start = timeToMins(slot.slot_time);
           return {
@@ -27879,17 +27867,18 @@ See you soon!
         }
         const start = day.start ? timeToMins(day.start) : null;
         const end = day.end ? timeToMins(day.end) : null;
-        if (start !== null && end !== null && start < end) {
-          for (const [from, to] of auditionBreakWindows(day.breaks, start, end)) {
-            events.push({ start: from, end: to, status: 'break' });
-          }
+        for (const [breakIndex, item] of (day.breaks || []).entries()) {
+          const from = timeToMins(item.start);
+          const to = timeToMins(item.end);
+          if (item.start && item.end && from < to) events.push({ start: from, end: to, status: 'break', breakIndex });
         }
         for (const event of events) {
-          Object.assign(event, { id: `${id}-${event.start}-${event.end}-${event.status}`, lane: id, record, day, name, accent });
+          const type = event.slot ? 'slot' : event.breakIndex === undefined ? 'drop-in' : `break-${event.breakIndex}`;
+          Object.assign(event, { id: `${id}-${event.start}-${event.end}-${type}`, lane: id, record, day, name });
         }
         const repeated = entries.some(other => other.record === record && other.index !== index);
         const label = repeated ? `${name} · ${compactTimeRange(day.start, day.end) || 'Day ' + (index + 1)}` : name;
-        return { id, day, name, label, accent, record, index, slots, breaks, events, start, end };
+        return { id, day, name, label, accent, record, slots, events, start, end };
       });
     }
 
@@ -27939,24 +27928,31 @@ See you soon!
       for (const lane of lanes) {
         for (const event of lane.events.filter(item => item.status === 'break')) {
           const key = `${event.start}-${event.end}`;
-          if (!ranges.has(key)) ranges.set(key, { start: event.start, end: event.end, lanes: new Set() });
-          ranges.get(key).lanes.add(lane.id);
+          if (!ranges.has(key)) ranges.set(key, { start: event.start, end: event.end, breaks: [] });
+          ranges.get(key).breaks.push(event);
         }
       }
-      const shared = [...ranges.values()].filter(range => range.lanes.size > 1 &&
-        lanes.every(lane => !windowsOverlap([lane.start, lane.end], [range.start, range.end]) || range.lanes.has(lane.id)));
+      const shared = [...ranges.values()].filter(range => {
+        const participating = new Set(range.breaks.map(event => event.lane));
+        return participating.size > 1 && lanes.every(lane =>
+          !windowsOverlap([lane.start, lane.end], [range.start, range.end]) || participating.has(lane.id));
+      });
       const spans = [];
-      for (const { start, end } of shared.sort((a, b) => a.start - b.start)) {
+      for (const range of shared.sort((a, b) => a.start - b.start)) {
         const previous = spans.at(-1);
-        if (previous && start < previous.end) previous.end = Math.max(previous.end, end);
-        else spans.push({ start, end });
+        if (previous && range.start < previous.end) {
+          previous.end = Math.max(previous.end, range.end);
+          previous.breaks.push(...range.breaks);
+        } else {
+          spans.push({ ...range, breaks: [...range.breaks], status: 'break', name: 'Shared break' });
+        }
       }
-      return { spans, events: new Set(shared.map(({ start, end }) => `${start}-${end}`)) };
+      for (const span of spans) span.id = `shared-break-${span.start}-${span.end}`;
+      return { spans, events: new Set(shared.flatMap(range => range.breaks)) };
     }
 
-    function dayplannerTimeline(lanes, displayColumns, selected, matches) {
-      const scheduled = lanes.filter(lane => lane.day.date && lane.start !== null && lane.end !== null && lane.start < lane.end);
-      if (!scheduled.length) return '<p class="ap-setup-note">Set audition hours to see the timeline.</p>';
+    function dayplannerTimeline(scheduled, displayColumns, shared, selected, matches) {
+      if (!scheduled.length) return '<p class="ap-setup-note">Set audition hours in Audition Cards to see the timeline.</p>';
       const slotLengths = scheduled.filter(lane => lane.slots.length).map(lane => Number(lane.record.slot ?? 10));
       const defaultStep = slotLengths.length ? Math.min(...slotLengths) : 15;
       const step = state.plannerZoom ?? defaultStep;
@@ -27966,9 +27962,10 @@ See you soon!
       const finer = steps[zoomIndex + 1];
       const scale = dayplannerZoomScale(step);
       const label = step === 60 ? '1 hour' : step === 1 ? '1 minute' : `${step} minutes`;
-      const firstStart = Math.min(...scheduled.map(lane => lane.start));
+      const firstStart = Math.min(...scheduled.map(lane => Math.min(lane.start ?? Infinity, ...lane.events.map(event => event.start))));
       const start = dayplannerZoomLevels.some(level => level.step === step) ? Math.floor(firstStart / step) * step : firstStart;
-      const tickCount = Math.ceil((Math.max(...scheduled.map(lane => lane.end)) - start) / step);
+      const lastEnd = Math.max(...scheduled.map(lane => Math.max(lane.end ?? 0, ...lane.events.map(event => event.end))));
+      const tickCount = Math.ceil((lastEnd - start) / step);
       const end = start + tickCount * step;
       const clock = minute => auditionSlotClock(minute % 1440);
       const formatRange = (from, to) => BTSFormatTimeRange(clock(from), clock(to));
@@ -27981,19 +27978,18 @@ See you soon!
         const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
         const count = lane.slots.length;
         const unit = group ? (count === 1 ? 'group' : 'groups') : (count === 1 ? 'slot' : 'slots');
-        return `<button type="button" class="ap-setup-timeline-heading" data-planner-open-lane="${e(lane.id)}" aria-label="${e(`View ${lane.label} booking slots`)}" style="--ap-lane-accent:${lane.accent}">
+        return `<div class="ap-setup-timeline-heading" style="--ap-lane-accent:${lane.accent}">
           <strong>${e(lane.label)}</strong>
           <span>${bookable ? `${e(lane.record.slot || '10')} min` : 'Drop-in'}</span>
           ${bookable ? `<small>${count} ${unit}</small>` : ''}
-        </button>`;
+        </div>`;
       }).join('');
-      const shared = dayplannerSharedBreaks(scheduled);
       const appsPerSlot = auditionSlotBookingCounts(null);
       const columns = displayColumns.map(lane => {
         const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
         let groupNumber = 0;
         const marks = lane.events.slice().sort((a, b) => a.start - b.start).map(event => {
-          if (event.status === 'break' && shared.events.has(`${event.start}-${event.end}`)) return '';
+          if (shared.events.has(event)) return '';
           const length = event.end - event.start;
           const status = { block: 'Blocked', break: 'Break', 'drop-in': 'Drop-in' }[event.status];
           const groupLabel = group && event.slot ? `Group ${++groupNumber}` : '';
@@ -28013,16 +28009,18 @@ See you soon!
           const attrs = `class="ap-setup-timeline-event" data-detailed="${detailed}" data-status="${event.status}" data-overlaps="${matches.has(event)}" data-source="${event === selected}" style="--ap-minute-offset:${event.start - start};--ap-minute-length:${length}"`;
           const range = formatRange(event.start, event.end);
           const label = e([lane.name, range, status, groupLabel, detailed && `${booked} of ${capacity} booked`].filter(Boolean).join(', '));
-          if (event.status === 'break' || event.status === 'block' || !text) {
-            return `<span ${attrs} title="${label}">${content}</span>`;
-          }
           return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event === selected}" title="${label}">${content}</button>`;
         }).join('');
         return `<div class="ap-setup-timeline-lane" data-audition-type="${e(lane.record.type)}" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
       }).join('');
-      const sharedBands = shared.spans.map(({ start: from, end: to }) => `<div class="ap-setup-timeline-shared-break" style="--ap-minute-offset:${from - start};--ap-minute-length:${to - from}" title="${e(formatRange(from, to))}">
-        ${(to - from) * scale >= 20 ? `<span>Shared break · ${e(formatRange(from, to))}</span>` : ''}
-      </div>`).join('');
+      const sharedBands = shared.spans.map(span => {
+        const range = e(formatRange(span.start, span.end));
+        return `<button type="button" class="ap-setup-timeline-shared-break" data-planner-event="${span.id}" data-source="${span === selected}"
+          aria-label="Shared break, ${range}" aria-pressed="${span === selected}" title="${range}"
+          style="--ap-minute-offset:${span.start - start};--ap-minute-length:${span.end - span.start}">
+          ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${range}</span>` : ''}
+        </button>`;
+      }).join('');
       return `<div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
         <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
         <span aria-live="polite">Time marks every <strong>${label}</strong></span>
@@ -28089,77 +28087,51 @@ See you soon!
       const displayColumns = dayplannerColumns(lanes);
       const active = lanes.find(lane => lane.id === state.plannerLane) || lanes[0];
       state.plannerLane = active.id;
+      const scheduled = lanes.filter(lane => lane.day.date && (lane.events.length ||
+        (lane.start !== null && lane.end !== null && lane.start < lane.end)));
+      const shared = dayplannerSharedBreaks(scheduled);
       const events = lanes.flatMap(lane => lane.events);
-      const selected = events.find(event => event.id === state.plannerSelection);
-      if (!selected) state.plannerSlotScope = '';
-      const matches = new Set(selected ? events.filter(event =>
+      const selected = [...events, ...shared.spans].find(event => event.id === state.plannerSelection);
+      const selectedBreaks = selected?.breaks ?? (selected?.status === 'break' ? [selected] : []);
+      const matches = new Set(selected && ['open', 'drop-in'].includes(selected.status) ? events.filter(event =>
         event.record !== selected.record && ['open', 'drop-in'].includes(event.status) &&
         windowsOverlap([event.start, event.end], [selected.start, selected.end])
       ) : []);
-      const showTimeline = state.plannerView === 'timeline';
-      const affected = state.plannerSlotScope === 'affected';
-      const exactSlot = state.plannerSlotScope === 'selected' && selected?.slot;
-      const filteredLane = displayColumns.find(column => column.id === state.plannerFilter);
-      if (!filteredLane) state.plannerFilter = '';
-      const breakLaneId = (!showTimeline && filteredLane?.id) || selected?.lane || active.id;
-      const scopedLanes = affected && filteredLane ? filteredLane.lanes : lanes;
-      const affectedSlots = [...matches].filter(event => event.slot && scopedLanes.some(lane => lane.id === event.lane));
-      const blockable = scopedLanes.map(lane => ({
+      const breakLaneId = selected?.lane || active.id;
+      const affectedSlots = [...matches].filter(event => event.slot);
+      const blockable = lanes.map(lane => ({
         lane,
         times: overlapBlockTimes(affectedSlots.filter(event => event.lane === lane.id).map(event => event.slot)),
       })).filter(item => item.times.length);
       const selectionNotes = [
-        showTimeline && [...matches].some(event => event.status === 'drop-in') ? 'Drop-in hours also overlap' : '',
+        selected?.slot?.overlapBlocked ? 'Blocked by an overlap' : '',
+        [...matches].some(event => event.status === 'drop-in') ? 'Drop-in hours also overlap' : '',
         affectedSlots.length > blockable.reduce((count, item) => count + item.times.length, 0) ? 'Existing bookings will be kept' : '',
       ].filter(Boolean).join(' · ');
-      const blockKey = selected ? JSON.stringify([selected.record.id, selected.day.id, selected.day.date, selected.start, selected.end]) : '';
-      const applied = selected ? scopedLanes.filter(lane => lane.day.overlapBlocks?.[blockKey]) : [];
-      const auditionOptions = list => list.map(lane => `<option value="${e(lane.id)}">${e(lane.label)}</option>`).join('');
-      const tileEntries = (exactSlot ? [exactSlot] : affected ? affectedSlots.map(event => ({
-        ...event.slot, overlapAccent: selected.accent, selectedOverlap: true,
-      })) : lanes.flatMap(lane => [...lane.slots, ...lane.breaks]))
-        .filter(slot => !filteredLane || filteredLane.lanes.some(lane => lane.id === slot.plannerLane))
-        .sort((a, b) => timeToMins(a.slot_time) - timeToMins(b.slot_time));
-      const bookingSlots = tileEntries.filter(slot => slot.breakIndex === undefined);
-      const countOpen = bookingSlots.filter(slot => getAudSlotState(slot) === 'open').length;
-      const countBreaks = tileEntries.length - bookingSlots.length;
-      const slotView = showTimeline ? '' : `<div class="ap-setup-dayplanner-slot-view"${filteredLane ? ` data-audition-type="${e(filteredLane.record.type)}" style="--ap-accent:${filteredLane.accent}"` : ''}>
-        <div class="ap-setup-dayplanner-toolbar">
-          ${exactSlot ? '' : `<label class="ap-setup-dayplanner-date">Audition <select data-planner-filter><option value="">All auditions</option>${auditionOptions(displayColumns)}</select></label>`}
-          ${tileEntries.length ? `<span class="ap-setup-schedule-count">${countOpen} open · ${bookingSlots.length - countOpen} blocked · ${bookingSlots.length} total${countBreaks ? ` · ${countBreaks} ${countBreaks === 1 ? 'break' : 'breaks'}` : ''}</span>` : ''}
-        </div>
-        ${tileEntries.length ? `<div class="ap-setup-schedule-day ap-setup-shared-grid"><div class="aud-block-calendar">${buildAuditionSchedulerBlockSlotsHtml('', [], undefined, [], tileEntries)}</div></div>`
-          : `<p class="ap-setup-note">${affected ? 'No overlapping booking slots in this view.' : 'No booking slots for this selection.'}</p>`}
-      </div>`;
+      const blockKey = selected && !selectedBreaks.length ? JSON.stringify([selected.record.id, selected.day.id, selected.day.date, selected.start, selected.end]) : '';
+      const applied = blockKey ? lanes.filter(lane => lane.day.overlapBlocks?.[blockKey]) : [];
       host.innerHTML = `<section class="ap-setup-dayplanner-shell">
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
-          <div class="ap-setup-dayplanner-toolbar">
-            <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
-              ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
-            </div>
-            <div class="ap-setup-dayplanner-switch" role="group" aria-label="Dayplanner view">
-              <button type="button" data-planner-view="timeline" aria-pressed="${showTimeline}">Timeline</button>
-              <button type="button" data-planner-view="slots" aria-pressed="${!showTimeline}">Booking slots</button>
-            </div>
+          <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
+            ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
           </div>
-          ${showTimeline || (!affected && !exactSlot) ? dayplannerGuide(showTimeline) : ''}
+          ${dayplannerGuide()}
           <aside class="ap-setup-schedule-reminder">
             <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
             <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
           </aside>
-          ${selected && (showTimeline || affected || exactSlot) ? `<div class="ap-setup-dayplanner-selection">
+          ${selected ? `<div class="ap-setup-dayplanner-selection" tabindex="-1">
             <div aria-live="polite"><strong>${e(selected.name)} · ${e(BTSFormatTimeRange(auditionSlotClock(selected.start), auditionSlotClock(selected.end)))}</strong>
               ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
             </div>
             <div class="ap-setup-dayplanner-actions">
-              ${showTimeline && selected.slot ? '<button type="button" class="ap-setup-planner-button" data-planner-exact-slot>View booking slot</button>' : ''}
-              ${(showTimeline || exactSlot) && affectedSlots.length ? '<button type="button" class="ap-setup-planner-button" data-planner-affected>See affected slots</button>' : ''}
-              ${affected || exactSlot ? '<button type="button" class="ap-setup-planner-button" data-planner-clear>Show all slots</button>' : ''}
-              ${!exactSlot && blockable.length ? '<button type="button" class="ap-setup-planner-button" data-planner-block>Block affected slots</button>' : ''}
-              ${!exactSlot && applied.length ? '<button type="button" class="ap-setup-planner-button" data-planner-undo>Undo overlap block</button>' : ''}
+              ${selected.slot && !selected.slot.overlapBlocked ? `<button type="button" class="ap-setup-planner-button" data-planner-toggle-slot>${selected.status === 'block' ? 'Reopen slot' : 'Block slot'}</button>` : ''}
+              ${blockable.length ? '<button type="button" class="ap-setup-planner-button" data-planner-block>Block affected slots</button>' : ''}
+              ${applied.length ? '<button type="button" class="ap-setup-planner-button" data-planner-undo>Undo overlap block</button>' : ''}
+              ${selectedBreaks.map((event, index) => `<button type="button" class="ap-setup-planner-button" data-planner-remove-break="${index}" aria-label="${e(`Remove ${event.name} break ${BTSFormatTimeRange(auditionSlotClock(event.start), auditionSlotClock(event.end))}`)}">${selectedBreaks.length === 1 ? 'Remove break' : `Remove ${e(event.name)} break`}</button>`).join('')}
             </div>
           </div>` : ''}
-          ${showTimeline ? dayplannerTimeline(lanes, displayColumns, selected, matches) : slotView}
+          ${dayplannerTimeline(scheduled, displayColumns, shared, selected, matches)}
           <button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>
           <form class="ap-setup-schedule-break-adder" id="ap-dayplanner-break-editor" data-break-editor hidden>
             ${lanes.length > 1 ? `<fieldset class="ap-setup-break-auditions">
@@ -28186,15 +28158,9 @@ See you soon!
       };
       host.querySelectorAll('[data-planner-date][aria-pressed="false"]').forEach(button => button.onclick = () => {
         setDayplannerDate(button.dataset.plannerDate);
-        state.plannerSelection = state.plannerFilter = '';
-        state.plannerSlotScope = '';
+        state.plannerSelection = '';
         timeline?.scrollTo(0, 0);
         rerender('[data-planner-date][aria-pressed="true"]');
-      });
-      host.querySelectorAll('[data-planner-view]').forEach(button => button.onclick = () => {
-        state.plannerView = button.dataset.plannerView;
-        state.plannerSlotScope = '';
-        rerender(`[data-planner-view="${state.plannerView}"]`);
       });
       host.querySelectorAll('[data-planner-zoom]:enabled').forEach(button => button.onclick = () => {
         state.plannerZoom = Number(button.dataset.zoomStep);
@@ -28202,42 +28168,13 @@ See you soon!
         const same = host.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
         (same || host.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
       });
-      host.querySelectorAll('[data-planner-open-lane]').forEach(button => button.onclick = () => {
-        state.plannerView = 'slots';
-        state.plannerLane = state.plannerFilter = button.dataset.plannerOpenLane;
-        state.plannerSlotScope = '';
-        rerender('[data-planner-filter]');
-      });
       host.querySelectorAll('[data-planner-event]').forEach(button => button.onclick = () => {
-        state.plannerSelection = state.plannerSelection === button.dataset.plannerEvent ? '' : button.dataset.plannerEvent;
-        rerender(`[data-planner-event="${CSS.escape(button.dataset.plannerEvent)}"]`);
+        const id = button.dataset.plannerEvent;
+        state.plannerSelection = state.plannerSelection === id ? '' : id;
+        renderDayplanner(comparison);
+        if (state.plannerSelection) host.querySelector('.ap-setup-dayplanner-selection')?.focus();
+        else focus(`[data-planner-event="${CSS.escape(id)}"]`);
       });
-      host.querySelector('[data-planner-exact-slot]')?.addEventListener('click', () => {
-        state.plannerView = 'slots';
-        state.plannerLane = selected.lane;
-        state.plannerFilter = '';
-        state.plannerSlotScope = 'selected';
-        rerender('[data-planner-clear]');
-      });
-      host.querySelector('[data-planner-affected]')?.addEventListener('click', () => {
-        state.plannerView = 'slots';
-        state.plannerSlotScope = 'affected';
-        state.plannerFilter = '';
-        rerender('[data-planner-view="slots"]');
-      });
-      host.querySelector('[data-planner-clear]')?.addEventListener('click', () => {
-        state.plannerSlotScope = '';
-        state.plannerFilter = '';
-        rerender('[data-planner-view="slots"]');
-      });
-      const filter = host.querySelector('[data-planner-filter]');
-      if (filter) {
-        filter.value = state.plannerFilter;
-        filter.onchange = () => {
-          state.plannerFilter = filter.value;
-          rerender('[data-planner-filter]');
-        };
-      }
       const addBreak = host.querySelector('[data-planner-quick-break]');
       const breakEditor = host.querySelector('[data-break-editor]');
       addBreak.onclick = () => {
@@ -28286,23 +28223,21 @@ See you soon!
         focus('[data-planner-block]');
       });
 
-      for (const button of host.querySelectorAll('[data-draft-slot-day], [data-remove-break]')) {
-        button.onclick = () => {
-          const lane = lanes.find(item => item.id === button.closest('[data-planner-lane]').dataset.plannerLane);
-          const slotTime = button.dataset.draftSlotTime;
-          if (slotTime) {
-            if (button.getAttribute('aria-disabled') === 'true') return;
-            lane.day.slotOverrides ||= {};
-            lane.day.slotOverrides[`${lane.day.date}|${slotTime}`] = button.getAttribute('aria-pressed') === 'true' ? 'Open' : 'Block';
-          } else {
-            lane.day.breaks.splice(Number(button.dataset.breakIndex), 1);
-          }
-          save(lane.record);
-          render();
-          const selector = slotTime ? `[data-planner-lane="${lane.id}"] [data-draft-slot-time="${CSS.escape(slotTime)}"]` : '[data-planner-filter]';
-          focus(host.querySelector(selector) ? selector : '[data-planner-clear]');
-        };
-      }
+      host.querySelector('[data-planner-toggle-slot]')?.addEventListener('click', () => {
+        selected.day.slotOverrides ||= {};
+        selected.day.slotOverrides[`${selected.day.date}|${selected.slot.slot_time}`] = selected.status === 'block' ? 'Open' : 'Block';
+        save(selected.record);
+        render();
+        focus('[data-planner-toggle-slot]');
+      });
+      host.querySelectorAll('[data-planner-remove-break]').forEach(button => button.onclick = () => {
+        const item = selectedBreaks[Number(button.dataset.plannerRemoveBreak)];
+        item.day.breaks.splice(item.breakIndex, 1);
+        state.plannerSelection = '';
+        save(item.record);
+        render();
+        focus('.ap-setup-timeline-scroll');
+      });
     }
 
     function dayplannerSaveStatus(ids) {
