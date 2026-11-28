@@ -27798,11 +27798,7 @@ See you soon!
                 ? 'Choose + Add break below the timeline and enter the start and end times. To share a break, copy it from another audition under Manage audition hours and breaks.'
                 : "Choose a start and end time and we'll adjust your audition slots around it. Ideal for lunch and longer breaks."}</p>
             </div>
-          </div>
-          ${showTimeline ? '' : `<aside class="ap-setup-schedule-reminder">
-            <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
-            <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
-          </aside>`}`;
+          </div>`;
     }
 
     function editor(record) {
@@ -28300,6 +28296,10 @@ See you soon!
             </div>
           </div>` : ''}
           ${showTimeline ? dayplannerTimeline(lanes, displayColumns, selected, matches) : slotView}
+          <aside class="ap-setup-schedule-reminder">
+            <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
+            <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
+          </aside>
           <button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>
           <form class="ap-setup-schedule-break-adder" id="ap-dayplanner-break-editor" data-break-editor hidden>
             ${lanes.length > 1 ? `<fieldset class="ap-setup-break-auditions">
