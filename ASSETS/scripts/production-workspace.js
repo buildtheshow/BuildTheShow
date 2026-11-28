@@ -27259,7 +27259,7 @@ See you soon!
   }
 
   function _createAudSetupController() {
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerView: 'timeline', plannerZoom: 0, plannerViewport: null, plannerLane: '', plannerFilter: '', plannerSelection: '', plannerSlotScope: '', plannerManage: false, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerView: 'timeline', plannerZoom: 2, plannerViewport: null, plannerLane: '', plannerFilter: '', plannerSelection: '', plannerSlotScope: '', plannerManage: false, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
     const sections = ['Audition type', 'Booking type', 'Dates & location', null, 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
