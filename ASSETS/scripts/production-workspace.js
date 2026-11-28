@@ -26016,12 +26016,15 @@ See you soon!
       '<span class="aud-block-slot-clock">$1<span class="aud-block-slot-meridiem">$2</span></span>'
     );
 
+    const showAuditionNames = plannerEntries && new Set(entries.map(slot => slot.plannerLane)).size > 1;
     return `<div class="aud-block-calendar-grid">${entries.map(slot => {
       const dayIndex = slot.plannerDayIndex ?? draftDayIndex;
       const plannerAttrs = plannerEntries
-        ? ` data-planner-lane="${esc(slot.plannerLane)}" style="--ap-tile-accent:${slot.plannerAccent};--ap-slot-overlap-accent:${slot.overlapAccent || slot.plannerAccent}"`
+        ? ` data-planner-lane="${esc(slot.plannerLane)}" data-planner-type="${esc(slot.plannerType)}" style="--ap-tile-accent:${slot.plannerAccent};--ap-slot-overlap-accent:${slot.overlapAccent || slot.plannerAccent}"`
         : '';
-      const auditionLabel = plannerEntries ? `<div class="ap-setup-slot-audition">${esc(slot.plannerName)}</div>` : '';
+      const auditionLabel = showAuditionNames
+        ? `<div class="ap-setup-slot-audition" title="${esc(slot.plannerName)}">${esc(slot.plannerName.toLowerCase() === 'general audition' ? 'General' : slot.plannerName)}</div>`
+        : '';
       const auditionPrefix = plannerEntries ? `${slot.plannerName}, ` : '';
       if (slot.breakIndex !== undefined) {
         const timeRange = BTSFormatTimeRange(slot.slot_time, slot.breakEnd);
@@ -27256,7 +27259,7 @@ See you soon!
   }
 
   function _createAudSetupController() {
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerView: 'timeline', plannerLane: '', plannerFilter: '', plannerSelection: '', plannerAffected: false, plannerManage: false, plannerGuide: false, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerView: 'slots', plannerLane: '', plannerFilter: '', plannerSelection: '', plannerAffected: false, plannerManage: false, datesSelfTape: {}, selectedOverlap: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
     const sections = ['Audition type', 'Booking type', 'Dates & location', null, 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
@@ -28009,11 +28012,11 @@ See you soon!
         const name = record.name || sessionTypeLabel(record.type);
         const accent = colour(record);
         const slots = (planned?.slots || []).map(slot => ({
-          ...slot, plannerLane: id, plannerName: name, plannerAccent: accent, plannerDayIndex: index,
+          ...slot, plannerLane: id, plannerName: name, plannerAccent: accent, plannerType: record.type, plannerDayIndex: index,
         }));
         const breaks = (day.breaks || []).map((item, breakIndex) => ({
           slot_time: item.start, breakEnd: item.end, breakIndex,
-          plannerLane: id, plannerName: name, plannerAccent: accent, plannerDayIndex: index,
+          plannerLane: id, plannerName: name, plannerAccent: accent, plannerType: record.type, plannerDayIndex: index,
         }));
         const events = slots.map(slot => {
           const start = timeToMins(slot.slot_time);
@@ -28121,8 +28124,16 @@ See you soon!
       })) : lanes.flatMap(lane => [...lane.slots, ...lane.breaks]))
         .filter(slot => !state.plannerFilter || slot.plannerLane === state.plannerFilter)
         .sort((a, b) => timeToMins(a.slot_time) - timeToMins(b.slot_time));
-      const slotView = showTimeline ? '' : `<div class="ap-setup-dayplanner-slot-view">
-        <label class="ap-setup-dayplanner-date">Audition <select data-planner-filter><option value="">All auditions</option>${auditionOptions}</select></label>
+      const bookingSlots = tileEntries.filter(slot => slot.breakIndex === undefined);
+      const countOpen = bookingSlots.filter(slot => getAudSlotState(slot) === 'open').length;
+      const countBreaks = tileEntries.length - bookingSlots.length;
+      const filteredLane = lanes.find(lane => lane.id === state.plannerFilter);
+      const slotView = showTimeline ? '' : `<div class="ap-setup-dayplanner-slot-view"${filteredLane ? ` data-audition-type="${e(filteredLane.record.type)}" style="--ap-accent:${filteredLane.accent}"` : ''}>
+        ${affected ? '' : dayplannerGuide()}
+        <div class="ap-setup-dayplanner-toolbar">
+          <label class="ap-setup-dayplanner-date">Audition <select data-planner-filter><option value="">All auditions</option>${auditionOptions}</select></label>
+          ${tileEntries.length ? `<span class="ap-setup-schedule-count">${countOpen} open · ${bookingSlots.length - countOpen} blocked · ${bookingSlots.length} total${countBreaks ? ` · ${countBreaks} ${countBreaks === 1 ? 'break' : 'breaks'}` : ''}</span>` : ''}
+        </div>
         ${tileEntries.length ? `<div class="ap-setup-schedule-day ap-setup-shared-grid"><div class="aud-block-calendar">${buildAuditionSchedulerBlockSlotsHtml('', [], undefined, [], tileEntries)}</div></div>`
           : `<p class="ap-setup-note">${affected ? 'No overlapping booking slots in this view.' : 'No booking slots for this selection.'}</p>`}
       </div>`;
@@ -28130,12 +28141,15 @@ See you soon!
         <header class="ap-setup-planner-heading"><h2>Dayplanner</h2></header>
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-toolbar">
-            <label class="ap-setup-dayplanner-date">Audition day
-              <select data-planner-date>${dates.map(date => `<option value="${e(date)}"${date === state.plannerDate ? ' selected' : ''}>${e(date ? niceDate(date) : 'Dates to add')}</option>`).join('')}</select>
-            </label>
+            <div class="ap-setup-dayplanner-calendar-date">
+              ${state.plannerDate ? `<span class="ap-setup-schedule-date" aria-hidden="true">${_makeAudDateBadge(state.plannerDate, undefined, 'span')}</span>` : ''}
+              <label class="ap-setup-dayplanner-date">Audition day
+                <select data-planner-date>${dates.map(date => `<option value="${e(date)}"${date === state.plannerDate ? ' selected' : ''}>${e(date ? niceDate(date) : 'Dates to add')}</option>`).join('')}</select>
+              </label>
+            </div>
             <div class="ap-setup-dayplanner-switch" role="group" aria-label="Dayplanner view">
-              <button type="button" data-planner-view="timeline" aria-pressed="${showTimeline}">Timeline</button>
               <button type="button" data-planner-view="slots" aria-pressed="${!showTimeline}">Booking slots</button>
+              <button type="button" data-planner-view="timeline" aria-pressed="${showTimeline}">Timeline</button>
             </div>
           </div>
           ${selected && (showTimeline || affected) ? `<div class="ap-setup-dayplanner-selection">
@@ -28157,7 +28171,7 @@ See you soon!
               <div id="${active.id}" class="ap-setup-dayplanner-active">${scheduleBuilder(active.record, comparison, active.index)}</div>
             </div>
           </details>
-          <details class="ap-setup-dayplanner-guide"${state.plannerGuide ? ' open' : ''}><summary>Blocking slots and adding breaks</summary>${dayplannerGuide()}</details>
+          ${showTimeline ? '' : '<button type="button" class="ap-setup-planner-button ap-setup-dayplanner-add-break" data-planner-quick-break>+ Add break</button>'}
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
@@ -28206,9 +28220,12 @@ See you soon!
       const manage = host.querySelector('.ap-setup-dayplanner-manage');
       manage.ontoggle = () => { if (manage.isConnected) state.plannerManage = manage.open; };
       manage.querySelector('summary').onclick = () => { state.plannerManage = !manage.open; };
-      const guide = host.querySelector('.ap-setup-dayplanner-guide');
-      guide.querySelector('summary').onclick = () => { state.plannerGuide = !guide.open; };
-      guide.ontoggle = () => { if (guide.isConnected) state.plannerGuide = guide.open; };
+      host.querySelector('[data-planner-quick-break]')?.addEventListener('click', () => {
+        state.plannerManage = true;
+        if (state.plannerFilter) state.plannerLane = state.plannerFilter;
+        renderDayplanner(comparison);
+        host.querySelector('[data-add-break]')?.click();
+      });
       const manageSelect = host.querySelector('[data-planner-manage-select]');
       if (manageSelect) {
         manageSelect.value = active.id;
