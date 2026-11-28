@@ -26030,15 +26030,18 @@ See you soon!
       const capLabel = `${booked}/${cap}`;
       const draft = draftDayIndex !== undefined;
       const timeLabel = formatSlotTime(slot.slot_time || slot.start_time || '');
+      const overlapStyle = slot.overlapAccent
+        ? ` data-overlap-highlight="${slot.selectedOverlap ? 'selected' : 'other'}" style="--ap-slot-overlap-accent:${slot.overlapAccent}"`
+        : '';
       const toggle = draft
-        ? `data-draft-slot-day="${draftDayIndex}" data-draft-slot-time="${esc(slot.slot_time)}" aria-pressed="${state === 'block'}" aria-label="${esc(formatSlotTime(slot.slot_time))} blocked${slot.overlapBlocked ? ' by an overlap' : ''}"${slot.overlapBlocked ? ' aria-disabled="true"' : ''}`
+        ? `data-draft-slot-day="${draftDayIndex}" data-draft-slot-time="${esc(slot.slot_time)}" aria-pressed="${state === 'block'}" aria-label="${esc(timeLabel)} blocked${slot.overlapBlocked ? ' by an overlap' : ''}"${slot.overlapBlocked ? ' aria-disabled="true"' : ''}${slot.overlapAccent ? ' aria-description="Overlaps another audition"' : ''}`
         : 'tabindex="-1"';
 
       return `
-      <div class="aud-block-slot-cell state-${esc(state)}${slot.overlap && state === 'open' ? ' ap-setup-slot-overlap' : ''}"${draft ? '' : ` onclick="cycleAudSlotLabel('${slot.id}','${sessionId}')" title="Click to ${state === 'open' ? 'block' : 'open'} this slot"`}>
+      <div class="aud-block-slot-cell state-${esc(state)}"${overlapStyle}${draft ? '' : ` onclick="cycleAudSlotLabel('${slot.id}','${sessionId}')" title="Click to ${state === 'open' ? 'block' : 'open'} this slot"`}>
         <div class="aud-block-slot-time">${draft ? draftTimeHTML(timeLabel) : buildAuditionSchedulePlaceholderTimeLabelHtml(timeLabel)}</div>
         <div class="aud-block-slot-bottom">
-          <button class="aud-block-slot-state state-${esc(state)}" type="button" ${toggle}>${slot.overlap && state === 'open' ? 'Overlap' : esc(getAudSlotLabel(slot))}</button>
+          <button class="aud-block-slot-state state-${esc(state)}" type="button" ${toggle}>${slot.overlapAccent && state === 'open' ? 'Overlap' : esc(getAudSlotLabel(slot))}</button>
           <div class="aud-block-slot-cap">${esc(capLabel)}</div>
         </div>
       </div>`;
@@ -27615,7 +27618,7 @@ See you soon!
       return slots.filter(slot => !slot.taken && !booked.has(slot.id)).map(slot => slot.slot_time);
     }
 
-    function scheduleOverlapControls(day, overlaps, selected, slotCount, canBlock) {
+    function scheduleOverlapControls(day, overlaps, selected, slotCount, totalOverlapping, canBlock) {
       const saved = day.overlapBlocks || {};
       const current = saved[selected?.key];
       const review = Object.entries(saved).filter(([key, block]) => {
@@ -27633,7 +27636,7 @@ See you soon!
           </button>`).join('')}
         </div>
         <div class="ap-setup-overlap-actions">
-          <span aria-live="polite">${slotCount === null ? 'Audition hours overlap' : `${slotCount} ${slotCount === 1 ? 'slot overlaps' : 'slots overlap'}${slotCount > canBlock.length ? ' · Existing bookings will be kept' : ''}`}</span>
+          <span aria-live="polite">${slotCount === null ? 'Audition hours overlap' : `${slotCount} of ${totalOverlapping} overlapping ${totalOverlapping === 1 ? 'slot' : 'slots'} in the selected range${slotCount > canBlock.length ? ' · Existing bookings will be kept' : ''}`}</span>
           ${current
             ? `<button type="button" data-overlap-undo="${e(selected.key)}">Undo overlap block</button>`
             : canBlock.length ? `<button type="button" data-overlap-block="${e(selected.key)}">Block overlapping slots here</button>` : ''}
@@ -27706,10 +27709,20 @@ See you soon!
       const plannedDay = comparison.byDay.get(day);
       const selected = other.overlaps.find(overlap => overlap.key === state.selectedOverlap[record.id]) || other.overlaps[0];
       const slots = draftDaySlots(record, day, plannedDay?.slots || []);
-      const selectedSlots = overlappingSlots(slots, Number(record.slot ?? 10), selected);
-      selectedSlots.forEach(slot => { slot.overlap = true; });
+      const duration = Number(record.slot ?? 10);
+      const selectedSlots = overlappingSlots(slots, duration, selected);
+      for (const overlap of other.overlaps) {
+        for (const slot of overlappingSlots(slots, duration, overlap)) {
+          slot.overlapAccent ||= overlap.accent;
+        }
+      }
+      for (const slot of selectedSlots) {
+        slot.overlapAccent = selected.accent;
+        slot.selectedOverlap = true;
+      }
       const blockable = overlapBlockTimes(selectedSlots);
-      const overlapControls = scheduleOverlapControls(day, other.overlaps, selected, hasSlots ? selectedSlots.length : null, blockable);
+      const totalOverlapping = slots.filter(slot => slot.overlapAccent).length;
+      const overlapControls = scheduleOverlapControls(day, other.overlaps, selected, hasSlots ? selectedSlots.length : null, totalOverlapping, blockable);
       const openCount = slots.filter(slot => getAudSlotState(slot) === 'open').length;
       const start = timeToMins(day.start);
       const end = timeToMins(day.end);
@@ -27731,7 +27744,7 @@ See you soon!
       const copiedBreaks = copyableBreaks(day, days[index - 1]);
       const copyBreaksButton = copiedBreaks.length ? `<button type="button" data-copy-breaks="${index}">Copy breaks from previous day</button>` : '';
       const card = `
-          <article class="ap-setup-schedule-day" id="${scheduleId}" data-schedule-day-index="${index}"${dayTabs ? ` role="tabpanel" aria-labelledby="${scheduleId}-tab-${index}"` : ''} style="${buildAuditionScheduleCalendarThemeStyle(colour(record))};--ap-overlap-accent:${selected?.accent || colour(record)}">
+          <article class="ap-setup-schedule-day" id="${scheduleId}" data-schedule-day-index="${index}"${dayTabs ? ` role="tabpanel" aria-labelledby="${scheduleId}-tab-${index}"` : ''} style="${buildAuditionScheduleCalendarThemeStyle(colour(record))}">
             <header>
               ${dayTabs ? '' : dateLabel(day, index)}
               <div class="ap-setup-schedule-day-actions">
