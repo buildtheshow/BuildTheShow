@@ -28143,7 +28143,7 @@ See you soon!
         <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" aria-label="Zoom in"${state.plannerZoom === dayplannerZoomLevels.length - 1 ? ' disabled' : ''}>+</button>
       </div>
       <div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${zoom.scale}" data-timeline-date="${e(state.plannerDate)}">
-        <div class="ap-setup-timeline" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${zoom.scale}px;--ap-tick-size:${zoom.step}">
+        <div class="ap-setup-timeline" data-hourly="${zoom.step === 60}" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${zoom.scale}px;--ap-tick-size:${zoom.step}">
           <div class="ap-setup-timeline-corner" aria-hidden="true"></div>${heads}
           <div class="ap-setup-timeline-axis" aria-hidden="true">${ticks}</div>
           <div class="ap-setup-timeline-plot">${columns}${sharedBands}</div>
