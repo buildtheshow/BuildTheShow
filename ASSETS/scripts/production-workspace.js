@@ -25995,27 +25995,11 @@ See you soon!
       return '<div class="aud-block-calendar-empty">Generate slots to build this time view.</div>';
     }
 
-    // Index applicants by slot id for the rendered session or shared planner.
-    const appsPerSlot = {};
-    (allApplicants || []).forEach(app => {
-      const assignments = Array.isArray(app.slot_assignments) ? app.slot_assignments : [];
-      const slotIds = !assignments.length ? [app.slot_id]
-        : plannerEntries ? assignments.map(item => item.slot_id)
-          : [assignments.find(item => item.session_id === sessionId)?.slot_id];
-      for (const slotId of new Set(slotIds.filter(Boolean))) {
-        appsPerSlot[slotId] = (appsPerSlot[slotId] || 0) + 1;
-      }
-    });
-
+    const appsPerSlot = auditionSlotBookingCounts(plannerEntries ? null : sessionId);
     const entries = plannerEntries || (breaks.length
       ? [...blockSlots, ...breaks.map((item, breakIndex) => ({ slot_time: item.start, breakEnd: item.end, breakIndex }))]
           .sort((first, second) => timeToMins(first.slot_time) - timeToMins(second.slot_time))
       : blockSlots);
-    const draftTimeHTML = label => esc(label).replace(
-      /(\d{1,2}:\d{2})(am|pm)/g,
-      '<span class="aud-block-slot-clock">$1<span class="aud-block-slot-meridiem">$2</span></span>'
-    );
-
     const showAuditionNames = plannerEntries && new Set(entries.map(slot => slot.plannerSessionId)).size > 1;
     return `<div class="aud-block-calendar-grid">${entries.map(slot => {
       const dayIndex = slot.plannerDayIndex ?? draftDayIndex;
@@ -26023,14 +26007,14 @@ See you soon!
         ? ` data-planner-lane="${esc(slot.plannerLane)}" data-planner-type="${esc(slot.plannerType)}" style="--ap-tile-accent:${slot.plannerAccent};--ap-slot-overlap-accent:${slot.overlapAccent || slot.plannerAccent}"`
         : '';
       const auditionLabel = showAuditionNames
-        ? `<div class="ap-setup-slot-audition" title="${esc(slot.plannerName)}">${esc(slot.plannerName.toLowerCase() === 'general audition' ? 'General' : slot.plannerName)}</div>`
+        ? `<div class="ap-setup-slot-audition" title="${esc(slot.plannerName)}">${esc(auditionSlotDisplayName(slot.plannerName))}</div>`
         : '';
       const auditionPrefix = plannerEntries ? `${slot.plannerName}, ` : '';
       if (slot.breakIndex !== undefined) {
         const timeRange = BTSFormatTimeRange(slot.slot_time, slot.breakEnd);
         return `<div class="aud-block-slot-cell state-break ap-setup-break-cell"${plannerAttrs}>
           ${auditionLabel}
-          <div class="aud-block-slot-time"><span>${draftTimeHTML(timeRange)}</span></div>
+          <div class="aud-block-slot-time"><span>${auditionSlotClockHtml(timeRange)}</span></div>
           <div class="aud-block-slot-bottom"><span class="aud-block-slot-state state-break">Break</span></div>
           <button class="ap-setup-remove-break" type="button" data-remove-break="${dayIndex}" data-break-index="${slot.breakIndex}" aria-label="${esc(auditionPrefix + (timeRange ? `Remove break ${timeRange}` : 'Remove break'))}">×</button>
         </div>`;
@@ -26051,13 +26035,38 @@ See you soon!
       return `
       <div class="aud-block-slot-cell state-${esc(state)}"${overlapStyle}${plannerAttrs}${draft ? '' : ` onclick="cycleAudSlotLabel('${slot.id}','${sessionId}')" title="Click to ${state === 'open' ? 'block' : 'open'} this slot"`}>
         ${auditionLabel}
-        <div class="aud-block-slot-time">${draft ? draftTimeHTML(timeLabel) : buildAuditionSchedulePlaceholderTimeLabelHtml(timeLabel)}</div>
+        <div class="aud-block-slot-time">${draft ? auditionSlotClockHtml(timeLabel) : buildAuditionSchedulePlaceholderTimeLabelHtml(timeLabel)}</div>
         <div class="aud-block-slot-bottom">
           <button class="aud-block-slot-state state-${esc(state)}" type="button" ${toggle}>${slot.overlapAccent && state === 'open' ? 'Overlap' : esc(getAudSlotLabel(slot))}</button>
           <div class="aud-block-slot-cap">${esc(capLabel)}</div>
         </div>
       </div>`;
     }).join('')}</div>`;
+  }
+
+  function auditionSlotBookingCounts(sessionId) {
+    const counts = Object.create(null);
+    for (const app of allApplicants || []) {
+      const assignments = Array.isArray(app.slot_assignments) ? app.slot_assignments : [];
+      const slotIds = !assignments.length ? [app.slot_id]
+        : sessionId === null ? assignments.map(item => item.slot_id)
+          : [assignments.find(item => item.session_id === sessionId)?.slot_id];
+      for (const slotId of new Set(slotIds.filter(Boolean))) {
+        counts[slotId] = (counts[slotId] || 0) + 1;
+      }
+    }
+    return counts;
+  }
+
+  function auditionSlotDisplayName(name) {
+    return name.toLowerCase() === 'general audition' ? 'General' : name;
+  }
+
+  function auditionSlotClockHtml(label) {
+    return esc(label).replace(
+      /(\d{1,2}:\d{2})(am|pm)/g,
+      '<span class="aud-block-slot-clock">$1<span class="aud-block-slot-meridiem">$2</span></span>'
+    );
   }
 
   function getAudSlotState(slot) {
@@ -28133,6 +28142,7 @@ See you soon!
         </button>`;
       }).join('');
       const shared = dayplannerSharedBreaks(scheduled);
+      const appsPerSlot = auditionSlotBookingCounts(null);
       const columns = displayColumns.map(lane => {
         const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
         let groupNumber = 0;
@@ -28141,14 +28151,26 @@ See you soon!
           const length = event.end - event.start;
           const status = { block: 'Blocked', break: 'Break', 'drop-in': 'Drop-in' }[event.status];
           const groupLabel = group && event.slot ? `Group ${++groupNumber}` : '';
-          const text = length * scale >= 17 ? status || groupLabel || BTSFormatTime(clock(event.start)) : '';
-          const attrs = `class="ap-setup-timeline-event" data-status="${event.status}" data-overlaps="${matches.has(event)}" data-source="${event === selected}" style="--ap-minute-offset:${event.start - start};--ap-minute-length:${length}"`;
+          const time = BTSFormatTime(clock(event.start));
+          const text = length * scale >= 17 ? status || groupLabel || time : '';
+          const detailed = Boolean(event.slot) && length * scale >= 40;
+          const booked = appsPerSlot[event.slot?.id] || 0;
+          const capacity = Number(event.slot?.capacity) || 1;
+          const content = detailed ? `
+            <span class="ap-setup-timeline-tile-row">
+              <span class="ap-setup-timeline-tile-name">${e(auditionSlotDisplayName(lane.name))}</span>
+              ${groupLabel ? `<span>${e(groupLabel)}</span>` : ''}
+            </span>
+            <span class="ap-setup-timeline-tile-time">${auditionSlotClockHtml(time)}</span>
+            <span class="ap-setup-timeline-tile-row"><span>${e(getAudSlotLabel(event.slot))}</span><span>${booked}/${capacity}</span></span>
+          ` : e(text);
+          const attrs = `class="ap-setup-timeline-event" data-detailed="${detailed}" data-status="${event.status}" data-overlaps="${matches.has(event)}" data-source="${event === selected}" style="--ap-minute-offset:${event.start - start};--ap-minute-length:${length}"`;
           const range = formatRange(event.start, event.end);
-          const label = e([lane.name, range, status, groupLabel].filter(Boolean).join(', '));
+          const label = e([lane.name, range, status, groupLabel, detailed && `${booked} of ${capacity} booked`].filter(Boolean).join(', '));
           if (event.status === 'break' || event.status === 'block' || !text) {
-            return `<span ${attrs} title="${label}">${e(text)}</span>`;
+            return `<span ${attrs} title="${label}">${content}</span>`;
           }
-          return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event === selected}" title="${label}">${e(text)}</button>`;
+          return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event === selected}" title="${label}">${content}</button>`;
         }).join('');
         return `<div class="ap-setup-timeline-lane" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
       }).join('');
