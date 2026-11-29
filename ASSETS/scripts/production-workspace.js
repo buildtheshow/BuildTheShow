@@ -34647,11 +34647,15 @@ See you soon!
     const plainText = line => line.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
     const sectionType = line => sectionTypes.get(plainText(cleanLine(line)).replace(/^#{1,6}\s+/, '')
       .replace(/:$/, '').replace(/\s+characters?$/i, '').trim().toLowerCase());
-    if (lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
-      || /^(?:principals|satb chorus|chorus|.+ characters?)$/i.test(cleanLine(line))))) {
+    const descriptionSeparator = /\s+[–—-]\s+|\*\*\s*[–—]\s*/;
+    const hasSections = lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
+      || /^(?:principals|satb chorus|chorus|.+ characters?)$/i.test(cleanLine(line))));
+    const hasInlineDescriptions = !lines.some(line => line.includes('|'))
+      && lines.some(line => descriptionSeparator.test(cleanLine(line)));
+    if (hasSections || hasInlineDescriptions) {
       const roles = [];
-      let roleType;
-      for (const [index, rawLine] of lines.entries()) {
+      let roleType = null;
+      for (const rawLine of lines) {
         const line = cleanLine(rawLine);
         if (!line || /^\([^)]*\)$/.test(line) || /^\*+\s*non[- ]singing\b/i.test(line)) continue;
         if (/^(?:authors?[’']?\s+notes?|production\s+notes?|casting\s+notes?)\s*:/i.test(plainText(line))) break;
@@ -34661,8 +34665,7 @@ See you soon!
           roleType = section;
           continue;
         }
-        if (!roleType) throw new Error(`Line ${index + 1} needs a role group heading above it.`);
-        const separator = /\s+[–—-]\s+|\*\*\s*[–—]\s*/.exec(line);
+        const separator = descriptionSeparator.exec(line);
         const nameAndRange = separator ? line.slice(0, separator.index) : line;
         const description = separator ? plainText(line.slice(separator.index + separator[0].length)) || null : null;
         const range = nameAndRange.match(/\*?\(\s*(?:vocal\s+)?range\s*:\s*([^()]+)\)\*?\s*$/i);
