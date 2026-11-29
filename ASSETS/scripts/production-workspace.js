@@ -27993,8 +27993,11 @@ See you soon!
 
       const dayEnd = Math.max(...schedules.map(lane => lane.end));
       let freeFrom = Math.min(...schedules.map(lane => lane.start));
-      // Inferred gaps must never cover a slot or a scheduled break in any column.
-      const occupied = [...scheduledBreaks, ...lanes.flatMap(lane => lane.events)]
+      const bookings = auditionSlotBookingCounts(null);
+      // Unbooked blocked slots can contribute to free time. Keep scheduled breaks visible.
+      const occupied = [...scheduledBreaks, ...lanes.flatMap(lane => lane.events.filter(event =>
+        event.status !== 'block' || bookings[event.slot?.id]
+      ))]
         .sort((first, second) => first.start - second.start);
       const common = [];
       for (const { start, end } of occupied) {
@@ -28117,7 +28120,7 @@ See you soon!
       }).join('');
       const commonBands = sharedGaps.map(span => {
         const minutes = span.end - span.start;
-        const summary = e(`Free time · ${minutes} min · ${formatRange(span.start, span.end)}`);
+        const summary = e(`Shared free time · ${minutes} min · ${formatRange(span.start, span.end)}`);
         return `<div class="ap-setup-timeline-common-break" style="--ap-minute-offset:${span.start - start};--ap-minute-length:${minutes}">
           <span${minutes * scale < 15 ? ' class="sr-only"' : ''}>${summary}</span>
         </div>`;
