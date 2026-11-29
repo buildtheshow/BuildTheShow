@@ -13472,6 +13472,10 @@ See you soon!
 
   function switchAudInner(inner) {
     saveWorkspaceNavState({ auditionSetupInnerTab: inner });
+    const dayplannerHeading = document.getElementById('aud-dayplanner-heading');
+    const settingsHeading = dayplannerHeading?.parentElement;
+    const returnToSettingsTop = inner !== 'dayplanner' && !dayplannerHeading?.hidden
+      && settingsHeading?.getBoundingClientRect().top <= 0;
     document.querySelectorAll('.aud-inner-btn[data-inner]').forEach(el => {
       el.classList.toggle('active', el.dataset.inner === inner);
     });
@@ -13479,6 +13483,7 @@ See you soon!
       const el = document.getElementById('aud-inner-' + i);
       if (el) el.style.display = (i === inner) ? '' : 'none';
     });
+    if (dayplannerHeading) dayplannerHeading.hidden = inner !== 'dayplanner';
     const changeSetupButton = document.getElementById('materials-change-setup');
     if (changeSetupButton) changeSetupButton.style.display = 'none';
     if (inner === 'materials') {
@@ -13502,6 +13507,7 @@ See you soon!
     }
     if (inner === 'prodinfo') loadProdInfo();
     if (inner === 'dayplanner' || (inner === 'settings' && !document.querySelector('#aud-sessions-list .aud-session-card'))) renderAudSessions();
+    if (returnToSettingsTop) settingsHeading.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
 
   let auditionStatusEventsBound = false;
@@ -27268,7 +27274,7 @@ See you soon!
   }
 
   function _createAudSetupController() {
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerZoom: null, plannerViewport: null, plannerLane: '', plannerSelection: '', datesSelfTape: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerZoom: null, plannerLane: '', plannerSelection: '', datesSelfTape: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
     const sections = ['Audition type', 'Booking type', 'Dates & location', null, 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
@@ -27951,8 +27957,16 @@ See you soon!
       return { spans, events: new Set(shared.flatMap(range => range.breaks)) };
     }
 
+    function measureDayplannerHeader(header) {
+      header.parentElement.style.setProperty('--ap-dayplanner-header-height', `${header.getBoundingClientRect().height}px`);
+    }
+
+    const dayplannerHeaderObserver = new ResizeObserver(entries => {
+      for (const { target } of entries) measureDayplannerHeader(target);
+    });
+
     function dayplannerTimeline(scheduled, displayColumns, shared, selected, matches) {
-      if (!scheduled.length) return '<p class="ap-setup-note">Set audition hours in Audition Cards to see the timeline.</p>';
+      if (!scheduled.length) return { heading: '', body: '<p class="ap-setup-note">Set audition hours in Audition Cards to see the timeline.</p>' };
       const slotLengths = scheduled.filter(lane => lane.slots.length).map(lane => Number(lane.record.slot ?? 10));
       const defaultStep = slotLengths.length ? Math.min(...slotLengths) : 15;
       const step = state.plannerZoom ?? defaultStep;
@@ -28023,18 +28037,23 @@ See you soon!
           ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${range}</span>` : ''}
         </button>`;
       }).join('');
-      return `<div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
+      const heading = `<div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
         <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
         <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
         <span class="sr-only" aria-live="polite">Time marks every <strong>${label}</strong></span>
       </div>
-      <div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
+      <div class="ap-setup-timeline-header-scroll">
+        <div class="ap-setup-timeline ap-setup-timeline-header" style="--ap-lane-count:${displayColumns.length}">
+          <div aria-hidden="true"></div>${heads}
+        </div>
+      </div>`;
+      const body = `<div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
         <div class="ap-setup-timeline" data-hourly="${step === 60}" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${scale}px;--ap-tick-size:${step}">
-          <div class="ap-setup-timeline-corner" aria-hidden="true"></div>${heads}
           <div class="ap-setup-timeline-axis" aria-hidden="true">${ticks}</div>
           <div class="ap-setup-timeline-plot">${columns}${sharedBands}</div>
         </div>
       </div>`;
+      return { heading, body };
     }
 
     function dayplannerDateButton(date, entries, selected) {
@@ -28062,16 +28081,23 @@ See you soon!
 
     function renderDayplanner(comparison) {
       const host = document.getElementById('aud-dayplanner');
-      if (!host) return;
+      const heading = document.getElementById('aud-dayplanner-heading');
+      if (!host || !heading) return;
+      const stickyHeader = heading.parentElement;
+      const panel = stickyHeader.parentElement;
+      dayplannerHeaderObserver.observe(stickyHeader);
+
       const byDate = new Map();
       const oldTimeline = host.querySelector('.ap-setup-timeline-scroll');
-      if (oldTimeline) {
-        state.plannerViewport = {
-          date: oldTimeline.dataset.timelineDate,
-          left: oldTimeline.scrollLeft,
-          minute: Number(oldTimeline.dataset.timelineStart) + oldTimeline.scrollTop / Number(oldTimeline.dataset.timelineScale),
-        };
-      }
+      const oldBounds = oldTimeline?.getBoundingClientRect();
+      const headerBottom = stickyHeader.getBoundingClientRect().bottom;
+      const viewingSchedule = oldBounds?.height > 0 && oldBounds.top < headerBottom && oldBounds.bottom > headerBottom;
+      const minute = viewingSchedule
+        ? Number(oldTimeline.dataset.timelineStart) + (headerBottom - oldBounds.top) / Number(oldTimeline.dataset.timelineScale)
+        : null;
+      const previousDate = oldTimeline?.dataset.timelineDate;
+      const previousLeft = oldTimeline?.scrollLeft ?? 0;
+
       for (const record of state.records.filter(hasAuditionHours)) {
         ensureDays(record).forEach((day, index) => {
           const date = day.date || '';
@@ -28080,11 +28106,13 @@ See you soon!
         });
       }
       if (!byDate.size) {
+        heading.replaceChildren();
         host.innerHTML = '<div class="aud-sessions-empty">Set up an in-person or video call audition in Audition Cards to start planning your day.</div>';
         return;
       }
       const dates = [...byDate.keys()].sort((a, b) => a && b ? a.localeCompare(b) : Number(!a) - Number(!b));
       if (!byDate.has(state.plannerDate)) setDayplannerDate(dates[0]);
+      const sameDate = previousDate === state.plannerDate;
       const lanes = dayplannerLanes(byDate.get(state.plannerDate), comparison);
       const displayColumns = dayplannerColumns(lanes);
       const active = lanes.find(lane => lane.id === state.plannerLane) || lanes[0];
@@ -28112,8 +28140,8 @@ See you soon!
       ].filter(Boolean).join(' · ');
       const blockKey = selected && !selectedBreaks.length ? JSON.stringify([selected.record.id, selected.day.id, selected.day.date, selected.start, selected.end]) : '';
       const applied = blockKey ? lanes.filter(lane => lane.day.overlapBlocks?.[blockKey]) : [];
-      host.innerHTML = `<section class="ap-setup-dayplanner-shell">
-        <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
+      const timelineMarkup = dayplannerTimeline(scheduled, displayColumns, shared, selected, matches);
+      heading.innerHTML = `<div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
             ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
           </div>
@@ -28133,7 +28161,11 @@ See you soon!
               ${selectedBreaks.map((event, index) => `<button type="button" class="ap-setup-planner-button" data-planner-remove-break="${index}" aria-label="${e(`Remove ${event.name} break ${BTSFormatTimeRange(auditionSlotClock(event.start), auditionSlotClock(event.end))}`)}">${selectedBreaks.length === 1 ? 'Remove break' : `Remove ${e(event.name)} break`}</button>`).join('')}
             </div>
           </div>` : ''}
-          ${dayplannerTimeline(scheduled, displayColumns, shared, selected, matches)}
+          ${timelineMarkup.heading}
+        </div>`;
+      host.innerHTML = `<section class="ap-setup-dayplanner-shell">
+        <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
+          ${timelineMarkup.body}
           <button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>
           <form class="ap-setup-schedule-break-adder" id="ap-dayplanner-break-editor" data-break-editor hidden>
             ${lanes.length > 1 ? `<fieldset class="ap-setup-break-auditions">
@@ -28148,33 +28180,43 @@ See you soon!
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
-      const focus = selector => host.querySelector(selector)?.focus({ preventScroll: true });
+      const focus = selector => panel.querySelector(selector)?.focus({ preventScroll: true });
       const timeline = host.querySelector('.ap-setup-timeline-scroll');
-      const viewport = state.plannerViewport;
-      if (timeline && viewport?.date === state.plannerDate) {
-        timeline.scrollTo(viewport.left, (viewport.minute - Number(timeline.dataset.timelineStart)) * Number(timeline.dataset.timelineScale));
+      const headerTrack = heading.querySelector('.ap-setup-timeline-header-scroll');
+      measureDayplannerHeader(stickyHeader);
+      if (timeline && headerTrack) {
+        timeline.scrollLeft = headerTrack.scrollLeft = sameDate ? previousLeft : 0;
+        timeline.onscroll = () => { headerTrack.scrollLeft = timeline.scrollLeft; };
+        headerTrack.onscroll = () => { timeline.scrollLeft = headerTrack.scrollLeft; };
+        if (viewingSchedule) {
+          const start = Number(timeline.dataset.timelineStart);
+          const offset = sameDate ? Math.max(0, minute - start) * Number(timeline.dataset.timelineScale) : 0;
+          const delta = timeline.getBoundingClientRect().top + offset - stickyHeader.getBoundingClientRect().bottom;
+          if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' });
+        }
+      } else if (viewingSchedule) {
+        stickyHeader.scrollIntoView({ block: 'start', behavior: 'instant' });
       }
       const rerender = (selector) => {
         renderDayplanner(comparison);
         focus(selector);
       };
-      host.querySelectorAll('[data-planner-date][aria-pressed="false"]').forEach(button => button.onclick = () => {
+      heading.querySelectorAll('[data-planner-date][aria-pressed="false"]').forEach(button => button.onclick = () => {
         setDayplannerDate(button.dataset.plannerDate);
         state.plannerSelection = '';
-        timeline?.scrollTo(0, 0);
         rerender('[data-planner-date][aria-pressed="true"]');
       });
-      host.querySelectorAll('[data-planner-zoom]:enabled').forEach(button => button.onclick = () => {
+      heading.querySelectorAll('[data-planner-zoom]:enabled').forEach(button => button.onclick = () => {
         state.plannerZoom = Number(button.dataset.zoomStep);
         renderDayplanner(comparison);
-        const same = host.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
-        (same || host.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
+        const same = heading.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
+        (same || heading.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
       });
       host.querySelectorAll('[data-planner-event]').forEach(button => button.onclick = () => {
         const id = button.dataset.plannerEvent;
         state.plannerSelection = state.plannerSelection === id ? '' : id;
         renderDayplanner(comparison);
-        if (state.plannerSelection) host.querySelector('.ap-setup-dayplanner-selection')?.focus();
+        if (state.plannerSelection) heading.querySelector('.ap-setup-dayplanner-selection')?.focus();
         else focus(`[data-planner-event="${CSS.escape(id)}"]`);
       });
       const addBreak = host.querySelector('[data-planner-quick-break]');
@@ -28201,7 +28243,7 @@ See you soon!
         render();
         focus('[data-planner-quick-break]');
       };
-      host.querySelector('[data-planner-block]')?.addEventListener('click', () => {
+      heading.querySelector('[data-planner-block]')?.addEventListener('click', () => {
         for (const { lane, times } of blockable) {
           lane.day.overlapBlocks ||= {};
           lane.day.overlapBlocks[blockKey] = {
@@ -28218,21 +28260,21 @@ See you soon!
         render();
         focus('[data-planner-undo]');
       });
-      host.querySelector('[data-planner-undo]')?.addEventListener('click', () => {
+      heading.querySelector('[data-planner-undo]')?.addEventListener('click', () => {
         for (const lane of applied) delete lane.day.overlapBlocks[blockKey];
         new Set(applied.map(lane => lane.record)).forEach(record => save(record));
         render();
         focus('[data-planner-block]');
       });
 
-      host.querySelector('[data-planner-toggle-slot]')?.addEventListener('click', () => {
+      heading.querySelector('[data-planner-toggle-slot]')?.addEventListener('click', () => {
         selected.day.slotOverrides ||= {};
         selected.day.slotOverrides[`${selected.day.date}|${selected.slot.slot_time}`] = selected.status === 'block' ? 'Open' : 'Block';
         save(selected.record);
         render();
         focus('[data-planner-toggle-slot]');
       });
-      host.querySelectorAll('[data-planner-remove-break]').forEach(button => button.onclick = () => {
+      heading.querySelectorAll('[data-planner-remove-break]').forEach(button => button.onclick = () => {
         const item = selectedBreaks[Number(button.dataset.plannerRemoveBreak)];
         item.day.breaks.splice(item.breakIndex, 1);
         state.plannerSelection = '';

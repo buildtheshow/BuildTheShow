@@ -484,7 +484,21 @@
 }
 #aud-dayplanner { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
 #aud-panel-setup .ap-setup-dayplanner-shell { min-width: 0; }
-#aud-panel-setup .ap-setup-dayplanner-shell > .ap-setup-editor { padding-inline: 0; border-top: 0; background: transparent; }
+#aud-panel-setup :is(#aud-dayplanner-heading, .ap-setup-dayplanner-shell) > .ap-setup-editor { padding: 0; border-top: 0; background: transparent; }
+#aud-panel-setup:has(#aud-dayplanner-heading:not([hidden])) {
+  --ap-dayplanner-visible-header: min(var(--ap-dayplanner-header-height, 0px), calc(100dvh - min(12rem, 35dvh)));
+  overflow-anchor: none;
+}
+#aud-setup-heading:has(> #aud-dayplanner-heading:not([hidden])) {
+  display: flow-root;
+  background: #fff;
+  position: sticky;
+  inset-block-start: calc(var(--ap-dayplanner-visible-header) - var(--ap-dayplanner-header-height, 0px));
+  z-index: 4;
+}
+.prod-main:has(#panel-casting.active #aud-panel-setup #aud-dayplanner-heading:not([hidden])) { overflow-x: clip !important; }
+body:not(.mobile-sidebar-open):has(#panel-casting.active #aud-panel-setup #aud-dayplanner-heading:not([hidden])) { overflow-x: clip; }
+#aud-panel-setup .ap-setup-timeline-scroll [data-planner-event] { scroll-margin-block-start: var(--ap-dayplanner-visible-header, 0px); }
 #aud-panel-setup .ap-setup-dayplanner-days { display: flex; flex-wrap: wrap; gap: 0.75rem 1rem; min-width: 0; }
 #aud-panel-setup .ap-setup-dayplanner-days .ap-setup-schedule-date {
   padding: 0;
@@ -527,14 +541,13 @@
 #aud-panel-setup .ap-setup-dayplanner-zoom button:hover:enabled { background: var(--ap-accent-wash); }
 #aud-panel-setup .ap-setup-dayplanner-zoom button:disabled { color: #81758e; cursor: default; }
 #aud-panel-setup .ap-setup-dayplanner-zoom button:focus-visible { z-index: 1; }
-#aud-panel-setup .ap-setup-timeline-scroll {
+#aud-panel-setup :is(.ap-setup-timeline-scroll, .ap-setup-timeline-header-scroll) {
   inline-size: 100%;
   min-inline-size: 0;
-  overflow: auto;
-  max-height: min(75vh, 48rem);
-  min-height: 6rem;
+  overflow-x: auto;
   background: #fff;
 }
+#aud-panel-setup .ap-setup-timeline-header-scroll { scrollbar-width: none; }
 #aud-panel-setup .ap-setup-timeline {
   --ap-lane-width: 14rem;
   --ap-axis-width: 3.7rem;
@@ -542,25 +555,24 @@
   --ap-timeline-header-bg: #efefef;
   display: grid;
   grid-template-columns: var(--ap-axis-width) repeat(var(--ap-lane-count), var(--ap-lane-width)) minmax(0, 1fr);
-  inline-size: max-content;
-  min-inline-size: 100%;
+  inline-size: 100%;
+  min-inline-size: calc(var(--ap-axis-width) + var(--ap-lane-count) * var(--ap-lane-width));
   padding-bottom: 0.8rem;
 }
-#aud-panel-setup .ap-setup-timeline::before { content: ''; grid-area: 1 / -2 / 2 / -1; }
-#aud-panel-setup .ap-setup-timeline::before,
-#aud-panel-setup :is(.ap-setup-timeline-corner, .ap-setup-timeline-heading) {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+#aud-panel-setup .ap-setup-timeline-header {
+  padding-block: 0.28rem 0.5rem;
   background: var(--ap-timeline-header-bg);
-  border-block-end: 0.5rem solid var(--ap-timeline-header-bg);
 }
-#aud-panel-setup :is(.ap-setup-timeline-corner, .ap-setup-timeline-axis) { inset-inline-start: 0; }
-#aud-panel-setup .ap-setup-timeline-corner { z-index: 3; }
+#aud-panel-setup .ap-setup-timeline-header > [aria-hidden="true"] {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--ap-timeline-header-bg);
+}
 #aud-panel-setup .ap-setup-timeline-heading {
   display: grid;
   min-width: 0;
-  padding: 0.28rem var(--ap-lane-gap);
+  padding-inline: var(--ap-lane-gap);
 }
 #aud-panel-setup .ap-setup-timeline-heading-content {
   display: grid;
@@ -577,7 +589,7 @@
 }
 #aud-panel-setup .ap-setup-timeline-heading span { font-size: 0.7rem; }
 #aud-panel-setup .ap-setup-timeline-heading small { font-size: 0.66rem; }
-#aud-panel-setup .ap-setup-timeline-axis { position: sticky; z-index: 1; background: #fff; }
+#aud-panel-setup .ap-setup-timeline-axis { position: sticky; inset-inline-start: 0; z-index: 1; background: #fff; }
 #aud-panel-setup .ap-setup-timeline-axis span {
   position: absolute;
   top: calc(var(--ap-minute-offset) * var(--ap-minute));
@@ -591,7 +603,7 @@
 #aud-panel-setup .ap-setup-timeline-axis span:first-child { transform: none; }
 #aud-panel-setup .ap-setup-timeline-plot {
   grid-column: 2 / -1;
-  grid-row: 2;
+  grid-row: 1;
   position: relative;
   display: grid;
   grid-template-columns: subgrid;
