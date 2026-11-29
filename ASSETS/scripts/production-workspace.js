@@ -34580,8 +34580,12 @@ See you soon!
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
   }
 
+  let reviewedImportRoles = [];
+  const importPronounEdits = new Map();
+
   function openImportCharactersModal() {
     document.getElementById('add-role-chooser').close();
+    importPronounEdits.clear();
     document.getElementById('import-chars-text').value = '';
     previewImportCharacters();
     document.getElementById('import-chars-modal').classList.add('open');
@@ -34757,12 +34761,18 @@ See you soon!
       preview.append(item);
       roles = roles.filter(role => role.name.toLowerCase() !== 'ensemble');
     }
-    for (const { name, role_type, description, written_as, age_range, vocal_range, performer_count } of roles) {
+    const nameOccurrences = new Map();
+    for (const role of roles) {
+      const { name, role_type, description, age_range, vocal_range, performer_count } = role;
+      const occurrence = (nameOccurrences.get(name) || 0) + 1;
+      nameOccurrences.set(name, occurrence);
+      const key = JSON.stringify([name, occurrence]);
+      if (importPronounEdits.has(key)) role.written_as = importPronounEdits.get(key);
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = name;
       item.append(title);
-      const details = [role_type, performer_count > 1 && `${performer_count} performers`, characterPronounLabel(written_as),
+      const details = [role_type, performer_count > 1 && `${performer_count} performers`,
         age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean);
       if (details.length) {
         const facts = document.createElement('p');
@@ -34770,6 +34780,26 @@ See you soon!
         facts.textContent = details.join(' · ');
         item.append(facts);
       }
+      const pronounField = document.createElement('label');
+      pronounField.className = 'role-import-pronouns';
+      const select = document.createElement('select');
+      select.className = 'form-select';
+      select.setAttribute('aria-label', `Pronouns for ${name}`);
+      const selectedLabel = characterPronounLabel(role.written_as);
+      for (const [value, label] of [['', 'Not specified'], ['Woman', 'She/her'], ['Man', 'He/him'],
+        ['Nonbinary', 'They/them'], ['Any Gender', 'Any pronouns']]) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        option.selected = value ? label === selectedLabel : !selectedLabel;
+        select.append(option);
+      }
+      select.onchange = () => {
+        role.written_as = select.value || null;
+        importPronounEdits.set(key, role.written_as);
+      };
+      pronounField.append('Pronouns', select);
+      item.append(pronounField);
       if (description) {
         const disclosure = document.createElement('details');
         const summary = document.createElement('summary');
@@ -34785,20 +34815,25 @@ See you soon!
     document.getElementById('import-chars-count').textContent = `${roles.length} ${roles.length === 1 ? 'role' : 'roles'}`;
     button.disabled = !roles.length;
     button.textContent = roles.length ? `Add ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}` : 'Add roles';
-    return roles;
+    reviewedImportRoles = roles;
   }
 
   async function submitImportCharacters() {
     const input = document.getElementById('import-chars-text');
     const button = document.getElementById('import-chars-save');
     if (input.readOnly) return;
-    const roles = previewImportCharacters();
+    const roles = reviewedImportRoles;
     if (!roles.length) return;
     const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
     const rows = roles.map((role, index) => ({
       performer_count: 1, ...role, production_id: prodId, show_on_form: true,
       show_on_public_page: false, sort_order: firstOrder + index,
     }));
+    const errorMessage = document.getElementById('import-chars-error');
+    errorMessage.textContent = '';
+    errorMessage.classList.remove('visible');
+    const selectors = document.querySelectorAll('#import-chars-preview select');
+    selectors.forEach(select => { select.disabled = true; });
     input.readOnly = true;
     button.disabled = true;
     button.textContent = 'Saving…';
@@ -34807,13 +34842,14 @@ See you soon!
       if (error) throw error;
       characters.push(...data);
     } catch (err) {
-      previewImportCharacters();
-      const error = document.getElementById('import-chars-error');
-      error.textContent = err.message || 'Could not add these roles. Please try again.';
-      error.classList.add('visible');
+      errorMessage.textContent = err.message || 'Could not add these roles. Please try again.';
+      errorMessage.classList.add('visible');
+      button.disabled = false;
+      button.textContent = `Add ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}`;
       return;
     } finally {
       input.readOnly = false;
+      selectors.forEach(select => { select.disabled = false; });
     }
     closeImportCharactersModal();
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
