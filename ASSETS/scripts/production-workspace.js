@@ -34636,6 +34636,43 @@ See you soon!
       });
     }
     const types = Object.keys(ROLE_TYPE_CLASSES);
+    const sectionTypes = new Map([
+      ...types.flatMap(type => [[type.toLowerCase(), type], [`${type.toLowerCase()}s`, type]]),
+      ['satb chorus', 'Ensemble'], ['chorus', 'Ensemble'],
+    ]);
+    const cleanLine = line => line.trim().replace(/\\$/, '').trim().replace(/\\\*/g, '*');
+    const sectionType = line => sectionTypes.get(cleanLine(line).replace(/^(?:#{1,6}\s+|\*{1,2})|\*{1,2}$/g, '')
+      .replace(/:$/, '').trim().toLowerCase());
+    if (lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
+      || /^(?:principals|satb chorus|chorus)$/i.test(cleanLine(line))))) {
+      const roles = [];
+      let roleType;
+      for (const [index, rawLine] of lines.entries()) {
+        const line = cleanLine(rawLine);
+        if (!line || /^\([^)]*\)$/.test(line) || /^\*+\s*non[- ]singing\b/i.test(line)) continue;
+        const section = sectionType(line);
+        if (section) {
+          roleType = section;
+          continue;
+        }
+        if (!roleType) throw new Error(`Line ${index + 1} needs a role group heading above it.`);
+        const range = line.match(/\*?\(\s*(?:vocal\s+)?range\s*:\s*([^()]+)\)\*?\s*$/i);
+        const label = (range ? line.slice(0, range.index) : line).replace(/\*+$/, '').trim();
+        const names = roleType === 'Ensemble' && !range ? label.split(',').map(name => name.trim()) : [label];
+        for (const entry of names.filter(Boolean)) {
+          const prefix = entry.match(/^(\d+)\s+(.+)$/);
+          const numberedPair = entry.match(/\b(\d+)\s*&\s*(\d+)$/);
+          roles.push({
+            name: prefix ? prefix[2] : entry,
+            role_type: roleType,
+            performer_count: Math.max(1, prefix ? Number(prefix[1]) : numberedPair ? 2 : 1),
+            vocal_range: range?.[1].trim() || null,
+            performance_disciplines: range ? ['Singing'] : [],
+          });
+        }
+      }
+      return roles;
+    }
     const roles = [];
     for (const [index, line] of text.split(/\r?\n/).entries()) {
       const trimmed = line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/, '');
@@ -34672,12 +34709,13 @@ See you soon!
       preview.append(item);
       roles = roles.filter(role => role.name.toLowerCase() !== 'ensemble');
     }
-    for (const { name, role_type, description, written_as, age_range, vocal_range } of roles) {
+    for (const { name, role_type, description, written_as, age_range, vocal_range, performer_count } of roles) {
       const item = document.createElement('li');
       const title = document.createElement('strong');
       title.textContent = name;
       item.append(title);
-      const details = [role_type, written_as, age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean);
+      const details = [role_type, performer_count > 1 && `${performer_count} performers`, written_as,
+        age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean);
       if (details.length) item.append(` · ${details.join(' · ')}`);
       if (description) {
         const disclosure = document.createElement('details');
@@ -34704,7 +34742,7 @@ See you soon!
     if (!roles.length) return;
     const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
     const rows = roles.map((role, index) => ({
-      ...role, production_id: prodId, performer_count: 1, show_on_form: true,
+      performer_count: 1, ...role, production_id: prodId, show_on_form: true,
       show_on_public_page: false, sort_order: firstOrder + index,
     }));
     input.readOnly = true;
