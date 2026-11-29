@@ -28055,18 +28055,17 @@ See you soon!
         id: lane.id,
         label: lane.label,
         accent: lane.accent,
-        type: lane.record.type,
         icon: types.find(type => type.value === lane.record.type)?.icon || 'Auditions.svg',
       }));
       if (lanes.length > 1) {
-        choices.unshift({ id: 'all', label: 'All auditions this day', accent: 'var(--ap-accent)', type: 'all', icon: 'navproductioncalendar.svg' });
+        choices.unshift({ id: 'all', label: 'All auditions this day', accent: 'var(--ap-accent)', icon: 'navproductioncalendar.svg' });
       }
-      return choices.map(({ id, label, accent, type, icon }) => `
-        <label class="ap-setup-break-choice" data-audition-type="${e(type)}" style="--ap-break-tile-accent:${accent}">
+      return choices.map(({ id, label, accent, icon }) => `
+        <label class="ap-setup-break-choice" style="--ap-break-tile-accent:${accent}">
           <input class="sr-only" type="radio" name="break-audition" value="${e(id)}"${id === selected ? ' checked' : ''}>
           <span class="ap-setup-break-tile">
             <img src="/ASSETS/Images/Icons/${icon}" alt="">
-            <span>${e(label)}</span>
+            <span class="ap-setup-break-tile-label">${e(label)}</span>
             <span class="ap-setup-break-tile-check" aria-hidden="true"></span>
           </span>
         </label>`).join('');
@@ -28136,7 +28135,7 @@ See you soon!
           </div>
           <dialog class="ap-setup-break-dialog" id="ap-dayplanner-break-editor" aria-labelledby="ap-dayplanner-break-title">
             <form data-break-editor>
-              <h2 id="ap-dayplanner-break-title">Add break</h2>
+              <h2 id="ap-dayplanner-break-title" tabindex="-1" autofocus>Add break</h2>
               <fieldset class="ap-setup-break-auditions">
                 <legend>Apply to</legend>
                 ${dayplannerBreakChoices(lanes, active.id)}
@@ -28206,10 +28205,7 @@ See you soon!
       const addBreak = stickyHeader.querySelector('[data-planner-quick-break]');
       const breakDialog = host.querySelector('.ap-setup-break-dialog');
       const breakEditor = breakDialog.querySelector('[data-break-editor]');
-      addBreak.onclick = () => {
-        breakDialog.showModal();
-        breakEditor.querySelector('input:checked')?.focus();
-      };
+      addBreak.onclick = () => breakDialog.showModal();
       breakEditor.querySelector('[data-cancel-break]').onclick = () => breakDialog.close();
       breakDialog.onclose = () => {
         breakEditor.reset();
