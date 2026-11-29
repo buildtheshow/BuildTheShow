@@ -28192,10 +28192,16 @@ See you soon!
               </div>
             </form>
           </dialog>
+          <p class="ap-setup-dayplanner-more-time"><strong>Need a little more audition time?</strong> Extend your hours or add another day in <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
       const focus = selector => panel.querySelector(selector)?.focus({ preventScroll: true });
+      host.querySelector('[data-planner-audition-cards]').onclick = () => {
+        switchAudInner('settings');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        focus('.aud-inner-btn[data-inner="settings"]');
+      };
       const timeline = host.querySelector('.ap-setup-timeline-scroll');
       const stickyHeader = host.querySelector('.ap-setup-dayplanner-sticky');
       const headerTrack = stickyHeader.querySelector('.ap-setup-timeline-header-scroll');
