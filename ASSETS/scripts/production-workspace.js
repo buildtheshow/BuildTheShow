@@ -28188,7 +28188,7 @@ See you soon!
         const same = host.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
         (same || host.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
       });
-      host.querySelectorAll('[data-planner-event]:not([aria-disabled="true"])').forEach(button => button.onclick = () => {
+      host.querySelectorAll('[data-planner-event]:not([aria-disabled="true"])').forEach(button => button.onclick = click => {
         const id = button.dataset.plannerEvent;
         const event = selectableEvents.get(id);
         event.day.slotOverrides ||= {};
@@ -28196,7 +28196,12 @@ See you soon!
         state.plannerLane = event.lane;
         save(event.record);
         render();
-        focus(`[data-planner-event="${CSS.escape(id)}"]`);
+        const tile = host.querySelector(`[data-planner-event="${CSS.escape(id)}"]`);
+        if (click.detail > 0 && tile) {
+          tile.setAttribute('data-pointer-refocus', '');
+          tile.addEventListener('blur', () => tile.removeAttribute('data-pointer-refocus'), { once: true });
+        }
+        tile?.focus({ preventScroll: true });
       });
       const addBreak = stickyHeader.querySelector('[data-planner-quick-break]');
       const breakDialog = host.querySelector('.ap-setup-break-dialog');
