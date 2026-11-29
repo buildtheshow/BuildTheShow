@@ -176,6 +176,33 @@
    * );
    */
 
+  let _pendingNavModules = null;
+  const DEPT_SUBMENU_SECTIONS = ['dept-front-of-house', 'dept-backstage', 'dept-technical', 'dept-design', 'dept-costume', 'dept-hair', 'dept-marketing-publicity', 'dept-stage-management'];
+  const workspaceSidebarReady = Promise.resolve().then(() => {
+    const host = document.getElementById('prod-sidebar-host');
+    if (!host) return;
+    const key = 'bts-prod-sidebar-v20';
+    const stored = sessionStorage.getItem(key);
+    const cached = stored?.includes('data-account-navigation="20261116-separate-profiles"') ? stored : null;
+    const mount = html => {
+      host.innerHTML = html;
+      initProdSidebarEvents();
+    };
+    if (cached) mount(cached);
+    const refresh = fetch('/SHARED/Navigation/production-sidebar.html?v=20261127-standard-production-urls')
+      .then(response => {
+        if (!response.ok) throw new Error('Could not load production sidebar');
+        return response.text();
+      })
+      .then(html => {
+        sessionStorage.setItem(key, html);
+        // Refresh the cache for the next page without closing menus in use.
+        if (!cached) mount(html);
+      })
+      .catch(error => console.warn('[BTS] Production sidebar:', error));
+    if (!cached) return refresh;
+  });
+
   function btsProdNav(file) {
     const id = prodId || new URLSearchParams(location.search).get('id') || '';
     location.href = workspaceCanonicalBasePath()+'/tools/' + file.replace(/\.html$/,'') + '?id=' + encodeURIComponent(id);
@@ -2791,6 +2818,8 @@
     // Check if is_deadline column exists — fall back to event_type=deadline until migrated
     sb.from('bts_visible_production_events').select('is_deadline').eq('production_id', prodId).limit(1)
       .then(({ error }) => { if (!error) _hasIsDeadlineColumn = true; });
+    await workspaceSidebarReady;
+    if (bootToken !== workspaceBootToken) return;
     renderProdHeader();
     prefillSettings();
     applyModuleVisibility();
@@ -8680,17 +8709,21 @@ See you soon!
 
   function renderProdHeader() {
     document.title = prod.title + ' - Build The Show';
-    document.getElementById('hdr-title').textContent = prod.title;
+    const sidebarTitleEl = document.getElementById('hdr-title');
+    if (sidebarTitleEl) sidebarTitleEl.textContent = prod.title;
     const mobileTitleEl = document.getElementById('hdr-mobile-title');
     if (mobileTitleEl) mobileTitleEl.textContent = prod.title;
     const sub = [prod.subtitle, prod.season_year].filter(Boolean).join(' · ');
-    document.getElementById('hdr-sub').textContent = sub || (prod.venue || '-');
+    const sidebarSubEl = document.getElementById('hdr-sub');
+    if (sidebarSubEl) sidebarSubEl.textContent = sub || (prod.venue || '-');
     const mobileSubEl = document.getElementById('hdr-mobile-sub');
     if (mobileSubEl) mobileSubEl.textContent = sub || (prod.venue || '-');
     const statusEl = document.getElementById('hdr-status');
     const labels = { setup: 'In Planning', auditions: 'Auditions Launched', casting: 'Show Cast', rehearsals: 'Rehearsing', performances: 'Performing', wrapped: 'Wrapped' };
-    statusEl.textContent  = labels[prod.status] || 'Setup';
-    statusEl.className    = 'status-badge s-' + (prod.status || 'setup');
+    if (statusEl) {
+      statusEl.textContent = labels[prod.status] || 'Setup';
+      statusEl.className = 'status-badge s-' + (prod.status || 'setup');
+    }
     const mobileStatusEl = document.getElementById('hdr-mobile-status');
     if (mobileStatusEl) {
       mobileStatusEl.textContent = labels[prod.status] || 'Setup';
@@ -8741,8 +8774,10 @@ See you soon!
     const sidebarMobilePoster = document.getElementById('sidebar-mobile-poster-wrap');
     const heroPoster    = document.getElementById('hero-poster-wrap');
     if (prod.poster_url) {
-      sidebarPoster.innerHTML = `<img src="${prod.poster_url}" alt="Production poster" />`;
-      sidebarPoster.classList.remove('hidden');
+      if (sidebarPoster) {
+        sidebarPoster.innerHTML = `<img src="${prod.poster_url}" alt="Production poster" />`;
+        sidebarPoster.classList.remove('hidden');
+      }
       if (sidebarMobilePoster) {
         sidebarMobilePoster.innerHTML = `<img src="${prod.poster_url}" alt="Production poster" />`;
         sidebarMobilePoster.classList.remove('hidden');
@@ -8750,8 +8785,10 @@ See you soon!
       heroPoster.innerHTML = `<img src="${prod.poster_url}" alt="Production poster" />`;
       heroPoster.classList.remove('hidden');
     } else {
-      sidebarPoster.innerHTML = '';
-      sidebarPoster.classList.add('hidden');
+      if (sidebarPoster) {
+        sidebarPoster.innerHTML = '';
+        sidebarPoster.classList.add('hidden');
+      }
       if (sidebarMobilePoster) {
         sidebarMobilePoster.innerHTML = '';
         sidebarMobilePoster.classList.add('hidden');

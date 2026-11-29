@@ -717,13 +717,17 @@
 
     if (cached) applyAndInit(cached);
 
-    fetch('/SHARED/Navigation/production-sidebar.html?v=20261127-standard-production-urls')
-      .then(function (res) { return res.text(); })
+    const refresh = fetch('/SHARED/Navigation/production-sidebar.html?v=20261127-standard-production-urls')
+      .then(function (res) {
+        if (!res.ok) throw new Error('Could not load production sidebar');
+        return res.text();
+      })
       .then(function (html) {
         sessionStorage.setItem(key, html);
-        applyAndInit(html);
+        if (!cached) applyAndInit(html);
       })
       .catch(function () {});
+    if (!cached) return refresh;
   };
 
   // ── Production header loader ─────────────────────────────────────────────
@@ -743,7 +747,7 @@
 
     // Load sidebar HTML first so it shows immediately
     var currentFile = location.pathname.split('/').pop().split('?')[0];
-    window.loadProductionSidebar(activeGroup, currentFile);
+    const sidebarReady = window.loadProductionSidebar(activeGroup, currentFile);
 
     if (!idParam) return;
 
@@ -757,11 +761,12 @@
 
     const { data: prod } = await sb
       .from('bts_visible_productions')
-      .select('id, title, subtitle, season_year, status, venue, poster_url, organization_id, registration_settings, enabled_modules, wizard_data, organizations:bts_visible_organizations(slug)')
+      .select('id, title, slug, subtitle, season_year, status, venue, poster_url, organization_id, registration_settings, enabled_modules, wizard_data, organizations:bts_visible_organizations(slug)')
       .eq('id', idParam)
       .single();
 
     if (!prod) return;
+    await sidebarReady;
 
     const modules = readProductionNavModules(prod.wizard_data, prod.enabled_modules);
 
