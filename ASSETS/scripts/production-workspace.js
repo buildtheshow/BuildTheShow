@@ -34451,6 +34451,14 @@ See you soon!
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
   }
 
+  function syncCharacterVisibility(changed) {
+    const visible = document.getElementById('char-show-public');
+    const castLater = document.getElementById('char-cast-later');
+    if (changed === visible.id && visible.checked) castLater.checked = false;
+    if (changed === castLater.id && castLater.checked) visible.checked = false;
+    document.getElementById('char-visibility-label').textContent = visible.checked ? 'Visible' : 'Hidden';
+  }
+
   function charModalFields(c) {
     document.getElementById('char-name').value             = c?.name || '';
     document.getElementById('char-count').value            = c?.performer_count || 1;
@@ -34492,6 +34500,7 @@ See you soon!
     document.getElementById('char-dancing-strength').value = movementAliases[c?.dancing_strength] || c?.dancing_strength || '';
     document.getElementById('char-cast-later').checked     = c?.cast_later === true;
     document.getElementById('char-show-public').checked    = c?.show_on_public_page !== false && c?.cast_later !== true;
+    syncCharacterVisibility();
   }
 
   function openAddCharacterModal() {
