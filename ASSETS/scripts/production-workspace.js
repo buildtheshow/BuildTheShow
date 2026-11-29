@@ -28016,7 +28016,9 @@ See you soon!
           const range = formatRange(event.start, event.end);
           const label = e([lane.name, range, event.slot?.overlapBlocked ? 'Blocked by an overlap' : status, groupLabel, detailed && `${booked} of ${capacity} booked`].filter(Boolean).join(', '));
           if (event.status === 'break') {
-            return `<div ${attrs} title="${label}">${content}
+            return `<div ${attrs}>
+              <button type="button" class="ap-setup-timeline-break-edit" data-planner-edit-break="${e(event.id)}"
+                aria-haspopup="dialog" aria-label="${e(`Edit ${lane.name} break ${range}`)}">${content}</button>
               <button type="button" class="ap-setup-timeline-break-close" data-planner-delete-break="${e(event.id)}"
                 aria-label="${e(`Remove ${lane.name} break ${range}`)}">×</button>
             </div>`;
@@ -28028,9 +28030,12 @@ See you soon!
       }).join('');
       const sharedBands = shared.spans.map(span => {
         const range = e(formatRange(span.start, span.end));
-        return `<div class="ap-setup-timeline-shared-break" title="${range}"
+        return `<div class="ap-setup-timeline-shared-break"
           style="--ap-minute-offset:${span.start - start};--ap-minute-length:${span.end - span.start}">
-          ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${span.end - span.start} min · ${range}</span>` : ''}
+          <button type="button" class="ap-setup-timeline-break-edit" data-planner-edit-break="${span.id}"
+            aria-haspopup="dialog" aria-label="Edit shared break ${range}">
+            ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${span.end - span.start} min · ${range}</span>` : ''}
+          </button>
           <button type="button" class="ap-setup-timeline-break-close" data-planner-shared-break="${span.id}"
             aria-label="Remove shared break from all auditions sharing it, ${range}">×</button>
         </div>`;
@@ -28098,6 +28103,9 @@ See you soon!
       }));
       if (lanes.length > 1) {
         choices.unshift({ id: 'all', label: 'All auditions this day', accent: 'var(--ap-accent)', icon: 'navproductioncalendar.svg' });
+      }
+      if (selected === 'current') {
+        choices.unshift({ id: 'current', label: 'Current auditions', accent: 'var(--ap-accent)', icon: 'navproductioncalendar.svg' });
       }
       return choices.map(({ id, label, accent, icon }) => `
         <label class="ap-setup-break-choice" style="--ap-break-tile-accent:${accent}">
@@ -28177,7 +28185,7 @@ See you soon!
           <dialog class="ap-setup-break-dialog" id="ap-dayplanner-break-editor" aria-labelledby="ap-dayplanner-break-title">
             <form data-break-editor>
               <h2 id="ap-dayplanner-break-title" tabindex="-1" autofocus>Add break</h2>
-              <fieldset class="ap-setup-break-auditions">
+              <fieldset class="ap-setup-break-auditions" data-break-auditions>
                 <legend>Apply to</legend>
                 ${dayplannerBreakChoices(lanes, active.id)}
               </fieldset>
@@ -28252,37 +28260,64 @@ See you soon!
       const addBreak = stickyHeader.querySelector('[data-planner-quick-break]');
       const breakDialog = host.querySelector('.ap-setup-break-dialog');
       const breakEditor = breakDialog.querySelector('[data-break-editor]');
-      addBreak.onclick = () => breakDialog.showModal();
+      const start = breakEditor.querySelector('[data-break-start]');
+      const end = breakEditor.querySelector('[data-break-end]');
+      const error = breakEditor.querySelector('[data-break-error]');
+      let editingBreak;
+      let breakTrigger;
+      let originalLanes;
+      let originalChoice;
+      const openBreakEditor = (trigger, item) => {
+        editingBreak = item;
+        breakTrigger = trigger;
+        originalLanes = new Set(item?.breaks?.map(entry => entry.lane) || (item ? [item.lane] : []));
+        originalChoice = item?.breaks
+          ? (originalLanes.size === lanes.length ? 'all' : 'current')
+          : item?.lane;
+        breakEditor.querySelector('[data-break-auditions]').innerHTML = `<legend>Apply to</legend>${dayplannerBreakChoices(lanes, originalChoice ?? active.id)}`;
+        breakEditor.querySelector('h2').textContent = item ? 'Edit break' : 'Add break';
+        breakEditor.querySelector('[data-confirm-break]').textContent = item ? 'Save changes' : 'Add break';
+        start.value = item ? BTSFormatTime(auditionSlotClock(item.start)) : '';
+        end.value = item ? BTSFormatTime(auditionSlotClock(item.end)) : '';
+        error.textContent = '';
+        breakDialog.showModal();
+      };
+      addBreak.onclick = () => openBreakEditor(addBreak);
+      host.querySelectorAll('[data-planner-edit-break]').forEach(button => button.onclick = () => {
+        openBreakEditor(button, selectableEvents.get(button.dataset.plannerEditBreak));
+      });
       breakEditor.querySelector('[data-cancel-break]').onclick = () => breakDialog.close();
       breakDialog.onclose = () => {
-        breakEditor.reset();
-        breakEditor.querySelector('[data-break-error]').textContent = '';
-        addBreak.focus({ preventScroll: true });
+        if (!breakDialog.open) breakTrigger?.focus({ preventScroll: true });
       };
       breakEditor.onsubmit = event => {
         event.preventDefault();
-        const laneId = new FormData(breakEditor).get('break-audition') ?? breakLaneId;
-        const allAuditions = laneId === 'all';
-        const targets = allAuditions ? lanes : lanes.filter(lane => lane.id === laneId);
-        const error = breakEditor.querySelector('[data-break-error]');
+        const laneId = new FormData(breakEditor).get('break-audition') ?? active.id;
+        if (editingBreak && laneId === originalChoice
+          && start.value.trim() === BTSFormatTime(auditionSlotClock(editingBreak.start))
+          && end.value.trim() === BTSFormatTime(auditionSlotClock(editingBreak.end))) {
+          breakDialog.close();
+          return;
+        }
+        const targets = laneId === 'all' ? lanes
+          : lanes.filter(lane => laneId === 'current' ? originalLanes.has(lane.id) : lane.id === laneId);
+        const sharedBreak = targets.length > 1;
         const latestStart = Math.max(...targets.map(lane => lane.start ?? Infinity));
         const earliestEnd = Math.min(...targets.map(lane => lane.end ?? -Infinity));
-        if (allAuditions && latestStart >= earliestEnd) {
+        if (sharedBreak && latestStart >= earliestEnd) {
           error.textContent = 'These auditions have no hours in common. Choose an individual audition.';
           return;
         }
-        const hours = allAuditions
+        const hours = sharedBreak
           ? { start: auditionSlotClock(latestStart), end: auditionSlotClock(earliestEnd) }
           : targets[0].day;
-        const start = breakEditor.querySelector('[data-break-start]');
-        const end = breakEditor.querySelector('[data-break-end]');
         const breakTimes = resolveBreakTimes(start.value, end.value, hours);
-        if (!breakTimes || (allAuditions && (timeToMins(breakTimes.start) < latestStart || timeToMins(breakTimes.end) > earliestEnd))) {
-          const range = allAuditions ? ` (${BTSFormatTimeRange(hours.start, hours.end)})` : '';
+        if (!breakTimes || (sharedBreak && (timeToMins(breakTimes.start) < latestStart || timeToMins(breakTimes.end) > earliestEnd))) {
+          const range = sharedBreak ? ` (${BTSFormatTimeRange(hours.start, hours.end)})` : '';
           error.textContent = `Enter a start and a later end within the audition hours${range}. If needed, add am or pm to specify the time.`;
           return;
         }
-        const changed = new Set();
+        const changed = editingBreak ? deleteBreakEntries(editingBreak.breaks || [editingBreak]) : new Set();
         for (const lane of targets) {
           lane.day.breaks ||= [];
           if (lane.day.breaks.some(item => timeToMins(item.start) === timeToMins(breakTimes.start)
@@ -28293,15 +28328,18 @@ See you soon!
         for (const record of changed) save(record);
         breakDialog.close();
         render();
-        focus('[data-planner-quick-break]');
+        focus(editingBreak ? '.ap-setup-timeline-scroll' : '[data-planner-quick-break]');
       };
 
-      const removeBreaks = items => {
+      const deleteBreakEntries = items => {
         // Remove highest indices first when a shared band contains several breaks in one day.
         for (const item of [...items].sort((first, second) => second.breakIndex - first.breakIndex)) {
           item.day.breaks.splice(item.breakIndex, 1);
         }
-        for (const record of new Set(items.map(item => item.record))) save(record);
+        return new Set(items.map(item => item.record));
+      };
+      const removeBreaks = items => {
+        for (const record of deleteBreakEntries(items)) save(record);
         render();
         focus('.ap-setup-timeline-scroll');
       };
