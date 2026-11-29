@@ -34447,6 +34447,7 @@ See you soon!
 
   function openAddCharacterModal() {
     editingCharId = null;
+    document.getElementById('char-add-options').hidden = false;
     document.getElementById('char-modal-title').textContent = 'Add Role';
     document.getElementById('char-save-btn').textContent = 'Save Role';
     document.getElementById('char-error').textContent = '';
@@ -34461,6 +34462,7 @@ See you soon!
     const c = characters.find(x => x.id === id);
     if (!c) return;
     editingCharId = id;
+    document.getElementById('char-add-options').hidden = true;
     document.getElementById('char-modal-title').textContent = 'Edit Role';
     document.getElementById('char-save-btn').textContent = 'Save Changes';
     document.getElementById('char-error').textContent = '';
@@ -34594,24 +34596,94 @@ See you soon!
   }
 
   function openImportCharactersModal() {
+    closeAddCharacterModal();
     document.getElementById('import-chars-text').value = '';
-    document.getElementById('import-chars-error').textContent = '';
+    previewImportCharacters();
     document.getElementById('import-chars-modal').classList.add('open');
+    document.getElementById('import-chars-text').focus();
   }
-  function closeImportCharactersModal() { document.getElementById('import-chars-modal').classList.remove('open'); }
+  function closeImportCharactersModal(returnToSingle = true) {
+    if (document.getElementById('import-chars-text').readOnly) return;
+    document.getElementById('import-chars-modal').classList.remove('open');
+    if (returnToSingle) {
+      document.getElementById('add-character-modal').classList.add('open');
+      document.getElementById('char-name').focus();
+    } else {
+      document.querySelector('[onclick="openAddCharacterModal()"]')?.focus();
+    }
+  }
+
+  function parseImportedRoles(text) {
+    const types = Object.keys(ROLE_TYPE_CLASSES);
+    const roles = [];
+    for (const [index, line] of text.split(/\r?\n/).entries()) {
+      const trimmed = line.trim().replace(/^(?:[-*•]\s+|\d+[.)]\s+)/, '');
+      if (!trimmed) continue;
+      const [name, type = '', ...description] = trimmed.split('|').map(part => part.trim());
+      if (!name) throw new Error(`Line ${index + 1} needs a role name.`);
+      const roleType = types.find(value => value.toLowerCase() === type.toLowerCase());
+      if (type && !roleType) throw new Error(`Line ${index + 1} has an unknown role type. Choose ${types.join(', ')}.`);
+      roles.push({ name, role_type: roleType || null, description: description.join(' | ') || null });
+    }
+    return roles;
+  }
+
+  function previewImportCharacters() {
+    const error = document.getElementById('import-chars-error');
+    const preview = document.getElementById('import-chars-preview');
+    const button = document.getElementById('import-chars-save');
+    error.textContent = '';
+    error.classList.remove('visible');
+    preview.replaceChildren();
+    preview.hidden = true;
+    let roles = [];
+    try {
+      roles = parseImportedRoles(document.getElementById('import-chars-text').value);
+    } catch (err) {
+      error.textContent = err.message;
+      error.classList.add('visible');
+    }
+    for (const { name, role_type, description } of roles) {
+      const item = document.createElement('li');
+      item.textContent = [name, role_type, description].filter(Boolean).join(' · ');
+      preview.append(item);
+    }
+    preview.hidden = !roles.length;
+    button.disabled = !roles.length;
+    button.textContent = roles.length ? `Add ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}` : 'Add roles';
+    return roles;
+  }
+
   async function submitImportCharacters() {
-    const raw   = document.getElementById('import-chars-text').value.trim();
-    const errEl = document.getElementById('import-chars-error');
-    errEl.textContent = '';
-    if (!raw) { errEl.textContent = 'Paste some character names first.'; return; }
-    const names = raw.split('\n').map(n => n.replace(/^[\d.\-*•]+\s*/, '').trim()).filter(n => n.length > 0);
-    if (!names.length) { errEl.textContent = 'No characters found. Try pasting one per line.'; return; }
-    const rows = names.map((name, i) => ({ production_id: prodId, name, performer_count: 1, show_on_form: true, sort_order: characters.length + i }));
-    const { data, error } = await sb.from('production_characters').insert(rows).select();
-    if (error) { errEl.textContent = error.message; return; }
-    if (data) characters.push(...data);
-    closeImportCharactersModal();
-    renderCharacters(); renderMaterialsList();
+    const input = document.getElementById('import-chars-text');
+    const button = document.getElementById('import-chars-save');
+    if (input.readOnly) return;
+    const roles = previewImportCharacters();
+    if (!roles.length) return;
+    const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
+    const rows = roles.map((role, index) => ({
+      ...role, production_id: prodId, performer_count: 1, show_on_form: true,
+      show_on_public_page: false, sort_order: firstOrder + index,
+    }));
+    input.readOnly = true;
+    button.disabled = true;
+    button.textContent = 'Saving…';
+    try {
+      const { data, error } = await sb.from('production_characters').insert(rows).select();
+      if (error) throw error;
+      characters.push(...data);
+    } catch (err) {
+      previewImportCharacters();
+      const error = document.getElementById('import-chars-error');
+      error.textContent = err.message || 'Could not add these roles. Please try again.';
+      error.classList.add('visible');
+      return;
+    } finally {
+      input.readOnly = false;
+    }
+    closeImportCharactersModal(false);
+    renderCharacters(); renderMaterialsList(); updateCharInnerCount();
+    showToast(`Added ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}.`);
   }
 
   function toggleCharDisplaySettings() {
