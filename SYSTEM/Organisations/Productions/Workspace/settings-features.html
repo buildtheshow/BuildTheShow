@@ -58,10 +58,15 @@
       cursor: pointer;
       user-select: none;
       position: relative;
-      transition: filter 0.15s, box-shadow 0.15s, border-color 0.15s;
+      transition: filter 0.15s, box-shadow 0.15s, transform 0.15s;
     }
     .feature-card:hover { filter: brightness(0.93); }
-    .feature-card--on { border-color: rgba(255,255,255,0.55); box-shadow: 0 3px 14px rgba(0,0,0,0.18); }
+    .feature-card--on {
+      transform: translateY(-2px);
+      box-shadow: 0 5px 12px -4px rgb(28 16 41 / 27%);
+    }
+    button.feature-card { appearance: none; text-align: start; font: inherit; }
+    @media (prefers-reduced-motion: reduce) { .feature-card { transition: none; } }
     .feature-card--soon {
       opacity: 0.6; cursor: default;
       border-style: dashed; border-color: rgba(87,46,136,0.2);
@@ -100,6 +105,7 @@
     .feature-card-desc { font-size: 0.71rem; color: rgba(255,255,255,0.82); line-height: 1.55; }
     .feature-card--soon .feature-card-desc { color: #3a3555; }
     @media (max-width: 640px) { .feature-card-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 420px) { .feature-card-grid { grid-template-columns: 1fr; } }
 
     /* ── Toast ── */
     .sf-toast {
@@ -143,7 +149,7 @@
   <div class="sf-toast" id="sf-toast"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="/SHARED/Navigation/production-sidebar-nav.js?v=20261127-standard-production-urls"></script>
+  <script src="/SHARED/Navigation/production-sidebar-nav.js?v=20261129-feature-nav"></script>
   <script>
     window.initProductionPage('settings');
   </script>
@@ -167,20 +173,6 @@
       { key: 'marketing',         colour: '#efefef', icon: '/ASSETS/Images/Icons/Messages.svg?v=20260704c',               name: 'Marketing',         live: false, desc: 'Store posters, logos, production photos, social media graphics, press releases, and marketing schedules in one place.' },
       { key: 'tickets',           colour: '#efefef', icon: '/ASSETS/Images/Icons/Tickets 2.svg?v=20260704c',              name: 'Tickets',           live: false, desc: 'Sell tickets, manage seating, scan guests at the door, and track sales across all your performances.' },
     ];
-
-    // Maps feature keys → enabled_modules keys + element IDs (must match workspace)
-    const MODULES_FROM_FEATURES = (f) => ({
-      cast:              !!(f.auditions || f.registration),
-      auditions:         !!f.auditions,
-      registration:      !!f.registration,
-      departments:       !!(f.registration || f.volunteers),
-      promote:           !!(f.marketing || f.sponsors),
-      ticketing:         !!f.tickets,
-      volunteers:        !!f.volunteers,
-      financials:        !!f.budget,
-      wrapup:            !!f.budget,
-      producer_timeline: !!f.producer_timeline,
-    });
 
     let currentFeatures = {};
     let currentWizardData = {};
@@ -215,55 +207,50 @@
         }
         const isOn = !!currentFeatures[feat.key];
         return `
-          <div class="feature-card${isOn ? ' feature-card--on' : ''}" style="background:${feat.colour};" onclick="toggleFeature('${feat.key}')">
-            <div class="feature-card-header">
-              <div class="feature-card-header-left">
+          <button type="button" data-feature="${feat.key}" aria-label="${feat.name}" aria-pressed="${isOn}" class="feature-card${isOn ? ' feature-card--on' : ''}" style="background:${feat.colour};" onclick="toggleFeature('${feat.key}')">
+            <span class="feature-card-header">
+              <span class="feature-card-header-left">
                 <img class="feature-card-icon" src="${feat.icon}" alt="" aria-hidden="true" />
-                <div class="feature-card-name">${feat.name}</div>
-              </div>
+                <span class="feature-card-name">${feat.name}</span>
+              </span>
               ${isOn
-                ? `<div class="feature-card-check">${checkIcon}</div>`
-                : `<div class="feature-card-empty-check"></div>`}
-            </div>
-            <div class="feature-card-desc">${feat.desc}</div>
-          </div>`;
+                ? `<span class="feature-card-check">${checkIcon}</span>`
+                : `<span class="feature-card-empty-check"></span>`}
+            </span>
+            <span class="feature-card-desc">${feat.desc}</span>
+          </button>`;
       }).join('');
 
       document.getElementById('features-grid').innerHTML = `<div class="feature-card-grid">${html}</div>`;
     }
 
     async function toggleFeature(key) {
-      if (saving) return;
-      currentFeatures[key] = !currentFeatures[key];
-      renderGrid();
-      await saveFeatures();
-    }
-
-    async function saveFeatures() {
-      if (!prodId) return;
+      if (!prodId || saving) return;
       saving = true;
+      const previous = currentFeatures;
+      const restoreFocus = document.activeElement?.dataset.feature === key;
+      const renderToggle = () => {
+        renderGrid();
+        if (restoreFocus) document.querySelector(`[data-feature="${key}"]`)?.focus({ preventScroll: true });
+      };
+      currentFeatures = { ...previous, [key]: !previous[key] };
+      renderToggle();
       try {
-        const newModules = MODULES_FROM_FEATURES(currentFeatures);
-        const newWizardData = Object.assign({}, currentWizardData, { features: currentFeatures });
-
+        const newModules = window.BTSProductionFeatures.modules(currentFeatures);
+        const newWizardData = { ...currentWizardData, features: currentFeatures };
         const { error } = await sb.from('productions').update({
           enabled_modules: newModules,
           wizard_data: newWizardData,
         }).eq('id', prodId);
 
         if (error) throw error;
-
         currentWizardData = newWizardData;
-
-        // Update sidebar visibility live
-        if (window.applyNavModuleVisibility) window.applyNavModuleVisibility(newModules);
-
+        window.applyNavModuleVisibility?.(newModules);
         showToast('Saved');
       } catch (err) {
+        currentFeatures = previous;
+        renderToggle();
         showToast('Save failed: ' + (err.message || 'Unknown error'), true);
-        // Roll back the toggle visually
-        currentFeatures[Object.keys(currentFeatures).pop()] = !currentFeatures[Object.keys(currentFeatures).pop()];
-        renderGrid();
       } finally {
         saving = false;
       }
@@ -285,33 +272,9 @@
       }
 
       currentWizardData = data.wizard_data || {};
-      currentFeatures = (currentWizardData.features) || {};
-
-      // If enabled_modules has existing keys, back-fill features from them for older productions
-      const em = data.enabled_modules || {};
-      if (!currentFeatures.auditions && !currentFeatures.registration && em.cast) {
-        currentFeatures.auditions = true;
-      }
-      if (!currentFeatures.budget && em.financials) currentFeatures.budget = true;
-      if (!currentFeatures.volunteers && em.volunteers) currentFeatures.volunteers = true;
-      if (!currentFeatures.sponsors && em.promote) currentFeatures.sponsors = true;
-      if (!currentFeatures.producer_timeline && em.producer_timeline) currentFeatures.producer_timeline = true;
-
-      const normalizedModules = MODULES_FROM_FEATURES(currentFeatures);
-      const modulesChanged = JSON.stringify(em || {}) !== JSON.stringify(normalizedModules);
-      if (modulesChanged) {
-        const mergedWizardData = Object.assign({}, currentWizardData, { features: currentFeatures });
-        const { error: syncError } = await sb.from('productions').update({
-          enabled_modules: normalizedModules,
-          wizard_data: mergedWizardData,
-        }).eq('id', prodId);
-        if (!syncError) {
-          currentWizardData = mergedWizardData;
-          if (window.applyNavModuleVisibility) window.applyNavModuleVisibility(normalizedModules);
-        }
-      } else if (window.applyNavModuleVisibility) {
-        window.applyNavModuleVisibility(normalizedModules);
-      }
+      const featurePolicy = window.BTSProductionFeatures;
+      currentFeatures = featurePolicy.read(currentWizardData, data.enabled_modules);
+      window.applyNavModuleVisibility?.(featurePolicy.readNavModules(currentWizardData, data.enabled_modules));
 
       renderGrid();
     }

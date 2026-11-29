@@ -176,52 +176,6 @@
    * );
    */
 
-  // ── Nav module visibility ──────────────────────────────
-  // Must be declared before the sidebar IIFE so initProdSidebarEvents() can reference it
-  // even when the sidebar is loaded from sessionStorage cache.
-  let _pendingNavModules = null;
-  const DEPT_SUBMENU_SECTIONS = ['dept-front-of-house', 'dept-backstage', 'dept-technical', 'dept-design', 'dept-costume', 'dept-hair', 'dept-marketing-publicity', 'dept-stage-management'];
-
-  // ── Load shared sidebar ───────────────────────────────
-  (function () {
-    const _key = 'bts-prod-sidebar-v20';
-    for (let i = 0; i < sessionStorage.length; i++) { const k = sessionStorage.key(i); if (k && k.startsWith('bts-prod-sidebar-') && k !== _key) { sessionStorage.removeItem(k); i--; } }
-    const _stored = sessionStorage.getItem(_key);
-    const _cached = _stored?.includes('data-account-navigation="20261116-separate-profiles"') ? _stored : null;
-    if (_cached) {
-      document.getElementById('prod-sidebar-host').innerHTML = _cached;
-      initProdSidebarEvents();
-      try { console.info('[BTS lifecycle]', { timestamp: new Date().toISOString(), functionName: 'production-sidebar-shell', route: window.location.pathname + window.location.search + window.location.hash, reason: 'mounted-from-cache' }); } catch {}
-    }
-    fetch('/SHARED/Navigation/production-sidebar.html?v=20261127-standard-production-urls')
-      .then(res => res.text())
-      .then(html => {
-        sessionStorage.setItem(_key, html);
-        document.getElementById('prod-sidebar-host').innerHTML = html;
-        initProdSidebarEvents();
-        try { console.info('[BTS lifecycle]', { timestamp: new Date().toISOString(), functionName: 'production-sidebar-shell', route: window.location.pathname + window.location.search + window.location.hash, reason: 'mounted-from-fetch' }); } catch {}
-      })
-      .catch(() => {});
-  })();
-
-  // ── Nav module visibility ──────────────────────────────
-  // sidebar-nav.js is not loaded in the workspace; define the function inline.
-  const _NAV_MODULE_GROUPS = {
-    cast: 'group-cast', departments: 'group-departments',
-    promote: 'group-promote', ticketing: 'group-ticketing',
-    volunteers: 'group-volunteers', financials: 'group-financials',
-    wrapup: 'group-wrapup', producer_timeline: 'nav-producer-timeline',
-    auditions: 'auditions-wrap', registration: 'registration-wrap',
-  };
-  function applyNavModuleVisibility(modules) {
-    if (!modules || typeof modules !== 'object') return;
-    Object.keys(_NAV_MODULE_GROUPS).forEach(key => {
-      const el = document.getElementById(_NAV_MODULE_GROUPS[key]);
-      if (!el) return;
-      el.style.display = modules[key] === false ? 'none' : '';
-    });
-  }
-
   function btsProdNav(file) {
     const id = prodId || new URLSearchParams(location.search).get('id') || '';
     location.href = workspaceCanonicalBasePath()+'/tools/' + file.replace(/\.html$/,'') + '?id=' + encodeURIComponent(id);
@@ -8814,32 +8768,10 @@ See you soon!
       castBtn.addEventListener('click', e => { e.preventDefault(); openCastingSubTab('castboard'); });
     }
 
-    // Gate sidebar nav groups based on features selected in the wizard.
-    // If enabled_modules has the new-style keys use them directly.
-    // If the production was published before the key rename, fall back to wizard_data.features
-    // so we never need a re-publish just to fix the nav.
-    const _em = prod.enabled_modules;
-    const _hasNewKeys = _em && ('cast' in _em || 'departments' in _em || 'ticketing' in _em);
-    let _navModules;
-    if (_hasNewKeys) {
-      _navModules = _em;
-    } else {
-      const _wf = (prod.wizard_data && prod.wizard_data.features) || {};
-      _navModules = {
-        cast:              !!(_wf.auditions || _wf.registration),
-        auditions:         !!_wf.auditions,
-        registration:      !!_wf.registration,
-        departments:       false,
-        promote:           !!(_wf.marketing || _wf.sponsors),
-        ticketing:         !!_wf.tickets,
-        volunteers:        !!_wf.volunteers,
-        financials:        !!_wf.budget,
-        wrapup:            !!_wf.budget,
-        producer_timeline: !!_wf.producer_timeline,
-      };
-    }
-    _pendingNavModules = _navModules;
-    applyNavModuleVisibility(_navModules);
+    const featurePolicy = window.BTSProductionFeatures;
+    const modules = featurePolicy.readNavModules(prod.wizard_data, prod.enabled_modules);
+    _pendingNavModules = modules;
+    featurePolicy.applyNav(modules);
 
     // Public page link
     const publicLink = document.getElementById('sidebar-public-link');
@@ -25057,7 +24989,7 @@ See you soon!
       if (groupId) openSidebarGroup(groupId);
     } catch (e) {}
     // Re-apply module visibility now that the sidebar HTML is in the DOM
-    if (_pendingNavModules) applyNavModuleVisibility(_pendingNavModules);
+    if (_pendingNavModules) window.BTSProductionFeatures.applyNav(_pendingNavModules);
   }
 
   // ── Files tab ─────────────────────────────────────────

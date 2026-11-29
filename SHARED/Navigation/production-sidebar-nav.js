@@ -4,6 +4,89 @@
 (function () {
   'use strict';
 
+  function readProductionFeatures(wizardData, modules = {}) {
+    const saved = wizardData?.features;
+    const legacyCast = !!modules?.cast && modules?.registration !== true;
+    return {
+      ...saved,
+      auditions: saved ? !!saved.auditions : (modules?.auditions ?? legacyCast),
+      registration: saved ? !!saved.registration : !!modules?.registration,
+      budget: saved ? !!saved.budget : !!modules?.financials,
+      producer_timeline: saved ? !!(saved.producer_timeline ?? saved.checklists) : !!modules?.producer_timeline,
+      volunteers: saved ? !!saved.volunteers : !!modules?.volunteers,
+      sponsors: saved ? !!saved.sponsors : (modules?.sponsors ?? !!(modules?.promote && !modules?.marketing)),
+      marketing: saved ? !!saved.marketing : !!modules?.marketing,
+      tickets: saved ? !!saved.tickets : !!modules?.ticketing,
+    };
+  }
+
+  function modulesFromProductionFeatures(features) {
+    const { auditions, registration, budget, producer_timeline, volunteers, sponsors, marketing, tickets } = features;
+    return {
+      cast: auditions || registration,
+      auditions,
+      registration,
+      departments: false,
+      promote: marketing || sponsors,
+      sponsors,
+      marketing,
+      ticketing: tickets,
+      volunteers,
+      financials: budget,
+      wrapup: budget,
+      producer_timeline,
+    };
+  }
+
+  function readProductionNavModules(wizardData, savedModules) {
+    const modules = modulesFromProductionFeatures(readProductionFeatures(wizardData, savedModules));
+    if (!wizardData?.features) modules.departments = !!savedModules?.departments;
+    return modules;
+  }
+
+  function applyProductionFeatureNav(modules) {
+    const visibility = {
+      'group-cast': modules.cast,
+      'auditions-wrap': modules.auditions,
+      'casting-wrap': modules.auditions,
+      'registration-wrap': modules.registration,
+      'cast-checkin-nav': false,
+      'group-departments': modules.departments,
+      'group-promote': modules.promote,
+      'marketing-wrap': modules.marketing,
+      'sponsors-wrap': modules.sponsors,
+      'group-ticketing': modules.ticketing,
+      'group-volunteers': modules.volunteers,
+      'group-checkin': modules.auditions || modules.registration || modules.volunteers,
+      'group-financials': modules.financials,
+      'group-wrapup': modules.wrapup,
+      'nav-producer-timeline': modules.producer_timeline,
+      'group-build': false,
+    };
+    if (!document.getElementById('production-feature-nav-style')) {
+      const style = document.createElement('style');
+      style.id = 'production-feature-nav-style';
+      style.textContent = '#prod-sidebar [data-feature-unavailable] { display: none !important; }';
+      document.head.append(style);
+    }
+    for (const [id, visible] of Object.entries(visibility)) {
+      const item = document.getElementById(id);
+      if (!item) continue;
+      item.toggleAttribute('data-feature-unavailable', visible === false);
+      // Older sidebar markup starts optional groups with an inline display:none.
+      if (visible !== false) item.style.display = '';
+    }
+  }
+
+  window.BTSProductionFeatures = {
+    read: readProductionFeatures,
+    modules: modulesFromProductionFeatures,
+    readNavModules: readProductionNavModules,
+    applyNav: applyProductionFeatureNav,
+  };
+  if (document.currentScript?.hasAttribute('data-feature-policy-only')) return;
+
+
   // Portal mode: page is running inside the portal iframe.
   // Kill the sidebar immediately so every workspace page works read-only in the portal
   // without each page needing its own guard.
@@ -627,7 +710,7 @@
       // Apply currency-specific financials icon if currency is already known
       applyFinancialsIcon();
       // Apply feature-based group visibility if prod data already arrived
-      if (_pendingModules) applyModuleVisibility(_pendingModules);
+      if (_pendingModules) applyProductionFeatureNav(_pendingModules);
       // Apply team portal sidebar restriction if a team session is active
       window.applyTeamSidebarRestriction();
     }
@@ -680,34 +763,7 @@
 
     if (!prod) return;
 
-    // Self-heal: some productions (created before Settings > Features existed,
-    // or finalized straight from the wizard) have an enabled_modules blob that
-    // is missing keys entirely — e.g. no 'auditions' or 'registration' key at
-    // all. isDisabled() below only hides a group when its key is explicitly
-    // false, so a MISSING key defaults to visible, which silently un-hides
-    // Volunteers/Registration-only UI for productions that never turned them
-    // on. Recompute the full module set from wizard_data.features (the same
-    // formula Settings > Features uses) whenever that data is available, so
-    // every key is always present and gating is never left to a default.
-    var feat = (prod.wizard_data && prod.wizard_data.features) || null;
-    if (feat) {
-      var normalizedModules = {
-        cast:              !!(feat.auditions || feat.registration),
-        auditions:         !!feat.auditions,
-        registration:      !!feat.registration,
-        departments:       !!(feat.registration || feat.volunteers),
-        promote:           !!(feat.marketing || feat.sponsors),
-        ticketing:         !!feat.tickets,
-        volunteers:        !!feat.volunteers,
-        financials:        !!feat.budget,
-        wrapup:            !!feat.budget,
-        producer_timeline: !!(feat.producer_timeline || feat.checklists),
-      };
-      if (JSON.stringify(normalizedModules) !== JSON.stringify(prod.enabled_modules || {})) {
-        prod.enabled_modules = normalizedModules;
-        sb.from('productions').update({ enabled_modules: normalizedModules }).eq('id', idParam).then(function(){});
-      }
-    }
+    const modules = readProductionNavModules(prod.wizard_data, prod.enabled_modules);
 
     // Set currency-specific financials nav icon
     _finCurrency = prod.registration_settings?.payment_settings?.currency || 'CAD';
@@ -757,57 +813,16 @@
       });
     }
 
-    applyModuleVisibility(prod.enabled_modules);
-    window.applyTeamSidebarRestriction();
-  };
-
-  // Maps module keys to sidebar group element IDs
-  var MODULE_GROUPS = {
-    cast:        'group-cast',
-    departments: 'group-departments',
-    promote:     'group-promote',
-    ticketing:   'group-ticketing',
-    volunteers:  'group-volunteers',
-    financials:  'group-financials',
-    wrapup:      'group-wrapup',
+    if (!_pendingModules) window.applyNavModuleVisibility(modules);
   };
 
   var _pendingModules = null;
 
-  function isDisabled(enabledModules, key) {
-    return enabledModules && typeof enabledModules === 'object' && enabledModules[key] === false;
-  }
-
-  function applyModuleVisibility(enabledModules) {
-    window.enabledModules = enabledModules || {};
-    Object.keys(MODULE_GROUPS).forEach(function (key) {
-      var groupEl = document.getElementById(MODULE_GROUPS[key]);
-      if (!groupEl) return;
-      groupEl.style.display = isDisabled(enabledModules, key) ? 'none' : '';
-    });
-    var timelineEl = document.getElementById('nav-producer-timeline');
-    if (timelineEl) timelineEl.style.display = isDisabled(enabledModules, 'producer_timeline') ? 'none' : '';
-    var audWrap = document.getElementById('auditions-wrap');
-    if (audWrap) audWrap.style.display = isDisabled(enabledModules, 'auditions') ? 'none' : '';
-    var regWrap = document.getElementById('registration-wrap');
-    if (regWrap) regWrap.style.display = isDisabled(enabledModules, 'registration') ? 'none' : '';
-    // group-volunteers shows when either volunteers OR registration is on (roles are needed for both)
-    var volGrp = document.getElementById('group-volunteers');
-    if (volGrp) {
-      var showVol = !isDisabled(enabledModules, 'volunteers') || !isDisabled(enabledModules, 'registration');
-      volGrp.style.display = showVol ? '' : 'none';
-    }
-    var checkinEl = document.getElementById('group-checkin');
-    if (checkinEl) {
-      var showCheckin = !isDisabled(enabledModules, 'volunteers') || !isDisabled(enabledModules, 'registration') || !isDisabled(enabledModules, 'auditions');
-      checkinEl.style.display = showCheckin ? '' : 'none';
-    }
-  }
-
   // Called by any page (workspace or standalone) once production data is available
   window.applyNavModuleVisibility = function (enabledModules) {
     _pendingModules = enabledModules;
-    applyModuleVisibility(enabledModules);
+    window.enabledModules = enabledModules;
+    applyProductionFeatureNav(enabledModules);
     window.applyTeamSidebarRestriction();
   };
 
