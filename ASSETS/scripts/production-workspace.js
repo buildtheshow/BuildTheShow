@@ -34946,7 +34946,7 @@ See you soon!
     const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
     const rows = roles.map((role, index) => ({
       performer_count: 1, ...role, production_id: prodId, show_on_form: true,
-      show_on_public_page: false, sort_order: firstOrder + index,
+      show_on_public_page: true, sort_order: firstOrder + index,
     }));
     errorMessage.textContent = '';
     errorMessage.classList.remove('visible');
