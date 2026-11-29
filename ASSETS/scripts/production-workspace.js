@@ -27658,7 +27658,7 @@ See you soon!
                 <h4>Add a scheduled break</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
               </div>
-              <p>Choose + Add break below the timeline and enter the start and end times.</p>
+                <p>Choose + Add break in the timeline header and enter the start and end times.</p>
             </div>
           </div>`;
     }
@@ -27966,7 +27966,11 @@ See you soon!
     });
 
     function dayplannerTimeline(scheduled, displayColumns, shared, selected, matches) {
-      if (!scheduled.length) return { heading: '', body: '<p class="ap-setup-note">Set audition hours in Audition Cards to see the timeline.</p>' };
+      const addBreakButton = '<button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>';
+      if (!scheduled.length) return {
+        heading: `<div class="ap-setup-timeline-header-bar"><div class="ap-setup-timeline-header-actions">${addBreakButton}</div></div>`,
+        body: '<p class="ap-setup-note">Set audition hours in Audition Cards to see the timeline.</p>',
+      };
       const slotLengths = scheduled.filter(lane => lane.slots.length).map(lane => Number(lane.record.slot ?? 10));
       const defaultStep = slotLengths.length ? Math.min(...slotLengths) : 15;
       const step = state.plannerZoom ?? defaultStep;
@@ -28043,10 +28047,13 @@ See you soon!
             <div aria-hidden="true"></div>${heads}
           </div>
         </div>
-        <div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
-          <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
-          <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
-          <span class="sr-only" aria-live="polite">Time marks every <strong>${label}</strong></span>
+        <div class="ap-setup-timeline-header-actions">
+          ${addBreakButton}
+          <div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
+            <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
+            <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
+            <span class="sr-only" aria-live="polite">Time marks every <strong>${label}</strong></span>
+          </div>
         </div>
       </div>`;
       const body = `<div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
@@ -28164,11 +28171,6 @@ See you soon!
             </div>
           </div>` : ''}
           ${timelineMarkup.heading}
-        </div>`;
-      host.innerHTML = `<section class="ap-setup-dayplanner-shell">
-        <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
-          ${timelineMarkup.body}
-          <button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>
           <form class="ap-setup-schedule-break-adder" id="ap-dayplanner-break-editor" data-break-editor hidden>
             ${lanes.length > 1 ? `<fieldset class="ap-setup-break-auditions">
               <legend>Audition</legend>
@@ -28179,6 +28181,10 @@ See you soon!
             <button type="submit" data-confirm-break>Add break</button>
             <span data-break-error role="status"></span>
           </form>
+        </div>`;
+      host.innerHTML = `<section class="ap-setup-dayplanner-shell">
+        <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
+          ${timelineMarkup.body}
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
@@ -28221,12 +28227,13 @@ See you soon!
         if (state.plannerSelection) heading.querySelector('.ap-setup-dayplanner-selection')?.focus();
         else focus(`[data-planner-event="${CSS.escape(id)}"]`);
       });
-      const addBreak = host.querySelector('[data-planner-quick-break]');
-      const breakEditor = host.querySelector('[data-break-editor]');
+      const addBreak = heading.querySelector('[data-planner-quick-break]');
+      const breakEditor = heading.querySelector('[data-break-editor]');
       addBreak.onclick = () => {
         breakEditor.hidden = !breakEditor.hidden;
         addBreak.setAttribute('aria-expanded', String(!breakEditor.hidden));
-        if (!breakEditor.hidden) breakEditor.querySelector('[data-break-start]').focus();
+        measureDayplannerHeader(stickyHeader);
+        if (!breakEditor.hidden) breakEditor.querySelector('[data-break-start]').focus({ preventScroll: true });
       };
       breakEditor.onsubmit = event => {
         event.preventDefault();
