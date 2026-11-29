@@ -33327,13 +33327,17 @@ See you soon!
       const cardClick  = charBulkMode ? `onclick="toggleSelectChar('${c.id}', !charSelected.has('${c.id}'))"` : '';
       const roleTypes = Object.keys(ROLE_TYPE_CLASSES);
       if (c.role_type && !roleTypes.includes(c.role_type)) roleTypes.push(c.role_type);
+      const roleTypeColor = Object.hasOwn(ROLE_TYPE_CLASSES, c.role_type) ? ROLE_TYPE_CLASSES[c.role_type] : '#746b7b';
+      const roleMarker = c.role_type
+        ? `<span class="char-card-role-marker" style="--role-marker-color:${roleTypeColor}" aria-hidden="true"></span>` : '';
       const roleType = charBulkMode
-        ? (c.role_type ? `<span class="char-card-role-type">${esc(c.role_type)}</span>` : '')
-        : `<select class="char-card-role-select${c.role_type ? ' is-assigned' : ''}" data-character-role-type="${esc(c.id)}"
+        ? (c.role_type ? `<span class="char-card-role-badge is-assigned">${roleMarker}${esc(c.role_type)}</span>` : '')
+        : `<span class="char-card-role-badge${c.role_type ? ' is-assigned' : ''}">${roleMarker}
+          <select class="char-card-role-select" data-character-role-type="${esc(c.id)}"
             aria-label="Role type for ${esc(c.name)}" onchange="setCharacterRoleType(this)"${savingCharacterRoleTypes.has(c.id) ? ' disabled' : ''}>
             <option value="">Set type</option>
             ${roleTypes.map(type => `<option value="${esc(type)}"${type === c.role_type ? ' selected' : ''}>${esc(type)}</option>`).join('')}
-          </select>`;
+          </select></span>`;
       return `<div class="${cardClass} char-card--public-preview" ${cardClick} style="${charBulkMode ? 'cursor:pointer;' : ''}">
         ${bulkCheck}
         <div class="char-card-head">
