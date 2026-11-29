@@ -33141,6 +33141,11 @@ See you soon!
     'Ensemble':   '#769e7b',
   };
 
+  function characterRoleHeaderColor(type) {
+    const strength = ({ Featured: 62, Cameo: 67, Group: 67, Ensemble: 67 })[type];
+    return strength ? `color-mix(in srgb, var(--role-card-color) ${strength}%, black)` : 'var(--role-card-color)';
+  }
+
   function characterPronounLabel(value = '') {
     const key = String(value).trim().toLowerCase();
     return ({
@@ -33328,9 +33333,7 @@ See you soon!
       const roleTypes = Object.keys(ROLE_TYPE_CLASSES);
       if (c.role_type && !roleTypes.includes(c.role_type)) roleTypes.push(c.role_type);
       const roleTypeColor = Object.hasOwn(ROLE_TYPE_CLASSES, c.role_type) ? ROLE_TYPE_CLASSES[c.role_type] : '#625b6c';
-      const headerColorStrength = ({ Featured: 62, Cameo: 67, Group: 67, Ensemble: 67 })[c.role_type];
-      const roleHeaderColor = headerColorStrength
-        ? `color-mix(in srgb, var(--role-card-color) ${headerColorStrength}%, black)` : 'var(--role-card-color)';
+      const roleHeaderColor = characterRoleHeaderColor(c.role_type);
       const roleMarker = c.role_type
         ? `<span class="char-card-role-marker" style="--role-marker-color:${roleTypeColor}" aria-hidden="true"></span>` : '';
       const roleType = charBulkMode
@@ -34522,6 +34525,9 @@ See you soon!
 
   function toggleCharVocalSection() {
     const roleType = (document.getElementById('char-role-type') || {}).value || '';
+    const modal = document.querySelector('#add-character-modal .char-modal');
+    modal?.style.setProperty('--role-card-color', Object.hasOwn(ROLE_TYPE_CLASSES, roleType) ? ROLE_TYPE_CLASSES[roleType] : '#572e88');
+    modal?.style.setProperty('--role-card-header-color', characterRoleHeaderColor(roleType));
     const name = (document.getElementById('char-name') || {}).value || '';
     const isEnsemble = roleType === 'Ensemble' || /\bensemble\b/i.test(name);
     const skills = [...document.querySelectorAll('input[name="char-performance-skill"]:checked')].map(input => input.value);
