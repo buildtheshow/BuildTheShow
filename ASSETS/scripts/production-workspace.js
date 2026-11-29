@@ -28637,11 +28637,36 @@ See you soon!
         }
         for (const record of changed) save(record);
       };
+      function slotsInFreedBreakTime(lane, projected, breaks, released) {
+        const { start, end, record } = lane;
+        const length = Number(record.slot ?? 10);
+        const gap = Number(record.gap ?? 0);
+        if (!Number.isInteger(length) || length < 1 || !Number.isInteger(gap) || gap < 0) return [];
+        const occupied = auditionBreakWindows(breaks, start, end);
+        for (const slot of projected) {
+          const minute = timeToMins(slot.slot_time);
+          occupied.push([minute - gap, minute + length + gap]);
+        }
+        occupied.push([end, end]);
+        occupied.sort((a, b) => a[0] - b[0]);
+        const available = [];
+        let from = start;
+        for (const [until, resume] of occupied) {
+          for (let minute = from; minute + length <= until; minute += length + gap) {
+            if (released.some(entry => windowsOverlap([minute, minute + length], [entry.start, entry.end]))) {
+              available.push(minute);
+            }
+          }
+          from = Math.max(from, resume);
+        }
+        return available;
+      }
       const saveBreakChanges = (changes, status) => {
         const plans = [];
         const currentBookings = auditionSlotBookingCounts(null);
-        for (const { lane: { record, day, slots, name }, breaks } of changes) {
-          if (!slots.length) {
+        for (const { lane, breaks, released = [] } of changes) {
+          const { record, day, slots, name } = lane;
+          if (!slots.length && (!released.length || !usesTimeSlots(record))) {
             plans.push({ record, day, breaks });
             continue;
           }
@@ -28650,7 +28675,7 @@ See you soon!
             ...day, slotStarts, breaks,
           });
           const byStart = new Map(projected.map(slot => [slot.planned_start, slot.slot_time]));
-          const overrides = { ...day.slotOverrides };
+          let overrides = { ...day.slotOverrides };
           const dropped = new Set();
           for (const slot of slots) {
             const original = slot.planned_start || slot.slot_time;
@@ -28668,7 +28693,34 @@ See you soon!
               overrides[key] = slot.label;
             }
           }
-          plans.push({ record, day, breaks, slotStarts: slotStarts.filter(time => !dropped.has(time)), overrides });
+          let retainedStarts = slotStarts.filter(time => !dropped.has(time));
+          const filled = released.length ? slotsInFreedBreakTime(lane, projected, breaks, released) : [];
+          if (filled.length) {
+            // Anchor the retained slots at their projected times before inserting a slot earlier in the day.
+            const projectedStarts = new Set(projected.map(slot => timeToMins(slot.planned_start)));
+            const rebasedOverrides = { ...overrides };
+            for (const slot of projected) delete rebasedOverrides[`${day.date}|${slot.planned_start}`];
+            for (const slot of projected) {
+              const label = overrides[`${day.date}|${slot.planned_start}`];
+              if (label) rebasedOverrides[`${day.date}|${slot.slot_time}`] = label;
+            }
+            for (const minute of filled) rebasedOverrides[`${day.date}|${auditionSlotClock(minute)}`] = 'Open';
+            const visibleStarts = [...projected.map(slot => timeToMins(slot.slot_time)), ...filled];
+            const spacing = Number(record.slot ?? 10) + Number(record.gap ?? 0);
+            let nextHidden = Math.max(...visibleStarts) + spacing;
+            const hiddenStarts = [];
+            for (const minute of retainedStarts.filter(time => !projectedStarts.has(time))) {
+              const rebased = minute < lane.start ? minute : Math.max(minute, nextHidden);
+              if (rebased > 1439) break;
+              hiddenStarts.push(rebased);
+              if (rebased >= lane.start) nextHidden = rebased + spacing;
+              const label = overrides[`${day.date}|${auditionSlotClock(minute)}`];
+              if (label) rebasedOverrides[`${day.date}|${auditionSlotClock(rebased)}`] = label;
+            }
+            overrides = rebasedOverrides;
+            retainedStarts = [...visibleStarts, ...hiddenStarts].sort((a, b) => a - b);
+          }
+          plans.push({ record, day, breaks, slotStarts: retainedStarts, overrides });
         }
         for (const { day, breaks, slotStarts, overrides } of plans) {
           day.breaks = breaks;
@@ -28721,6 +28773,7 @@ See you soon!
           }
           const changes = [...offsets].map(([lane, indices]) => ({
             lane,
+            released: [...indices.values()],
             breaks: lane.day.breaks.map((existing, index) => {
               const entry = indices.get(index);
               return entry ? {
