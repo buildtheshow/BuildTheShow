@@ -28028,6 +28028,28 @@ See you soon!
       </button>`;
     }
 
+    function dayplannerBreakChoices(lanes, field, allLabel, selected) {
+      const choices = lanes.map(lane => ({
+        id: lane.id,
+        label: lane.label,
+        accent: lane.accent,
+        type: lane.record.type,
+        icon: types.find(type => type.value === lane.record.type)?.icon || 'Auditions.svg',
+      }));
+      if (lanes.length > 1) {
+        choices.unshift({ id: 'all', label: allLabel, accent: 'var(--ap-accent)', type: 'all', icon: 'navproductioncalendar.svg' });
+      }
+      return choices.map(({ id, label, accent, type, icon }) => `
+        <label class="ap-setup-break-choice" data-audition-type="${e(type)}" style="--ap-break-tile-accent:${accent}">
+          <input class="sr-only" type="radio" name="${field}" value="${e(id)}"${id === selected ? ' checked' : ''}>
+          <span class="ap-setup-break-tile">
+            <img src="/ASSETS/Images/Icons/${icon}" alt="">
+            <span>${e(label)}</span>
+            <span class="ap-setup-break-tile-check" aria-hidden="true"></span>
+          </span>
+        </label>`).join('');
+    }
+
     function renderDayplanner(comparison) {
       const host = document.getElementById('aud-dayplanner');
       const heading = document.getElementById('aud-dayplanner-heading');
@@ -28122,8 +28144,7 @@ See you soon!
               <h2 id="ap-dayplanner-break-title">Add break</h2>
               <fieldset class="ap-setup-break-auditions">
                 <legend>Apply to</legend>
-                ${lanes.length > 1 ? '<label><input type="radio" name="break-audition" value="all"> All auditions this day</label>' : ''}
-                ${lanes.map(lane => `<label><input type="radio" name="break-audition" value="${e(lane.id)}"${lane.id === breakLaneId ? ' checked' : ''}> ${e(lane.label)}</label>`).join('')}
+                ${dayplannerBreakChoices(lanes, 'break-audition', 'All auditions this day', breakLaneId)}
               </fieldset>
               <div class="ap-setup-break-times">
                 <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
@@ -28298,11 +28319,9 @@ See you soon!
         const participants = new Set(span.breaks.map(item => item.lane));
         removeForm.querySelector('[data-remove-break-range]').textContent =
           BTSFormatTimeRange(auditionSlotClock(span.start), auditionSlotClock(span.end));
-        removeForm.querySelector('[data-remove-break-options]').innerHTML =
-          '<label><input type="radio" name="remove-from" value="all" checked> All auditions sharing this break</label>' +
-          lanes.filter(lane => participants.has(lane.id)).map(lane =>
-            `<label><input type="radio" name="remove-from" value="${e(lane.id)}"> ${e(lane.label)}</label>`
-          ).join('');
+        removeForm.querySelector('[data-remove-break-options]').innerHTML = dayplannerBreakChoices(
+          lanes.filter(lane => participants.has(lane.id)), 'remove-from', 'All auditions sharing this break', 'all'
+        );
         removeForm.onsubmit = event => {
           event.preventDefault();
           const target = new FormData(removeForm).get('remove-from');
