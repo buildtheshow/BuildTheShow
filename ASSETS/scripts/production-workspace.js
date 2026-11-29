@@ -33327,7 +33327,8 @@ See you soon!
       const cardClick  = charBulkMode ? `onclick="toggleSelectChar('${c.id}', !charSelected.has('${c.id}'))"` : '';
       const roleTypes = Object.keys(ROLE_TYPE_CLASSES);
       if (c.role_type && !roleTypes.includes(c.role_type)) roleTypes.push(c.role_type);
-      const roleTypeColor = Object.hasOwn(ROLE_TYPE_CLASSES, c.role_type) ? ROLE_TYPE_CLASSES[c.role_type] : '#746b7b';
+      const roleTypeColor = Object.hasOwn(ROLE_TYPE_CLASSES, c.role_type) ? ROLE_TYPE_CLASSES[c.role_type] : '#625b6c';
+      const roleHeaderInk = ['Cameo', 'Group', 'Featured', 'Ensemble'].includes(c.role_type) ? '#17131b' : '#fff';
       const roleMarker = c.role_type
         ? `<span class="char-card-role-marker" style="--role-marker-color:${roleTypeColor}" aria-hidden="true"></span>` : '';
       const roleType = charBulkMode
@@ -33338,7 +33339,8 @@ See you soon!
             <option value="">Set type</option>
             ${roleTypes.map(type => `<option value="${esc(type)}"${type === c.role_type ? ' selected' : ''}>${esc(type)}</option>`).join('')}
           </select></span>`;
-      return `<div class="${cardClass} char-card--public-preview" ${cardClick} style="${charBulkMode ? 'cursor:pointer;' : ''}">
+      return `<div class="${cardClass} char-card--public-preview" ${cardClick}
+        style="--role-card-color:${roleTypeColor};--role-card-header-ink:${roleHeaderInk};${charBulkMode ? 'cursor:pointer;' : ''}">
         ${bulkCheck}
         <div class="char-card-head">
           <div class="char-card-title"><div class="char-card-name">${esc(c.name)}</div>${pronouns ? `<span class="char-card-pronouns">${esc(pronouns)}</span>` : ''}</div>
