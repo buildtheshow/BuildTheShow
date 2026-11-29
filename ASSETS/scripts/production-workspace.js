@@ -34495,6 +34495,7 @@ See you soon!
     delete document.getElementById('char-vocal').dataset.rangeSuggestion;
     document.getElementById('char-vocal-suggestion').textContent = '';
     document.getElementById('char-vocal-range').value      = c?.vocal_range || '';
+    if (savedSkills.includes('Singing')) suggestCharacterVocalType();
     document.getElementById('char-vocal-usage').value      = c?.vocal_usage || '';
     const movementAliases = { 'No Dance': 'No Movement', 'Beginner Friendly': 'Light Movement', 'Performer Level': 'Moderate Movement', 'Dance-Focused': 'Dance Required' };
     document.getElementById('char-dancing-strength').value = movementAliases[c?.dancing_strength] || c?.dancing_strength || '';
