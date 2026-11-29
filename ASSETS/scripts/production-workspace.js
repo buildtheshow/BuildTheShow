@@ -27948,19 +27948,22 @@ See you soon!
       }).join('');
       const heads = displayColumns.map(lane => {
         const bookable = usesTimeSlots(lane.record);
-        const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
-        const count = lane.slots.filter(slot => getAudSlotState(slot) === 'open').length;
+        const group = lane.record.mode === 'group';
+        const offeredSlots = lane.slots.filter(slot => getAudSlotState(slot) === 'open');
+        const count = offeredSlots.length;
         const unit = group ? (count === 1 ? 'group' : 'groups') : (count === 1 ? 'slot' : 'slots');
+        const capacity = group ? offeredSlots.reduce((total, slot) => total + slot.capacity, 0) : 0;
         return `<div class="ap-setup-timeline-heading" style="--ap-lane-accent:${lane.accent}">
           <div class="ap-setup-timeline-heading-content">
             <strong>${e(lane.label)}</strong>
             <span>${bookable ? `${e(lane.record.slot || '10')}&nbsp;min · ${count}&nbsp;${unit}` : 'Drop-in'}</span>
+            ${group && bookable ? `<small>${capacity} ${capacity === 1 ? 'person' : 'people'} total</small>` : ''}
           </div>
         </div>`;
       }).join('');
       const appsPerSlot = auditionSlotBookingCounts(null);
       const columns = displayColumns.map(lane => {
-        const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
+        const group = lane.record.mode === 'group';
         let groupNumber = 0;
         const marks = lane.events.slice().sort((a, b) => a.start - b.start).map(event => {
           if (shared.events.has(event)) return '';
