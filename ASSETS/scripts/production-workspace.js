@@ -27912,6 +27912,36 @@ See you soon!
       return { spans, events: new Set(shared.flatMap(range => range.breaks)) };
     }
 
+    function dayplannerCommonBreaks(lanes, scheduledBreaks) {
+      const schedules = lanes.filter(lane => lane.start !== null && lane.end !== null && lane.start < lane.end)
+        .map(lane => ({
+          start: lane.start,
+          end: lane.end,
+          blocked: lane.events.filter(event => event.status === 'block' || event.status === 'break'),
+        }));
+      if (schedules.length < 2) return [];
+
+      const boundaries = new Set();
+      for (const { start, end, blocked } of schedules) {
+        boundaries.add(start).add(end);
+        for (const event of blocked) boundaries.add(event.start).add(event.end);
+      }
+      for (const span of scheduledBreaks) boundaries.add(span.start).add(span.end);
+      const times = [...boundaries].sort((first, second) => first - second);
+      const common = [];
+      for (let index = 1; index < times.length; index++) {
+        const start = times[index - 1];
+        const end = times[index];
+        const active = schedules.filter(lane => lane.start <= start && lane.end >= end);
+        if (active.length < 2 || scheduledBreaks.some(span => span.start <= start && span.end >= end)) continue;
+        if (!active.every(lane => lane.blocked.some(event => event.start <= start && event.end >= end))) continue;
+        const previous = common.at(-1);
+        if (previous?.end === start) previous.end = end;
+        else common.push({ start, end });
+      }
+      return common;
+    }
+
     function measureDayplannerHeader(header) {
       header.parentElement.style.setProperty('--ap-dayplanner-header-height', `${header.getBoundingClientRect().height}px`);
     }
@@ -28001,9 +28031,16 @@ See you soon!
         const range = e(formatRange(span.start, span.end));
         return `<div class="ap-setup-timeline-shared-break" title="${range}"
           style="--ap-minute-offset:${span.start - start};--ap-minute-length:${span.end - span.start}">
-          ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${range}</span>` : ''}
+          ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${span.end - span.start} min · ${range}</span>` : ''}
           <button type="button" class="ap-setup-timeline-break-close" data-planner-shared-break="${span.id}"
             aria-label="Remove shared break from all auditions sharing it, ${range}">×</button>
+        </div>`;
+      }).join('');
+      const commonBands = dayplannerCommonBreaks(scheduled, shared.spans).map(span => {
+        const minutes = span.end - span.start;
+        const summary = e(`Shared break · ${minutes} min · ${formatRange(span.start, span.end)}`);
+        return `<div class="ap-setup-timeline-common-break" style="--ap-minute-offset:${span.start - start};--ap-minute-length:${minutes}">
+          <span${minutes * scale < 15 ? ' class="sr-only"' : ''}>${summary}</span>
         </div>`;
       }).join('');
       const heading = `<div class="ap-setup-timeline-header-bar" style="--ap-lane-count:${displayColumns.length}">
@@ -28024,7 +28061,7 @@ See you soon!
       const body = `<div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
         <div class="ap-setup-timeline" data-hourly="${step === 60}" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${scale}px;--ap-tick-size:${step}">
           <div class="ap-setup-timeline-axis" aria-hidden="true">${ticks}</div>
-          <div class="ap-setup-timeline-plot">${columns}${sharedBands}</div>
+          <div class="ap-setup-timeline-plot">${columns}${commonBands}${sharedBands}</div>
         </div>
       </div>`;
       return { heading, body };
