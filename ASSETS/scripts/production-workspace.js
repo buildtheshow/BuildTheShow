@@ -28023,8 +28023,8 @@ See you soon!
       }).join('');
       return `<div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
         <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
-        <span aria-live="polite">Time marks every <strong>${label}</strong></span>
         <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
+        <span class="sr-only" aria-live="polite">Time marks every <strong>${label}</strong></span>
       </div>
       <div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
         <div class="ap-setup-timeline" data-hourly="${step === 60}" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${scale}px;--ap-tick-size:${step}">
