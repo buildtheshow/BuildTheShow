@@ -27978,7 +27978,7 @@ See you soon!
           style="--ap-minute-offset:${span.start - start};--ap-minute-length:${span.end - span.start}">
           ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${range}</span>` : ''}
           <button type="button" class="ap-setup-timeline-break-close" data-planner-shared-break="${span.id}"
-            aria-label="Remove shared break, ${range}" aria-haspopup="dialog" aria-controls="ap-dayplanner-remove-break">×</button>
+            aria-label="Remove shared break from all auditions sharing it, ${range}">×</button>
         </div>`;
       }).join('');
       const heading = `<div class="ap-setup-timeline-header-bar" style="--ap-lane-count:${displayColumns.length}">
@@ -28028,7 +28028,7 @@ See you soon!
       </button>`;
     }
 
-    function dayplannerBreakChoices(lanes, field, allLabel, selected) {
+    function dayplannerBreakChoices(lanes, selected) {
       const choices = lanes.map(lane => ({
         id: lane.id,
         label: lane.label,
@@ -28037,11 +28037,11 @@ See you soon!
         icon: types.find(type => type.value === lane.record.type)?.icon || 'Auditions.svg',
       }));
       if (lanes.length > 1) {
-        choices.unshift({ id: 'all', label: allLabel, accent: 'var(--ap-accent)', type: 'all', icon: 'navproductioncalendar.svg' });
+        choices.unshift({ id: 'all', label: 'All auditions this day', accent: 'var(--ap-accent)', type: 'all', icon: 'navproductioncalendar.svg' });
       }
       return choices.map(({ id, label, accent, type, icon }) => `
         <label class="ap-setup-break-choice" data-audition-type="${e(type)}" style="--ap-break-tile-accent:${accent}">
-          <input class="sr-only" type="radio" name="${field}" value="${e(id)}"${id === selected ? ' checked' : ''}>
+          <input class="sr-only" type="radio" name="break-audition" value="${e(id)}"${id === selected ? ' checked' : ''}>
           <span class="ap-setup-break-tile">
             <img src="/ASSETS/Images/Icons/${icon}" alt="">
             <span>${e(label)}</span>
@@ -28144,7 +28144,7 @@ See you soon!
               <h2 id="ap-dayplanner-break-title">Add break</h2>
               <fieldset class="ap-setup-break-auditions">
                 <legend>Apply to</legend>
-                ${dayplannerBreakChoices(lanes, 'break-audition', 'All auditions this day', breakLaneId)}
+                ${dayplannerBreakChoices(lanes, breakLaneId)}
               </fieldset>
               <div class="ap-setup-break-times">
                 <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
@@ -28154,20 +28154,6 @@ See you soon!
               <div class="ap-setup-break-actions">
                 <button type="button" class="ap-setup-planner-button" data-cancel-break>Cancel</button>
                 <button type="submit" class="ap-setup-planner-button" data-confirm-break>Add break</button>
-              </div>
-            </form>
-          </dialog>
-          <dialog class="ap-setup-break-dialog" id="ap-dayplanner-remove-break" aria-labelledby="ap-dayplanner-remove-break-title">
-            <form data-remove-break-form>
-              <h2 id="ap-dayplanner-remove-break-title">Remove shared break</h2>
-              <p class="ap-setup-break-range" data-remove-break-range></p>
-              <fieldset class="ap-setup-break-auditions">
-                <legend>Remove from</legend>
-                <div class="ap-setup-break-auditions" data-remove-break-options></div>
-              </fieldset>
-              <div class="ap-setup-break-actions">
-                <button type="button" class="ap-setup-planner-button" data-cancel-remove-break autofocus>Cancel</button>
-                <button type="submit" class="ap-setup-planner-button" data-confirm-break>Remove break</button>
               </div>
             </form>
           </dialog>
@@ -28311,24 +28297,8 @@ See you soon!
       host.querySelectorAll('[data-planner-delete-break]').forEach(button => button.onclick = () => {
         removeBreaks([selectableEvents.get(button.dataset.plannerDeleteBreak)]);
       });
-      const removeDialog = host.querySelector('#ap-dayplanner-remove-break');
-      const removeForm = removeDialog.querySelector('[data-remove-break-form]');
-      removeForm.querySelector('[data-cancel-remove-break]').onclick = () => removeDialog.close();
       host.querySelectorAll('[data-planner-shared-break]').forEach(button => button.onclick = () => {
-        const span = selectableEvents.get(button.dataset.plannerSharedBreak);
-        const participants = new Set(span.breaks.map(item => item.lane));
-        removeForm.querySelector('[data-remove-break-range]').textContent =
-          BTSFormatTimeRange(auditionSlotClock(span.start), auditionSlotClock(span.end));
-        removeForm.querySelector('[data-remove-break-options]').innerHTML = dayplannerBreakChoices(
-          lanes.filter(lane => participants.has(lane.id)), 'remove-from', 'All auditions sharing this break', 'all'
-        );
-        removeForm.onsubmit = event => {
-          event.preventDefault();
-          const target = new FormData(removeForm).get('remove-from');
-          removeDialog.close();
-          removeBreaks(span.breaks.filter(item => target === 'all' || item.lane === target));
-        };
-        removeDialog.showModal();
+        removeBreaks(selectableEvents.get(button.dataset.plannerSharedBreak).breaks);
       });
     }
 
