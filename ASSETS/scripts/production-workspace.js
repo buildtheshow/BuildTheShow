@@ -27155,7 +27155,9 @@ See you soon!
     if (!Number.isInteger(length) || length < 1 || !Number.isInteger(gap) || gap < 0) return [];
     const start = timeToMins(block.start_time);
     const end = timeToMins(block.end_time);
-    const breaks = auditionBreakWindows(block.breaks, start, end);
+    const breaks = auditionBreakWindows(block.breaks?.filter(item => item.slotMode !== 'hide'), start, end);
+    const hiddenWindows = auditionBreakWindows(block.breaks?.filter(item => item.slotMode === 'hide'), start, end);
+    const isHidden = minute => hiddenWindows.some(([from, to]) => minute < to && minute + length > from);
     const slots = [];
     const capacity = Number(block.capacity) || 1;
     const addSlot = minute => slots.push({
@@ -27172,8 +27174,10 @@ See you soon!
         if (!Number.isInteger(original) || original < start) continue;
         const minute = nextAuditionSlotStart(Math.max(original, next), length, breaks);
         if (minute + length > end) break;
-        addSlot(minute);
-        slots.at(-1).planned_start = auditionSlotClock(original);
+        if (!isHidden(minute)) {
+          addSlot(minute);
+          slots.at(-1).planned_start = auditionSlotClock(original);
+        }
         next = minute + length + gap;
       }
       return slots;
@@ -27181,7 +27185,7 @@ See you soon!
     let resumeAt = start;
     for (const [pauseAt, breakEnd] of [...breaks, [end, end]]) {
       for (let minute = resumeAt; minute + length <= pauseAt; minute += length + gap) {
-        addSlot(minute);
+        if (!isHidden(minute)) addSlot(minute);
       }
       resumeAt = Math.max(resumeAt, breakEnd);
     }
@@ -28646,15 +28650,9 @@ See you soon!
         Math.max(...targets.map(lane => lane.start ?? Infinity)),
         Math.min(...targets.map(lane => lane.end ?? -Infinity)),
       ];
-      const addBreakTimes = (targets, times, changed = new Set()) => {
-        for (const lane of targets) {
-          lane.day.breaks ||= [];
-          if (lane.day.breaks.some(item => timeToMins(item.start) === timeToMins(times.start)
-            && timeToMins(item.end) === timeToMins(times.end))) continue;
-          lane.day.breaks.push({ ...times });
-          changed.add(lane.record);
-        }
-        for (const record of changed) save(record);
+      const breakSlotMode = (lane, times) => {
+        const from = timeToMins(times.start);
+        return lane.events.some(event => event.slot && event.start < from && from < event.end) ? 'hide' : 'shift';
       };
       function slotsInFreedBreakTime(lane, projected, breaks, released) {
         const { start, end, record } = lane;
@@ -28685,7 +28683,7 @@ See you soon!
         const currentBookings = auditionSlotBookingCounts(null);
         for (const { lane, breaks, released = [] } of changes) {
           const { record, day, slots, name } = lane;
-          if (!slots.length && (!released.length || !usesTimeSlots(record))) {
+          if (!usesTimeSlots(record)) {
             plans.push({ record, day, breaks });
             continue;
           }
@@ -28695,7 +28693,6 @@ See you soon!
           });
           const byStart = new Map(projected.map(slot => [slot.planned_start, slot.slot_time]));
           let overrides = { ...day.slotOverrides };
-          const dropped = new Set();
           for (const slot of slots) {
             const original = slot.planned_start || slot.slot_time;
             const shifted = byStart.get(original);
@@ -28705,14 +28702,11 @@ See you soon!
               return false;
             }
             const key = `${day.date}|${original}`;
-            if (!shifted) {
-              dropped.add(timeToMins(original));
-              delete overrides[key];
-            } else if (slot.label && !slot.overlapBlocked) {
+            if (slot.label && !slot.overlapBlocked) {
               overrides[key] = slot.label;
             }
           }
-          let retainedStarts = slotStarts.filter(time => !dropped.has(time));
+          let retainedStarts = slotStarts;
           const filled = released.length ? slotsInFreedBreakTime(lane, projected, breaks, released) : [];
           if (filled.length) {
             // Anchor the retained slots at their projected times before inserting a slot earlier in the day.
@@ -28757,7 +28751,7 @@ See you soon!
         const breaks = lane.day.breaks || [];
         if (breaks.some(item => timeToMins(item.start) === timeToMins(times.start)
           && timeToMins(item.end) === timeToMins(times.end))) return [];
-        return [{ lane, breaks: [...breaks, { ...times }] }];
+        return [{ lane, breaks: [...breaks, { ...times, slotMode: breakSlotMode(lane, times) }] }];
       }), status);
       host.querySelectorAll('[data-planner-edit-break]').forEach(button => {
         const item = selectableEvents.get(button.dataset.plannerEditBreak);
@@ -28794,13 +28788,15 @@ See you soon!
           }
           const changes = [...offsets].map(([lane, indices]) => ({
             lane,
-            released: [...indices.values()],
+            released: [...indices.values()].filter(entry => !lane.day.breaks[entry.breakIndex].slotMode),
             breaks: lane.day.breaks.map((existing, index) => {
               const entry = indices.get(index);
-              return entry ? {
+              if (!entry) return existing;
+              const times = {
                 start: auditionSlotClock(entry.start + shift).slice(0, 5),
                 end: auditionSlotClock(entry.end + shift).slice(0, 5),
-              } : existing;
+              };
+              return { ...existing, ...times, slotMode: breakSlotMode(lane, times) };
             }),
           }));
           if (!saveBreakChanges(changes, moveStatus)) return;
@@ -28910,7 +28906,11 @@ See you soon!
               ? displayColumns.findIndex(item => item.lanes.includes(targets[0])) + 1 : 0;
             const range = valid ? BTSFormatTimeRange(auditionSlotClock(minute), auditionSlotClock(minute + 5)) : 'Outside audition hours';
             const audience = targets.length > 1 ? 'All auditions' : targets[0].name;
-            showPlacement(minute, 5, range, column, { invalid: !valid, snapped, finish: audience });
+            const times = { start: auditionSlotClock(minute) };
+            const modes = new Set(targets.map(lane => breakSlotMode(lane, times)));
+            const action = modes.size > 1 ? 'Hide or shift slots by audition'
+              : modes.has('hide') ? 'Hide overlapping slots' : 'Shift overlapping slots';
+            showPlacement(minute, 5, range, column, { invalid: !valid, snapped, finish: `${audience} · ${action}` });
           },
           drop: (x, y) => {
             const targets = targetsAt(x, y);
@@ -28989,27 +28989,27 @@ See you soon!
           if (!addQuickBreak(targets, breakTimes, error)) return;
         } else {
           const entries = editingBreak ? editingBreak.breaks || [editingBreak] : [];
-          const remember = recordUndo([...targets, ...lanes.filter(lane => entries.some(entry => entry.lane === lane.id))]);
-          const changed = editingBreak ? deleteBreakEntries(editingBreak.breaks || [editingBreak]) : new Set();
-          addBreakTimes(targets, breakTimes, changed);
-          remember();
+          if (!saveBreakChanges(breakEntryChanges(entries, targets, breakTimes), error)) return;
         }
         breakDialog.close();
         render();
         focus(editingBreak ? '.ap-setup-timeline-scroll' : quickBreakMode ? '[data-five-minute-break]' : '[data-planner-quick-break]');
       };
 
-      const deleteBreakEntries = items => {
-        // Remove highest indices first when a shared band contains several breaks in one day.
-        for (const item of [...items].sort((first, second) => second.breakIndex - first.breakIndex)) {
-          item.day.breaks.splice(item.breakIndex, 1);
+      const breakEntryChanges = (entries, targets = [], times) => lanes.flatMap(lane => {
+        const removed = entries.filter(entry => entry.lane === lane.id);
+        const adding = targets.includes(lane);
+        if (!removed.length && !adding) return [];
+        const existing = lane.day.breaks || [];
+        const breaks = existing.filter((_, index) => !removed.some(entry => entry.breakIndex === index));
+        if (adding && !breaks.some(item => timeToMins(item.start) === timeToMins(times.start)
+          && timeToMins(item.end) === timeToMins(times.end))) {
+          breaks.push({ ...times, slotMode: breakSlotMode(lane, times) });
         }
-        return new Set(items.map(item => item.record));
-      };
+        return [{ lane, breaks, released: removed.filter(entry => !existing[entry.breakIndex].slotMode) }];
+      });
       const removeBreaks = items => {
-        const remember = recordUndo(lanes.filter(lane => items.some(item => item.lane === lane.id)));
-        for (const record of deleteBreakEntries(items)) save(record);
-        remember();
+        if (!saveBreakChanges(breakEntryChanges(items), moveStatus)) return;
         render();
         focus('.ap-setup-timeline-scroll');
       };
