@@ -33267,6 +33267,8 @@ See you soon!
     showToast(checked ? 'Everyone set to Ensemble Vocals.' : 'Ensemble override removed.');
   }
 
+  const savingCharacterRoleTypes = new Set();
+
   function renderCharacters() {
     const el = document.getElementById('characters-list');
     if (!el) return;
@@ -33323,11 +33325,20 @@ See you soon!
         : '';
       const cardClass  = `char-card${isSelected ? ' bulk-selected' : ''}`;
       const cardClick  = charBulkMode ? `onclick="toggleSelectChar('${c.id}', !charSelected.has('${c.id}'))"` : '';
+      const roleTypes = Object.keys(ROLE_TYPE_CLASSES);
+      if (c.role_type && !roleTypes.includes(c.role_type)) roleTypes.push(c.role_type);
+      const roleType = charBulkMode
+        ? (c.role_type ? `<span class="char-card-role-type">${esc(c.role_type)}</span>` : '')
+        : `<select class="char-card-role-select${c.role_type ? ' is-assigned' : ''}" data-character-role-type="${esc(c.id)}"
+            aria-label="Role type for ${esc(c.name)}" onchange="setCharacterRoleType(this)"${savingCharacterRoleTypes.has(c.id) ? ' disabled' : ''}>
+            <option value="">Set type</option>
+            ${roleTypes.map(type => `<option value="${esc(type)}"${type === c.role_type ? ' selected' : ''}>${esc(type)}</option>`).join('')}
+          </select>`;
       return `<div class="${cardClass} char-card--public-preview" ${cardClick} style="${charBulkMode ? 'cursor:pointer;' : ''}">
         ${bulkCheck}
         <div class="char-card-head">
           <div class="char-card-title"><div class="char-card-name">${esc(c.name)}</div>${pronouns ? `<span class="char-card-pronouns">${esc(pronouns)}</span>` : ''}</div>
-          ${c.role_type ? `<span class="char-card-role-type">${esc(c.role_type)}</span>` : ''}
+          ${roleType}
         </div>
         ${factsHTML}
         ${desc}
@@ -33348,6 +33359,37 @@ See you soon!
   }
 
   // ── Character filter / bulk / duplicate ────────────────
+
+  async function setCharacterRoleType(select) {
+    const id = select.dataset.characterRoleType;
+    const character = characters.find(role => role.id === id);
+    const roleType = select.value || null;
+    if (!character || savingCharacterRoleTypes.has(id) || (character.role_type || null) === roleType) return;
+    if (roleType && !Object.hasOwn(ROLE_TYPE_CLASSES, roleType)) {
+      select.value = character.role_type || '';
+      return;
+    }
+    const hadFocus = document.activeElement === select;
+    savingCharacterRoleTypes.add(id);
+    select.disabled = true;
+    try {
+      const { data, error } = await sb.from('production_characters').update({ role_type: roleType })
+        .eq('id', id).select('role_type').single();
+      if (error) throw error;
+      const current = characters.find(role => role.id === id);
+      if (current) current.role_type = data.role_type;
+    } catch (error) {
+      showToast(error.message || 'Could not update the role type. Try again.', true);
+    } finally {
+      savingCharacterRoleTypes.delete(id);
+      const restoreFocus = hadFocus && (document.activeElement === select || document.activeElement === document.body);
+      renderCharacters();
+      renderMaterialsList();
+      if (restoreFocus) {
+        document.querySelector(`[data-character-role-type="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+      }
+    }
+  }
 
   function setCharFilterRole(role) {
     charFilterRole = role;
