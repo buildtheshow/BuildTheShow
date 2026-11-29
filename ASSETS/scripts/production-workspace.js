@@ -27966,7 +27966,7 @@ See you soon!
     });
 
     function dayplannerTimeline(scheduled, displayColumns, shared, selected, matches) {
-      const addBreakButton = '<button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-expanded="false">+ Add break</button>';
+      const addBreakButton = '<button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-haspopup="dialog">+ Add break</button>';
       if (!scheduled.length) return {
         heading: `<div class="ap-setup-timeline-header-bar"><div class="ap-setup-timeline-header-actions">${addBreakButton}</div></div>`,
         body: '<p class="ap-setup-note">Set audition hours in Audition Cards to see the timeline.</p>',
@@ -28179,16 +28179,25 @@ See you soon!
             </div>
           </div>` : ''}
           ${timelineMarkup.heading}
-          <form class="ap-setup-schedule-break-adder" id="ap-dayplanner-break-editor" data-break-editor hidden>
-            ${lanes.length > 1 ? `<fieldset class="ap-setup-break-auditions">
-              <legend>Audition</legend>
-              ${lanes.map(lane => `<label><input type="radio" name="break-audition" value="${e(lane.id)}"${lane.id === breakLaneId ? ' checked' : ''}> ${e(lane.label)}</label>`).join('')}
-            </fieldset>` : ''}
-            <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
-            <label>End <input type="text" data-break-end placeholder="12:30pm" autocomplete="off"></label>
-            <button type="submit" data-confirm-break>Add break</button>
-            <span data-break-error role="status"></span>
-          </form>
+          <dialog class="ap-setup-break-dialog" id="ap-dayplanner-break-editor" aria-labelledby="ap-dayplanner-break-title">
+            <form data-break-editor>
+              <h2 id="ap-dayplanner-break-title">Add break</h2>
+              <fieldset class="ap-setup-break-auditions">
+                <legend>Apply to</legend>
+                ${lanes.length > 1 ? '<label><input type="radio" name="break-audition" value="all"> All auditions this day</label>' : ''}
+                ${lanes.map(lane => `<label><input type="radio" name="break-audition" value="${e(lane.id)}"${lane.id === breakLaneId ? ' checked' : ''}> ${e(lane.label)}</label>`).join('')}
+              </fieldset>
+              <div class="ap-setup-break-times">
+                <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
+                <label>End <input type="text" data-break-end placeholder="12:30pm" autocomplete="off"></label>
+              </div>
+              <p data-break-error role="status"></p>
+              <div class="ap-setup-break-actions">
+                <button type="button" class="ap-setup-planner-button" data-cancel-break>Cancel</button>
+                <button type="submit" class="ap-setup-planner-button" data-confirm-break>Add break</button>
+              </div>
+            </form>
+          </dialog>
         </div>`;
       host.innerHTML = `<section class="ap-setup-dayplanner-shell">
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
@@ -28246,27 +28255,51 @@ See you soon!
         else focus(`[data-planner-event="${CSS.escape(id)}"]`);
       });
       const addBreak = heading.querySelector('[data-planner-quick-break]');
+      const breakDialog = heading.querySelector('.ap-setup-break-dialog');
       const breakEditor = heading.querySelector('[data-break-editor]');
       addBreak.onclick = () => {
-        breakEditor.hidden = !breakEditor.hidden;
-        addBreak.setAttribute('aria-expanded', String(!breakEditor.hidden));
-        measureDayplannerHeader(stickyHeader);
-        if (!breakEditor.hidden) breakEditor.querySelector('[data-break-start]').focus({ preventScroll: true });
+        breakDialog.showModal();
+        breakEditor.querySelector('input:checked')?.focus();
+      };
+      breakEditor.querySelector('[data-cancel-break]').onclick = () => breakDialog.close();
+      breakDialog.onclose = () => {
+        breakEditor.reset();
+        breakEditor.querySelector('[data-break-error]').textContent = '';
+        addBreak.focus({ preventScroll: true });
       };
       breakEditor.onsubmit = event => {
         event.preventDefault();
         const laneId = new FormData(breakEditor).get('break-audition') ?? breakLaneId;
-        const lane = lanes.find(item => item.id === laneId);
-        const start = breakEditor.querySelector('[data-break-start]');
-        const end = breakEditor.querySelector('[data-break-end]');
-        const breakTimes = resolveBreakTimes(start.value, end.value, lane.day);
-        if (!breakTimes) {
-          breakEditor.querySelector('[data-break-error]').textContent = 'Enter a start and a later end within the audition hours. If needed, add am or pm to specify the time.';
+        const allAuditions = laneId === 'all';
+        const targets = allAuditions ? lanes : lanes.filter(lane => lane.id === laneId);
+        const error = breakEditor.querySelector('[data-break-error]');
+        const latestStart = Math.max(...targets.map(lane => lane.start ?? Infinity));
+        const earliestEnd = Math.min(...targets.map(lane => lane.end ?? -Infinity));
+        if (allAuditions && latestStart >= earliestEnd) {
+          error.textContent = 'These auditions have no hours in common. Choose an individual audition.';
           return;
         }
-        lane.day.breaks ||= [];
-        lane.day.breaks.push(breakTimes);
-        save(lane.record);
+        const hours = allAuditions
+          ? { start: auditionSlotClock(latestStart), end: auditionSlotClock(earliestEnd) }
+          : targets[0].day;
+        const start = breakEditor.querySelector('[data-break-start]');
+        const end = breakEditor.querySelector('[data-break-end]');
+        const breakTimes = resolveBreakTimes(start.value, end.value, hours);
+        if (!breakTimes || (allAuditions && (timeToMins(breakTimes.start) < latestStart || timeToMins(breakTimes.end) > earliestEnd))) {
+          const range = allAuditions ? ` (${BTSFormatTimeRange(hours.start, hours.end)})` : '';
+          error.textContent = `Enter a start and a later end within the audition hours${range}. If needed, add am or pm to specify the time.`;
+          return;
+        }
+        const changed = new Set();
+        for (const lane of targets) {
+          lane.day.breaks ||= [];
+          if (lane.day.breaks.some(item => timeToMins(item.start) === timeToMins(breakTimes.start)
+            && timeToMins(item.end) === timeToMins(breakTimes.end))) continue;
+          lane.day.breaks.push({ ...breakTimes });
+          changed.add(lane.record);
+        }
+        for (const record of changed) save(record);
+        breakDialog.close();
         render();
         focus('[data-planner-quick-break]');
       };
