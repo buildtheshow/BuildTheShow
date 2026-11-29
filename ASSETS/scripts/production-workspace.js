@@ -27954,12 +27954,13 @@ See you soon!
       const events = targets.flatMap(lane => lane.events).filter(event => !movingEvents.has(event));
       const fitsGap = start => canPlace(start) && !events.some(event =>
         windowsOverlap([start, start + length], [event.start, event.end]));
-      if (fitsGap(minute)) return minute;
+      // Use an adjacent gap first, even if the requested time could also fit.
       const nearbyEnds = [...targets.map(lane => lane.start), ...events.map(event => event.end)]
         .filter(end => end !== null && end < minute && minute - end <= dayplannerMoveStep)
         .sort((a, b) => b - a);
       const gap = nearbyEnds.find(fitsGap);
       if (gap !== undefined) return gap;
+      if (fitsGap(minute)) return minute;
       if (targets.length !== 1) return minute;
       const cutsSlot = start => events.some(event => event.slot && event.start < start && start < event.end);
       if (!cutsSlot(minute)) return minute;
@@ -28959,7 +28960,7 @@ See you soon!
           const rawMinute = minuteAt(y);
           const minute = snap(rawMinute);
           const gap = sharedGaps.find(({ start, end }) => end - start === dayplannerMoveStep
-            && rawMinute >= start - dayplannerMoveStep / 2 && rawMinute < end && validPlacement(targets, start));
+            && rawMinute >= start - dayplannerMoveStep / 2 && minute <= end && validPlacement(targets, start));
           const start = gap?.start ?? dayplannerBreakDropStart(targets, minute, 5, start => validPlacement(targets, start));
           return { start, snapped: start !== minute || Boolean(gap) };
         };
