@@ -34649,12 +34649,16 @@ See you soon!
       .replace(/:$/, '').replace(/\s+characters?$/i, '').trim().toLowerCase());
     const descriptionSeparator = /\s+[–—-]\s+|\*\*\s*[–—]\s*/;
     const colonRole = /^\*\*(.+?)(?::\*\*|\*\*\s*:)\s*(.+)$/;
+    const listMarker = /^(?:[-*•+]\s+|\d+[.)]\s+)/;
+    const isEnsemble = name => /\b(?:ensemble|chorus)(?:\s*\(optional\))?$/i.test(name);
     const hasSections = lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
       || /^(?:principals|satb chorus|chorus|.+ characters?)$/i.test(cleanLine(line))));
     const hasInlineDescriptions = !lines.some(line => line.includes('|'))
       && lines.some(line => descriptionSeparator.test(cleanLine(line)));
-    const hasColonRoles = lines.some(line => colonRole.test(cleanLine(line)));
-    if (hasSections || hasInlineDescriptions || hasColonRoles) {
+    const hasColonRoles = lines.some(line => colonRole.test(cleanLine(line).replace(listMarker, '')));
+    const hasGroupedList = lines.some(line => /^#{1,6}\s+/.test(cleanLine(line)))
+      && lines.some(line => listMarker.test(cleanLine(line)));
+    if (hasSections || hasInlineDescriptions || hasColonRoles || hasGroupedList) {
       const roles = [];
       let roleType = null;
       for (const rawLine of lines) {
@@ -34667,20 +34671,26 @@ See you soon!
           roleType = section;
           continue;
         }
-        const colon = line.match(colonRole);
+        if (/^#{1,6}\s+/.test(line)) {
+          roleType = null;
+          continue;
+        }
+        const listed = listMarker.test(line);
+        const entryText = line.replace(listMarker, '');
+        const colon = entryText.match(colonRole);
         if (colon) {
           const name = plainText(colon[1]);
           roles.push({
             name,
-            role_type: /\bensemble$/i.test(name) ? 'Ensemble' : roleType,
+            role_type: isEnsemble(name) ? 'Ensemble' : roleType,
             description: plainText(colon[2]),
           });
           continue;
         }
-        if (hasColonRoles && !hasSections && !descriptionSeparator.test(line)) continue;
-        const separator = descriptionSeparator.exec(line);
-        const nameAndRange = separator ? line.slice(0, separator.index) : line;
-        const description = separator ? plainText(line.slice(separator.index + separator[0].length)) || null : null;
+        if (hasColonRoles && !hasSections && !listed && !descriptionSeparator.test(entryText)) continue;
+        const separator = descriptionSeparator.exec(entryText);
+        const nameAndRange = separator ? entryText.slice(0, separator.index) : entryText;
+        const description = separator ? plainText(entryText.slice(separator.index + separator[0].length)) || null : null;
         const range = nameAndRange.match(/\*?\(\s*(?:vocal\s+)?range\s*:\s*([^()]+)\)\*?\s*$/i);
         const label = plainText(range ? nameAndRange.slice(0, range.index) : nameAndRange).replace(/\*+$/, '').trim();
         const isGroupList = roleType === 'Ensemble' && !range && !separator && !line.startsWith('**') && !/\baka\b/i.test(label);
@@ -34690,7 +34700,7 @@ See you soon!
           const numberedPair = entry.match(/\b(\d+)\s*&\s*(\d+)$/);
           roles.push({
             name: prefix ? prefix[2] : entry,
-            role_type: roleType,
+            role_type: isEnsemble(entry) ? 'Ensemble' : roleType,
             description,
             performer_count: Math.max(1, prefix ? Number(prefix[1]) : numberedPair ? 2 : 1),
             vocal_range: range?.[1].trim() || null,
