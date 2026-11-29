@@ -34422,9 +34422,13 @@ See you soon!
   }
 
   async function toggleCharPublic(id, checked) {
-    await sb.from('production_characters').update({ show_on_public_page: checked }).eq('id', id);
     const c = characters.find(x => x.id === id);
-    if (c) { c.show_on_public_page = checked; renderCharacters(); }
+    const fields = { show_on_public_page: checked };
+    if (checked && c?.cast_later) fields.cast_later = false;
+    const { error } = await sb.from('production_characters').update(fields).eq('id', id);
+    if (error) showToast('Could not update role visibility.', true);
+    else if (c) Object.assign(c, fields);
+    renderCharacters();
   }
 
   async function deleteCharacter(id) {
@@ -34486,7 +34490,7 @@ See you soon!
     const movementAliases = { 'No Dance': 'No Movement', 'Beginner Friendly': 'Light Movement', 'Performer Level': 'Moderate Movement', 'Dance-Focused': 'Dance Required' };
     document.getElementById('char-dancing-strength').value = movementAliases[c?.dancing_strength] || c?.dancing_strength || '';
     document.getElementById('char-cast-later').checked     = c?.cast_later === true;
-    document.getElementById('char-show-public').checked    = c?.show_on_public_page !== false;
+    document.getElementById('char-show-public').checked    = c?.show_on_public_page !== false && c?.cast_later !== true;
   }
 
   function openAddCharacterModal() {
@@ -34553,6 +34557,7 @@ See you soon!
 
   function readCharModal() {
     const agePreset = document.getElementById('char-age-preset').value;
+    const castLater = document.getElementById('char-cast-later').checked;
     const disciplines = [...document.querySelectorAll('input[name="char-performance-skill"]:checked')].map(input => input.value);
     const includesVoice = disciplines.includes('Singing');
     const includesMovement = disciplines.includes('Dance / movement');
@@ -34570,8 +34575,8 @@ See you soon!
       vocal_range:      includesVoice ? (document.getElementById('char-vocal-range').value.trim() || null) : null,
       vocal_usage:      includesVoice ? (document.getElementById('char-vocal-usage').value || null) : null,
       dancing_strength: includesMovement ? (document.getElementById('char-dancing-strength').value || null) : null,
-      cast_later:       document.getElementById('char-cast-later').checked,
-      show_on_public_page: document.getElementById('char-show-public').checked,
+      cast_later:       castLater,
+      show_on_public_page: !castLater && document.getElementById('char-show-public').checked,
       show_on_form: true,
     };
   }
