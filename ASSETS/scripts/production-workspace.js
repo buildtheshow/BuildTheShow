@@ -27954,8 +27954,7 @@ See you soon!
         return `<div class="ap-setup-timeline-heading" style="--ap-lane-accent:${lane.accent}">
           <div class="ap-setup-timeline-heading-content">
             <strong>${e(lane.label)}</strong>
-            <span>${bookable ? `${e(lane.record.slot || '10')} min` : 'Drop-in'}</span>
-            ${bookable ? `<small>${count} ${unit}</small>` : ''}
+            <span>${bookable ? `${e(lane.record.slot || '10')}&nbsp;min · ${count}&nbsp;${unit}` : 'Drop-in'}</span>
           </div>
         </div>`;
       }).join('');
