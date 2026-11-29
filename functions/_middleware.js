@@ -1002,7 +1002,7 @@ async function page(context, asset) {
     response=await context.env.ASSETS.fetch(next);
   }
   if(response.status>=300 && response.status<400) return new Response('Page unavailable',{status:502});
-  let result = await withSiteTimeFormatter(response, context.request.method);
+  let result = await withSiteTimeFormatter(response, context.request.method, asset.startsWith('/SYSTEM/Organisations/Productions/Workspace/'));
   const required = productionLinkModules(new URL(context.request.url));
   if (required.length && context.request.method === 'GET' && result.ok &&
       result.headers.get('content-type')?.includes('text/html')) {
@@ -1093,9 +1093,11 @@ async function withProductionFeatureCheck(response, required) {
   return new Response(html, { status: response.status, headers });
 }
 const SITE_TIME_FORMATTER = '<script src="/ASSETS/scripts/time-format.js?v=20261128-root-time-format-v2"></script>';
-async function withSiteTimeFormatter(response, method='GET') {
+const PRODUCTION_PAGE_LAYOUT = '<link rel="stylesheet" href="/ASSETS/styles/production-page-layout.css?v=20261129-header-spacing">';
+async function withSiteTimeFormatter(response, method='GET', productionLayout = false) {
   if(method==='HEAD' || !response.headers.get('content-type')?.toLowerCase().includes('text/html')) return response;
-  const html = await response.clone().text();
+  const source = await response.clone().text();
+  const html = productionLayout ? source.replace(/<\/head>/i, end => PRODUCTION_PAGE_LAYOUT + end) : source;
   const existingFormatter = /<script\b[^>]*\bsrc=(['"])[^'"]*\/ASSETS\/scripts\/time-format\.js(?:\?[^'"]*)?\1[^>]*>\s*<\/script>/i;
   if(existingFormatter.test(html)) {
     const rewritten = html.replace(existingFormatter, SITE_TIME_FORMATTER);

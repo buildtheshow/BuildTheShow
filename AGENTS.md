@@ -1,5 +1,12 @@
 # Build The Show UI rules
 
+## Production page headers
+
+- At the top of a production page, the upper edge of the primary page header must sit exactly 28 CSS pixels from the top of the viewport, on desktop and mobile.
+- Use `--bts-production-header-top` in `ASSETS/styles/production-page-layout.css`. The page shell owns this offset. Nested panels must start at the shell’s content edge.
+- Floating badges and status controls must sit outside the page flow and leave the title readable and the navigation usable.
+- Run `npm --prefix tests/account-security run test:production-layout` after changing production layout, headers, status controls, or the routes that load them.
+
 ## Time display
 
 - Display every time as `h:mmam` or `h:mmpm` in lowercase, with no space before `am` or `pm` (for example, `9:00am`).
