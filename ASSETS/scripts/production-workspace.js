@@ -33141,6 +33141,16 @@ See you soon!
     'Ensemble':   '#769e7b',
   };
 
+  function characterPronounLabel(value = '') {
+    const key = String(value).trim().toLowerCase();
+    return ({
+      male: 'He/him', 'man / boy': 'He/him', man: 'He/him', boy: 'He/him', 'he/him': 'He/him',
+      female: 'She/her', 'woman / girl': 'She/her', woman: 'She/her', girl: 'She/her', 'she/her': 'She/her',
+      'non-binary / gender-neutral': 'They/them', nonbinary: 'They/them', 'non-binary': 'They/them', 'they/them': 'They/them',
+      any: 'Any pronouns', 'any gender': 'Any pronouns',
+    })[key] || value;
+  }
+
   function characterLooksLikeEnsemble(c = {}) {
     const name = String(c.name || '').trim().toLowerCase();
     const roleType = String(c.role_type || '').trim().toLowerCase();
@@ -33306,8 +33316,7 @@ See you soon!
       const desc = c.description ? `<div class="char-card-desc">${esc(c.description)}</div>` : '';
       const showPublic = c.show_on_public_page !== false;
       const pronounRaw = c.pronouns || c.gender || c.written_as || '';
-      const pronounKey = String(pronounRaw).trim().toLowerCase();
-      const pronouns = ({ male: 'He/Him', 'man / boy': 'He/Him', man: 'He/Him', boy: 'He/Him', female: 'She/Her', 'woman / girl': 'She/Her', woman: 'She/Her', girl: 'She/Her', 'non-binary / gender-neutral': 'They/Them', nonbinary: 'They/Them', any: 'Any pronouns', 'any gender': 'Any pronouns' })[pronounKey] || pronounRaw;
+      const pronouns = characterPronounLabel(pronounRaw);
       const isSelected = charSelected.has(c.id);
       const bulkCheck  = charBulkMode
         ? `<input type="checkbox" class="char-card-bulk-check" ${isSelected ? 'checked' : ''} onchange="toggleSelectChar('${c.id}', this.checked)" onclick="event.stopPropagation()" />`
@@ -34726,11 +34735,12 @@ See you soon!
   function previewImportCharacters() {
     const error = document.getElementById('import-chars-error');
     const preview = document.getElementById('import-chars-preview');
+    const review = document.getElementById('import-chars-review');
     const button = document.getElementById('import-chars-save');
     error.textContent = '';
     error.classList.remove('visible');
     preview.replaceChildren();
-    preview.hidden = true;
+    review.hidden = true;
     let roles = [];
     try {
       roles = parseImportedRoles(document.getElementById('import-chars-text').value);
@@ -34742,6 +34752,7 @@ See you soon!
     const skipEnsemble = ensembleExists && roles.some(role => role.name.toLowerCase() === 'ensemble');
     if (skipEnsemble) {
       const item = document.createElement('li');
+      item.className = 'role-import-note';
       item.textContent = 'Ensemble already exists and will be kept as it is.';
       preview.append(item);
       roles = roles.filter(role => role.name.toLowerCase() !== 'ensemble');
@@ -34751,9 +34762,14 @@ See you soon!
       const title = document.createElement('strong');
       title.textContent = name;
       item.append(title);
-      const details = [role_type, performer_count > 1 && `${performer_count} performers`, written_as,
+      const details = [role_type, performer_count > 1 && `${performer_count} performers`, characterPronounLabel(written_as),
         age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean);
-      if (details.length) item.append(` · ${details.join(' · ')}`);
+      if (details.length) {
+        const facts = document.createElement('p');
+        facts.className = 'role-import-facts';
+        facts.textContent = details.join(' · ');
+        item.append(facts);
+      }
       if (description) {
         const disclosure = document.createElement('details');
         const summary = document.createElement('summary');
@@ -34765,7 +34781,8 @@ See you soon!
       }
       preview.append(item);
     }
-    preview.hidden = !roles.length && !skipEnsemble;
+    review.hidden = !roles.length && !skipEnsemble;
+    document.getElementById('import-chars-count').textContent = `${roles.length} ${roles.length === 1 ? 'role' : 'roles'}`;
     button.disabled = !roles.length;
     button.textContent = roles.length ? `Add ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}` : 'Add roles';
     return roles;
