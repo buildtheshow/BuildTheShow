@@ -27651,7 +27651,7 @@ See you soon!
                 <h4>Block a time slot</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
               </div>
-              <p>Select a time slot and choose <strong>Block slot</strong> to take it out of public booking. You can reopen it anytime. Great for catch-up time or keeping slots in reserve.</p>
+              <p>Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.</p>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-guide-heading">
@@ -28029,17 +28029,25 @@ See you soon!
           const attrs = `class="ap-setup-timeline-event" data-detailed="${detailed}" data-status="${event.status}" data-overlaps="${matches.has(event)}" data-source="${event === selected}" style="--ap-minute-offset:${event.start - start};--ap-minute-length:${length}"`;
           const range = formatRange(event.start, event.end);
           const label = e([lane.name, range, status, groupLabel, detailed && `${booked} of ${capacity} booked`].filter(Boolean).join(', '));
-          return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event === selected}" title="${label}">${content}</button>`;
+          if (event.status === 'break') {
+            return `<div ${attrs} title="${label}">${content}
+              <button type="button" class="ap-setup-timeline-break-close" data-planner-delete-break="${e(event.id)}"
+                aria-label="${e(`Remove ${lane.name} break ${range}`)}">×</button>
+            </div>`;
+          }
+          const pressed = event.slot ? event.status === 'block' : event === selected;
+          return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${pressed}" title="${label}">${content}</button>`;
         }).join('');
         return `<div class="ap-setup-timeline-lane" data-audition-type="${e(lane.record.type)}" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
       }).join('');
       const sharedBands = shared.spans.map(span => {
         const range = e(formatRange(span.start, span.end));
-        return `<button type="button" class="ap-setup-timeline-shared-break" data-planner-event="${span.id}" data-source="${span === selected}"
-          aria-label="Shared break, ${range}" aria-pressed="${span === selected}" title="${range}"
+        return `<div class="ap-setup-timeline-shared-break" data-source="${span === selected}" title="${range}"
           style="--ap-minute-offset:${span.start - start};--ap-minute-length:${span.end - span.start}">
           ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${range}</span>` : ''}
-        </button>`;
+          <button type="button" class="ap-setup-timeline-break-close" data-planner-event="${span.id}"
+            aria-label="Choose which auditions to remove from the shared break, ${range}" aria-pressed="${span === selected}">×</button>
+        </div>`;
       }).join('');
       const heading = `<div class="ap-setup-timeline-header-bar" style="--ap-lane-count:${displayColumns.length}">
         <div class="ap-setup-timeline-header-scroll">
@@ -28130,9 +28138,10 @@ See you soon!
         (lane.start !== null && lane.end !== null && lane.start < lane.end)));
       const shared = dayplannerSharedBreaks(scheduled);
       const events = lanes.flatMap(lane => lane.events);
-      const selected = [...events, ...shared.spans].find(event => event.id === state.plannerSelection);
-      const selectedBreaks = selected?.breaks ?? (selected?.status === 'break' ? [selected] : []);
-      const matches = new Set(selected && ['open', 'drop-in'].includes(selected.status) ? events.filter(event =>
+      const selectableEvents = new Map([...events, ...shared.spans].map(event => [event.id, event]));
+      const selected = selectableEvents.get(state.plannerSelection);
+      const selectedBreaks = selected?.breaks ?? [];
+      const matches = new Set(selected && ((selected.slot && !selected.slot.overlapBlocked) || selected.status === 'drop-in') ? events.filter(event =>
         event.record !== selected.record && ['open', 'drop-in'].includes(event.status) &&
         windowsOverlap([event.start, event.end], [selected.start, selected.end])
       ) : []);
@@ -28164,7 +28173,6 @@ See you soon!
               ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
             </div>
             <div class="ap-setup-dayplanner-actions">
-              ${selected.slot && !selected.slot.overlapBlocked ? `<button type="button" class="ap-setup-planner-button" data-planner-toggle-slot>${selected.status === 'block' ? 'Reopen slot' : 'Block slot'}</button>` : ''}
               ${blockable.length ? '<button type="button" class="ap-setup-planner-button" data-planner-block>Block affected slots</button>' : ''}
               ${applied.length ? '<button type="button" class="ap-setup-planner-button" data-planner-undo>Undo overlap block</button>' : ''}
               ${selectedBreaks.map((event, index) => `<button type="button" class="ap-setup-planner-button" data-planner-remove-break="${index}" aria-label="${e(`Remove ${event.name} break ${BTSFormatTimeRange(auditionSlotClock(event.start), auditionSlotClock(event.end))}`)}">${selectedBreaks.length === 1 ? 'Remove break' : `Remove ${e(event.name)} break`}</button>`).join('')}
@@ -28222,6 +28230,16 @@ See you soon!
       });
       host.querySelectorAll('[data-planner-event]').forEach(button => button.onclick = () => {
         const id = button.dataset.plannerEvent;
+        const event = selectableEvents.get(id);
+        if (event.slot && !event.slot.overlapBlocked) {
+          event.day.slotOverrides ||= {};
+          event.day.slotOverrides[`${event.day.date}|${event.slot.slot_time}`] = event.status === 'block' ? 'Open' : 'Block';
+          state.plannerSelection = id;
+          save(event.record);
+          render();
+          focus(`[data-planner-event="${CSS.escape(id)}"]`);
+          return;
+        }
         state.plannerSelection = state.plannerSelection === id ? '' : id;
         renderDayplanner(comparison);
         if (state.plannerSelection) heading.querySelector('.ap-setup-dayplanner-selection')?.focus();
@@ -28276,20 +28294,18 @@ See you soon!
         focus('[data-planner-block]');
       });
 
-      heading.querySelector('[data-planner-toggle-slot]')?.addEventListener('click', () => {
-        selected.day.slotOverrides ||= {};
-        selected.day.slotOverrides[`${selected.day.date}|${selected.slot.slot_time}`] = selected.status === 'block' ? 'Open' : 'Block';
-        save(selected.record);
-        render();
-        focus('[data-planner-toggle-slot]');
-      });
-      heading.querySelectorAll('[data-planner-remove-break]').forEach(button => button.onclick = () => {
-        const item = selectedBreaks[Number(button.dataset.plannerRemoveBreak)];
+      const removeBreak = item => {
         item.day.breaks.splice(item.breakIndex, 1);
         state.plannerSelection = '';
         save(item.record);
         render();
         focus('.ap-setup-timeline-scroll');
+      };
+      host.querySelectorAll('[data-planner-delete-break]').forEach(button => button.onclick = () => {
+        removeBreak(selectableEvents.get(button.dataset.plannerDeleteBreak));
+      });
+      heading.querySelectorAll('[data-planner-remove-break]').forEach(button => button.onclick = () => {
+        removeBreak(selectedBreaks[Number(button.dataset.plannerRemoveBreak)]);
       });
     }
 
