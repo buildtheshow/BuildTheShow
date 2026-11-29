@@ -27949,7 +27949,7 @@ See you soon!
       const heads = displayColumns.map(lane => {
         const bookable = usesTimeSlots(lane.record);
         const group = lane.record.mode === 'group' && lane.record.type === 'dance_call';
-        const count = lane.slots.length;
+        const count = lane.slots.filter(slot => getAudSlotState(slot) === 'open').length;
         const unit = group ? (count === 1 ? 'group' : 'groups') : (count === 1 ? 'slot' : 'slots');
         return `<div class="ap-setup-timeline-heading" style="--ap-lane-accent:${lane.accent}">
           <div class="ap-setup-timeline-heading-content">
