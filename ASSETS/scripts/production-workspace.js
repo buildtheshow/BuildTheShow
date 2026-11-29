@@ -28311,6 +28311,10 @@ See you soon!
           </dialog>
           <p class="ap-setup-dayplanner-move-status" data-planner-move-status role="status"></p>
           <p class="ap-setup-dayplanner-more-time"><strong>Need a little more audition time?</strong> Extend your hours or add another day in <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
+          <div class="ap-setup-dayplanner-reset">
+            <button type="button" class="ap-setup-planner-button" data-planner-reset>Reset timeline</button>
+            <p data-planner-reset-status role="status"></p>
+          </div>
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
@@ -28357,6 +28361,39 @@ See you soon!
       const previewTime = preview?.querySelector('[data-placement-time]');
       const previewFinish = preview?.querySelector('[data-placement-finish]');
       const moveStatus = host.querySelector('[data-planner-move-status]');
+      host.querySelector('[data-planner-reset]').onclick = () => {
+        const status = host.querySelector('[data-planner-reset-status]');
+        const targets = lanes.filter(({ day }) => day.breaks?.length || Array.isArray(day.slotStarts)
+          || Object.keys(day.slotOverrides || {}).length);
+        if (!targets.length) {
+          status.textContent = 'This day is already at its default timeline.';
+          return;
+        }
+        const currentBookings = auditionSlotBookingCounts(null);
+        const affected = targets.find(({ record, day }) => {
+          const defaultTimes = new Set(plannedDaySlots(record, { ...day, breaks: [], slotStarts: undefined })
+            .map(slot => slot.slot_time));
+          const publishedDate = audSessions.find(session => session.id === record.id)?.date;
+          return (audSlots[record.id] || []).some(slot => (slot.slot_date || publishedDate) === day.date
+            && (!slot.block_id || slot.block_id === day.id) && currentBookings[slot.id] && !defaultTimes.has(slot.slot_time));
+        });
+        if (affected) {
+          status.textContent = `Reset would remove a booked time in ${affected.name}.`;
+          return;
+        }
+        const remember = recordUndo(targets);
+        for (const { day } of targets) {
+          day.breaks = [];
+          delete day.slotStarts;
+          delete day.slotOverrides;
+        }
+        remember();
+        for (const record of new Set(targets.map(lane => lane.record))) save(record);
+        render();
+        focus('[data-planner-reset]');
+        const resetStatus = host.querySelector('[data-planner-reset-status]');
+        if (resetStatus) resetStatus.textContent = 'Timeline reset for this day. Use Undo to restore your changes.';
+      };
       const slotTiles = new Map([...host.querySelectorAll('[data-planner-event]')].map(button =>
         [button.dataset.plannerEvent, button]));
       const scale = Number(timeline?.dataset.timelineScale);
