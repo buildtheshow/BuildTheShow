@@ -28037,14 +28037,16 @@ See you soon!
           ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${range}</span>` : ''}
         </button>`;
       }).join('');
-      const heading = `<div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
-        <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
-        <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
-        <span class="sr-only" aria-live="polite">Time marks every <strong>${label}</strong></span>
-      </div>
-      <div class="ap-setup-timeline-header-scroll">
-        <div class="ap-setup-timeline ap-setup-timeline-header" style="--ap-lane-count:${displayColumns.length}">
-          <div aria-hidden="true"></div>${heads}
+      const heading = `<div class="ap-setup-timeline-header-bar" style="--ap-lane-count:${displayColumns.length}">
+        <div class="ap-setup-timeline-header-scroll">
+          <div class="ap-setup-timeline ap-setup-timeline-header">
+            <div aria-hidden="true"></div>${heads}
+          </div>
+        </div>
+        <div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
+          <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
+          <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
+          <span class="sr-only" aria-live="polite">Time marks every <strong>${label}</strong></span>
         </div>
       </div>`;
       const body = `<div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
