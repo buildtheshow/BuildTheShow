@@ -34419,8 +34419,12 @@ See you soon!
   }
 
   function openAddCharacterModal() {
+    document.getElementById('add-role-chooser').showModal();
+  }
+
+  function openSingleCharacterModal() {
+    document.getElementById('add-role-chooser').close();
     editingCharId = null;
-    document.getElementById('char-add-options').hidden = false;
     document.getElementById('char-modal-title').textContent = 'Add Role';
     document.getElementById('char-save-btn').textContent = 'Save Role';
     document.getElementById('char-error').textContent = '';
@@ -34435,7 +34439,6 @@ See you soon!
     const c = characters.find(x => x.id === id);
     if (!c) return;
     editingCharId = id;
-    document.getElementById('char-add-options').hidden = true;
     document.getElementById('char-modal-title').textContent = 'Edit Role';
     document.getElementById('char-save-btn').textContent = 'Save Changes';
     document.getElementById('char-error').textContent = '';
@@ -34569,21 +34572,17 @@ See you soon!
   }
 
   function openImportCharactersModal() {
-    closeAddCharacterModal();
+    document.getElementById('add-role-chooser').close();
     document.getElementById('import-chars-text').value = '';
     previewImportCharacters();
     document.getElementById('import-chars-modal').classList.add('open');
     document.getElementById('import-chars-text').focus();
   }
-  function closeImportCharactersModal(returnToSingle = true) {
+  function closeImportCharactersModal(returnToChooser = false) {
     if (document.getElementById('import-chars-text').readOnly) return;
     document.getElementById('import-chars-modal').classList.remove('open');
-    if (returnToSingle) {
-      document.getElementById('add-character-modal').classList.add('open');
-      document.getElementById('char-name').focus();
-    } else {
-      document.querySelector('[onclick="openAddCharacterModal()"]')?.focus();
-    }
+    document.querySelector('[onclick="openAddCharacterModal()"]')?.focus();
+    if (returnToChooser) openAddCharacterModal();
   }
 
   function parseImportedRoles(text) {
@@ -34654,7 +34653,7 @@ See you soon!
     } finally {
       input.readOnly = false;
     }
-    closeImportCharactersModal(false);
+    closeImportCharactersModal();
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
     showToast(`Added ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}.`);
   }
