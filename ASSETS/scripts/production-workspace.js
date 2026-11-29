@@ -28008,7 +28008,7 @@ See you soon!
       const fiveMinuteTile = attributes => `<button type="button" class="ap-setup-quick-break-tile" ${attributes} aria-label="5-minute break" aria-controls="ap-dayplanner-break-editor" aria-haspopup="dialog" title="Drag onto the timeline or select to choose an audition and time"><span aria-hidden="true">⠿</span> 5-min break</button>`;
       const editButtons = `<div class="ap-setup-timeline-edit-actions">
         ${addBreakButton}
-        <button type="button" class="ap-setup-planner-button" data-planner-undo aria-label="Undo slot move"${canUndo ? '' : ' disabled'}>
+        <button type="button" class="ap-setup-planner-button" data-planner-undo aria-label="Undo Dayplanner change"${canUndo ? '' : ' disabled'}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>
           Undo
         </button>
@@ -28234,14 +28234,29 @@ See you soon!
       const shared = dayplannerSharedBreaks(scheduled);
       const sharedGaps = dayplannerCommonBreaks(scheduled, shared.spans);
       const undoHistory = state.plannerUndo.get(state.plannerDate) || [];
+      const recordUndo = (targets, eventId) => {
+        const changes = [...new Set(targets)].map(lane => ({
+          day: lane.day, record: lane.record, before: dayplannerMoveSnapshot(lane),
+        }));
+        return () => {
+          for (const change of changes) change.after = dayplannerMoveSnapshot(change);
+          const modified = changes.filter(change => change.before !== change.after);
+          if (!modified.length) return;
+          undoHistory.push({ changes: modified, eventId });
+          if (undoHistory.length > plannerUndoLimit) undoHistory.shift();
+          state.plannerUndo.set(state.plannerDate, undoHistory);
+        };
+      };
       let undo = undoHistory.at(-1);
-      let undoLane;
+      let undoLanes;
       while (undo) {
-        undoLane = scheduled.find(lane => lane.day === undo.day && lane.record === undo.record);
-        if (undoLane && dayplannerMoveSnapshot(undoLane) === undo.after) break;
-        // An intervening edit makes older snapshots for this lane unsafe to restore.
+        undoLanes = undo.changes.map(change => lanes.find(lane => lane.day === change.day && lane.record === change.record));
+        const stale = undo.changes.filter((change, index) => !undoLanes[index]
+          || dayplannerMoveSnapshot(undoLanes[index]) !== change.after);
+        if (!stale.length) break;
+        // An intervening edit makes older snapshots touching that day unsafe to restore.
         for (let index = undoHistory.length - 1; index >= 0; index--) {
-          if (undoHistory[index].day === undo.day && undoHistory[index].record === undo.record) {
+          if (undoHistory[index].changes.some(change => stale.some(item => item.day === change.day && item.record === change.record))) {
             undoHistory.splice(index, 1);
           }
         }
@@ -28432,22 +28447,29 @@ See you soon!
       const undoButton = stickyHeader.querySelector('[data-planner-undo]');
       if (canUndo) undoButton.onclick = () => {
         const currentBookings = auditionSlotBookingCounts(null);
-        if (undoLane.events.some(event => undo.movedStarts.has(event.start) && currentBookings[event.slot?.id])) {
-          moveStatus.textContent = 'A moved slot now has a booking and needs to stay at its current time.';
+        const restored = undo.changes.map(change => JSON.parse(change.before));
+        if (undoLanes.some((lane, index) => {
+          const restoredTimes = new Set(plannedDaySlots(lane.record, { ...restored[index], id: lane.day.id })
+            .map(slot => slot.slot_time));
+          return lane.slots.some(slot => currentBookings[slot.id] && !restoredTimes.has(slot.slot_time));
+        })) {
+          moveStatus.textContent = 'Undo would remove the current time of a booked slot.';
           return;
         }
-        const before = JSON.parse(undo.before);
-        for (const key of ['end', 'slotStarts', 'slotOverrides']) {
-          if (Object.hasOwn(before, key)) undo.day[key] = before[key];
-          else delete undo.day[key];
+        for (const [index, { day }] of undo.changes.entries()) {
+          for (const key of ['end', 'slotStarts', 'slotOverrides', 'breaks']) {
+            if (Object.hasOwn(restored[index], key)) day[key] = restored[index][key];
+            else delete day[key];
+          }
         }
         undoHistory.pop();
-        state.plannerLane = undoLane.id;
-        save(undo.record);
+        state.plannerLane = undoLanes[0].id;
+        for (const record of new Set(undo.changes.map(change => change.record))) save(record);
         render();
         const nextUndo = panel.querySelector('[data-planner-undo]:enabled');
         if (nextUndo) nextUndo.focus({ preventScroll: true });
-        else focus(`[data-planner-event="${CSS.escape(undo.eventId)}"]`);
+        else if (undo.eventId) focus(`[data-planner-event="${CSS.escape(undo.eventId)}"]`);
+        else focus('.ap-setup-timeline-scroll');
       };
       const moveSlot = (lane, event, minute, plan) => {
         if (plan.error) {
@@ -28455,7 +28477,7 @@ See you soon!
           return;
         }
         if (!plan.moves.size && !plan.dropped.size) return;
-        const before = dayplannerMoveSnapshot(lane);
+        const remember = recordUndo([lane], event.id);
         const overrides = { ...event.day.slotOverrides };
         const keyFor = time => `${event.day.date}|${time}`;
         const oldTime = slot => slot.slot.planned_start || slot.slot.slot_time;
@@ -28484,12 +28506,7 @@ See you soon!
         }
         event.day.slotStarts = slotStarts.sort((first, second) => first - second);
         event.day.slotOverrides = overrides;
-        undoHistory.push({
-          day: event.day, record: event.record, eventId: event.id,
-          before, after: dayplannerMoveSnapshot(lane), movedStarts: new Set(plan.moves.values()),
-        });
-        if (undoHistory.length > plannerUndoLimit) undoHistory.shift();
-        state.plannerUndo.set(state.plannerDate, undoHistory);
+        remember();
         state.plannerLane = lane.id;
         save(event.record);
         render();
@@ -28568,8 +28585,10 @@ See you soon!
           };
         }
         button.onclick = click => {
+          const remember = recordUndo([lane], event.id);
           event.day.slotOverrides ||= {};
           event.day.slotOverrides[`${event.day.date}|${event.slot.planned_start || event.slot.slot_time}`] = event.status === 'block' ? 'Open' : 'Block';
+          remember();
           state.plannerLane = event.lane;
           save(event.record);
           render();
@@ -28722,6 +28741,7 @@ See you soon!
           }
           plans.push({ record, day, breaks, slotStarts: retainedStarts, overrides });
         }
+        const remember = recordUndo(plans);
         for (const { day, breaks, slotStarts, overrides } of plans) {
           day.breaks = breaks;
           if (slotStarts) {
@@ -28729,6 +28749,7 @@ See you soon!
             day.slotOverrides = overrides;
           }
         }
+        remember();
         for (const record of new Set(plans.map(plan => plan.record))) save(record);
         return true;
       };
@@ -28960,8 +28981,11 @@ See you soon!
         if (quickBreakMode) {
           if (!addQuickBreak(targets, breakTimes, error)) return;
         } else {
+          const entries = editingBreak ? editingBreak.breaks || [editingBreak] : [];
+          const remember = recordUndo([...targets, ...lanes.filter(lane => entries.some(entry => entry.lane === lane.id))]);
           const changed = editingBreak ? deleteBreakEntries(editingBreak.breaks || [editingBreak]) : new Set();
           addBreakTimes(targets, breakTimes, changed);
+          remember();
         }
         breakDialog.close();
         render();
@@ -28976,7 +29000,9 @@ See you soon!
         return new Set(items.map(item => item.record));
       };
       const removeBreaks = items => {
+        const remember = recordUndo(lanes.filter(lane => items.some(item => item.lane === lane.id)));
         for (const record of deleteBreakEntries(items)) save(record);
+        remember();
         render();
         focus('.ap-setup-timeline-scroll');
       };
