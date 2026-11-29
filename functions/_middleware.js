@@ -1002,10 +1002,95 @@ async function page(context, asset) {
     response=await context.env.ASSETS.fetch(next);
   }
   if(response.status>=300 && response.status<400) return new Response('Page unavailable',{status:502});
-  const result = await withSiteTimeFormatter(response, context.request.method);
+  let result = await withSiteTimeFormatter(response, context.request.method);
+  const required = productionLinkModules(new URL(context.request.url));
+  if (required.length && context.request.method === 'GET' && result.ok &&
+      result.headers.get('content-type')?.includes('text/html')) {
+    result = await withProductionFeatureCheck(result, required);
+  }
   result.headers.set('Cache-Control','no-store');
   result.headers.set('Referrer-Policy','no-referrer');
   return result;
+}
+
+const CHECKIN_MODULES = ['auditions', 'registration', 'volunteers'];
+const workspaceLinkModules = new Map([
+  ['auditions', ['auditions']], ['audition-builder', ['auditions']], ['casting', ['auditions']],
+  ['cast-list', ['auditions']], ['castlist', ['auditions']], ['registration', ['registration']],
+  ['volunteers', ['volunteers']], ['ticketing', ['ticketing']], ['tickets', ['ticketing']],
+  ['budget', ['financials']], ['budgeting', ['financials']], ['financials', ['financials']],
+  ['promote', ['promote']], ['sponsors', ['sponsors']], ['wrapup', ['wrapup']],
+  ['checkin', CHECKIN_MODULES], ['check-in', CHECKIN_MODULES],
+]);
+const toolLinkModules = [
+  [/^(?:auditions?(?:-|$)|casting(?:-|$)|in-the-room$)/, ['auditions']],
+  [/^registration(?:-|$)/, ['registration']],
+  [/^cast-(?:dashboard|checkin)$/, ['cast']],
+  [/^volunteers?(?:-|$)/, ['volunteers']],
+  [/^ticketing(?:-|$)/, ['ticketing']],
+  [/^(?:budget(?:-|$)|budgeting$|financials(?:-|$)|production-budget$)/, ['financials']],
+  [/^(?:promote-sponsors(?:-|$)|promote-programme-ads$|marketing-sponsors$)/, ['sponsors']],
+  [/^(?:promote(?:-|$)|marketing(?:-|$))/, ['marketing']],
+  [/^wrapup(?:-|$)/, ['wrapup']],
+  [/^plan-timeline$/, ['producer_timeline']],
+  [/^daily-checkin$/, CHECKIN_MODULES],
+];
+
+function productionLinkModules(url) {
+  const parts = url.pathname.split('/').filter(Boolean);
+  if (parts[0] !== 'org') return [];
+  const sectionIndex = parts[1] === 'production' ? 2 : parts[2] === 'productions' && parts[3] ? 4 : -1;
+  if (sectionIndex === -1) return [];
+  const [section = '', child = ''] = parts.slice(sectionIndex);
+  if (section === 'tools') {
+    if (child === 'promote-dashboard') return ['promote'];
+    return toolLinkModules.find(([pattern]) => pattern.test(child))?.[1] || [];
+  }
+  const tab = section && section !== 'workspace' ? section : url.searchParams.get('tab');
+  if (tab === 'marketing') {
+    const detail = child || url.searchParams.get('sub') || '';
+    if (/^(?:sponsors|programmeads|programme-ad-placements|showsponsors|show-sponsors|sponsorssettings|sponsor-settings)$/.test(detail)) {
+      return ['sponsors'];
+    }
+    return !detail || detail === 'dashboard' ? ['promote'] : ['marketing'];
+  }
+  return workspaceLinkModules.get(tab) || [];
+}
+
+async function withProductionFeatureCheck(response, required) {
+  // Keep the original page inert until the signed-in browser can check its production.
+  const markup = (await response.text()).replace(/<head\b[^>]*>/i, head => head +
+    '<script>window.addEventListener("pageshow",function(event){if(event.persisted)location.reload();});</script>');
+  const source = JSON.stringify(markup).replace(/</g, '\\u003c');
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opening production feature - Build The Show</title>
+  <style>
+    body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#faf8fc;color:#301950;font:16px/1.5 system-ui,sans-serif}
+    main{max-width:30rem;margin:1rem;padding:1.6rem;border:1px solid #e4daec;border-radius:12px;background:#fff}
+    h1{font-size:1.4rem;margin:0 0 .5rem}p{margin:0 0 1rem}a{color:#572e88;font-weight:700}
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="feature-link-status" data-modules="${required.join(' ')}">Opening production feature…</h1>
+    <p id="feature-link-description"></p>
+    <a id="feature-link-back" href="/org">Back to organisations</a>
+  </main>
+  <script type="application/json" id="feature-link-page">${source}</script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script src="/SHARED/Navigation/production-sidebar-nav.js?v=20261129-feature-link-access" data-feature-policy-only defer></script>
+  <script src="/SHARED/Navigation/production-feature-link.js?v=20261129-feature-link-access" defer></script>
+</body>
+</html>`;
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+  headers.delete('content-encoding');
+  headers.delete('etag');
+  return new Response(html, { status: response.status, headers });
 }
 const SITE_TIME_FORMATTER = '<script src="/ASSETS/scripts/time-format.js?v=20261128-root-time-format-v2"></script>';
 async function withSiteTimeFormatter(response, method='GET') {
