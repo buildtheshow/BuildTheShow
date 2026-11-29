@@ -34464,7 +34464,12 @@ See you soon!
     if (!c?.performance_disciplines?.length && (c?.vocal_type || c?.vocal_range || c?.vocal_usage)) savedSkills.push('Singing');
     if (!c?.performance_disciplines?.length && c?.dancing_strength) savedSkills.push('Dance / movement');
     document.querySelectorAll('input[name="char-performance-skill"]').forEach(input => { input.checked = savedSkills.includes(input.value); });
-    document.getElementById('char-age-range').value        = c?.age_range || '';
+    const agePreset = document.getElementById('char-age-preset');
+    const savedAge = String(c?.age_range || '');
+    agePreset.value = [...agePreset.options].some(option => option.value !== 'custom' && option.value === savedAge)
+      ? savedAge : 'custom';
+    document.getElementById('char-age-range').value = agePreset.value === 'custom' ? savedAge : '';
+    toggleCharAgeRange();
     document.getElementById('char-description').value      = c?.description || '';
     document.getElementById('char-vocal').value            = c?.vocal_type || '';
     document.getElementById('char-vocal-range').value      = c?.vocal_range || '';
@@ -34530,7 +34535,12 @@ See you soon!
       : 'Describe the role for performers.';
   }
 
+  function toggleCharAgeRange() {
+    document.getElementById('char-age-custom').hidden = document.getElementById('char-age-preset').value !== 'custom';
+  }
+
   function readCharModal() {
+    const agePreset = document.getElementById('char-age-preset').value;
     const disciplines = [...document.querySelectorAll('input[name="char-performance-skill"]:checked')].map(input => input.value);
     const includesVoice = disciplines.includes('Singing');
     const includesMovement = disciplines.includes('Dance / movement');
@@ -34542,7 +34552,7 @@ See you soon!
       casting_eligibility: document.getElementById('char-casting-eligibility').value || 'open',
       casting_notes:    document.getElementById('char-casting-notes').value.trim() || null,
       performance_disciplines: disciplines,
-      age_range:        document.getElementById('char-age-range').value.trim() || null,
+      age_range:        (agePreset === 'custom' ? document.getElementById('char-age-range').value.trim() : agePreset) || null,
       description:      document.getElementById('char-description').value.trim() || null,
       vocal_type:       includesVoice ? (document.getElementById('char-vocal').value || null) : null,
       vocal_range:      includesVoice ? (document.getElementById('char-vocal-range').value.trim() || null) : null,
