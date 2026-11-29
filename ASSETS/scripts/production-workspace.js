@@ -34648,11 +34648,13 @@ See you soon!
     const sectionType = line => sectionTypes.get(plainText(cleanLine(line)).replace(/^#{1,6}\s+/, '')
       .replace(/:$/, '').replace(/\s+characters?$/i, '').trim().toLowerCase());
     const descriptionSeparator = /\s+[–—-]\s+|\*\*\s*[–—]\s*/;
+    const colonRole = /^\*\*(.+?)(?::\*\*|\*\*\s*:)\s*(.+)$/;
     const hasSections = lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
       || /^(?:principals|satb chorus|chorus|.+ characters?)$/i.test(cleanLine(line))));
     const hasInlineDescriptions = !lines.some(line => line.includes('|'))
       && lines.some(line => descriptionSeparator.test(cleanLine(line)));
-    if (hasSections || hasInlineDescriptions) {
+    const hasColonRoles = lines.some(line => colonRole.test(cleanLine(line)));
+    if (hasSections || hasInlineDescriptions || hasColonRoles) {
       const roles = [];
       let roleType = null;
       for (const rawLine of lines) {
@@ -34665,6 +34667,17 @@ See you soon!
           roleType = section;
           continue;
         }
+        const colon = line.match(colonRole);
+        if (colon) {
+          const name = plainText(colon[1]);
+          roles.push({
+            name,
+            role_type: /\bensemble$/i.test(name) ? 'Ensemble' : roleType,
+            description: plainText(colon[2]),
+          });
+          continue;
+        }
+        if (hasColonRoles && !hasSections && !descriptionSeparator.test(line)) continue;
         const separator = descriptionSeparator.exec(line);
         const nameAndRange = separator ? line.slice(0, separator.index) : line;
         const description = separator ? plainText(line.slice(separator.index + separator[0].length)) || null : null;
