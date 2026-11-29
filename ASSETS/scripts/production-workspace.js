@@ -28100,14 +28100,14 @@ See you soon!
       const host = document.getElementById('aud-dayplanner');
       const heading = document.getElementById('aud-dayplanner-heading');
       if (!host || !heading) return;
-      const stickyHeader = heading.parentElement;
-      const panel = stickyHeader.parentElement;
-      dayplannerHeaderObserver.observe(stickyHeader);
+      const panel = heading.closest('#aud-panel-setup');
 
       const byDate = new Map();
+      const oldHeader = host.querySelector('.ap-setup-dayplanner-sticky');
       const oldTimeline = host.querySelector('.ap-setup-timeline-scroll');
       const oldBounds = oldTimeline?.getBoundingClientRect();
-      const headerBottom = stickyHeader.getBoundingClientRect().bottom;
+      const headerBottom = oldHeader?.getBoundingClientRect().bottom;
+      if (oldHeader) dayplannerHeaderObserver.unobserve(oldHeader);
       const viewingSchedule = oldBounds?.height > 0 && oldBounds.top < headerBottom && oldBounds.bottom > headerBottom;
       const minute = viewingSchedule
         ? Number(oldTimeline.dataset.timelineStart) + (headerBottom - oldBounds.top) / Number(oldTimeline.dataset.timelineScale)
@@ -28168,17 +28168,25 @@ See you soon!
             <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
             <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
           </aside>
-          ${selected ? `<div class="ap-setup-dayplanner-selection" tabindex="-1">
-            <div aria-live="polite"><strong>${e(selected.name)} · ${e(BTSFormatTimeRange(auditionSlotClock(selected.start), auditionSlotClock(selected.end)))}</strong>
-              ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
+        </div>`;
+      host.innerHTML = `<section class="ap-setup-dayplanner-shell">
+        <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
+          <div class="ap-setup-dayplanner-timeline">
+            <div class="ap-setup-dayplanner-sticky">
+              ${timelineMarkup.heading}
+              ${selected ? `<div class="ap-setup-dayplanner-selection" tabindex="-1">
+                <div aria-live="polite"><strong>${e(selected.name)} · ${e(BTSFormatTimeRange(auditionSlotClock(selected.start), auditionSlotClock(selected.end)))}</strong>
+                  ${selectionNotes ? `<span>${e(selectionNotes)}</span>` : ''}
+                </div>
+                <div class="ap-setup-dayplanner-actions">
+                  ${blockable.length ? '<button type="button" class="ap-setup-planner-button" data-planner-block>Block affected slots</button>' : ''}
+                  ${applied.length ? '<button type="button" class="ap-setup-planner-button" data-planner-undo>Undo overlap block</button>' : ''}
+                  ${selectedBreaks.map((event, index) => `<button type="button" class="ap-setup-planner-button" data-planner-remove-break="${index}" aria-label="${e(`Remove ${event.name} break ${BTSFormatTimeRange(auditionSlotClock(event.start), auditionSlotClock(event.end))}`)}">${selectedBreaks.length === 1 ? 'Remove break' : `Remove ${e(event.name)} break`}</button>`).join('')}
+                </div>
+              </div>` : ''}
             </div>
-            <div class="ap-setup-dayplanner-actions">
-              ${blockable.length ? '<button type="button" class="ap-setup-planner-button" data-planner-block>Block affected slots</button>' : ''}
-              ${applied.length ? '<button type="button" class="ap-setup-planner-button" data-planner-undo>Undo overlap block</button>' : ''}
-              ${selectedBreaks.map((event, index) => `<button type="button" class="ap-setup-planner-button" data-planner-remove-break="${index}" aria-label="${e(`Remove ${event.name} break ${BTSFormatTimeRange(auditionSlotClock(event.start), auditionSlotClock(event.end))}`)}">${selectedBreaks.length === 1 ? 'Remove break' : `Remove ${e(event.name)} break`}</button>`).join('')}
-            </div>
-          </div>` : ''}
-          ${timelineMarkup.heading}
+            ${timelineMarkup.body}
+          </div>
           <dialog class="ap-setup-break-dialog" id="ap-dayplanner-break-editor" aria-labelledby="ap-dayplanner-break-title">
             <form data-break-editor>
               <h2 id="ap-dayplanner-break-title">Add break</h2>
@@ -28198,17 +28206,15 @@ See you soon!
               </div>
             </form>
           </dialog>
-        </div>`;
-      host.innerHTML = `<section class="ap-setup-dayplanner-shell">
-        <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
-          ${timelineMarkup.body}
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
       </section>`;
       const focus = selector => panel.querySelector(selector)?.focus({ preventScroll: true });
       const timeline = host.querySelector('.ap-setup-timeline-scroll');
-      const headerTrack = heading.querySelector('.ap-setup-timeline-header-scroll');
+      const stickyHeader = host.querySelector('.ap-setup-dayplanner-sticky');
+      const headerTrack = stickyHeader.querySelector('.ap-setup-timeline-header-scroll');
       measureDayplannerHeader(stickyHeader);
+      dayplannerHeaderObserver.observe(stickyHeader);
       if (timeline && headerTrack) {
         timeline.scrollLeft = headerTrack.scrollLeft = sameDate ? previousLeft : 0;
         timeline.onscroll = () => { headerTrack.scrollLeft = timeline.scrollLeft; };
@@ -28231,11 +28237,11 @@ See you soon!
         state.plannerSelection = '';
         rerender('[data-planner-date][aria-pressed="true"]');
       });
-      heading.querySelectorAll('[data-planner-zoom]:enabled').forEach(button => button.onclick = () => {
+      stickyHeader.querySelectorAll('[data-planner-zoom]:enabled').forEach(button => button.onclick = () => {
         state.plannerZoom = Number(button.dataset.zoomStep);
         renderDayplanner(comparison);
-        const same = heading.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
-        (same || heading.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
+        const same = host.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
+        (same || host.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
       });
       host.querySelectorAll('[data-planner-event]').forEach(button => button.onclick = () => {
         const id = button.dataset.plannerEvent;
@@ -28251,12 +28257,12 @@ See you soon!
         }
         state.plannerSelection = state.plannerSelection === id ? '' : id;
         renderDayplanner(comparison);
-        if (state.plannerSelection) heading.querySelector('.ap-setup-dayplanner-selection')?.focus();
+        if (state.plannerSelection) focus('.ap-setup-dayplanner-selection');
         else focus(`[data-planner-event="${CSS.escape(id)}"]`);
       });
-      const addBreak = heading.querySelector('[data-planner-quick-break]');
-      const breakDialog = heading.querySelector('.ap-setup-break-dialog');
-      const breakEditor = heading.querySelector('[data-break-editor]');
+      const addBreak = stickyHeader.querySelector('[data-planner-quick-break]');
+      const breakDialog = host.querySelector('.ap-setup-break-dialog');
+      const breakEditor = breakDialog.querySelector('[data-break-editor]');
       addBreak.onclick = () => {
         breakDialog.showModal();
         breakEditor.querySelector('input:checked')?.focus();
@@ -28303,7 +28309,7 @@ See you soon!
         render();
         focus('[data-planner-quick-break]');
       };
-      heading.querySelector('[data-planner-block]')?.addEventListener('click', () => {
+      stickyHeader.querySelector('[data-planner-block]')?.addEventListener('click', () => {
         for (const { lane, times } of blockable) {
           lane.day.overlapBlocks ||= {};
           lane.day.overlapBlocks[blockKey] = {
@@ -28320,7 +28326,7 @@ See you soon!
         render();
         focus('[data-planner-undo]');
       });
-      heading.querySelector('[data-planner-undo]')?.addEventListener('click', () => {
+      stickyHeader.querySelector('[data-planner-undo]')?.addEventListener('click', () => {
         for (const lane of applied) delete lane.day.overlapBlocks[blockKey];
         new Set(applied.map(lane => lane.record)).forEach(record => save(record));
         render();
@@ -28337,7 +28343,7 @@ See you soon!
       host.querySelectorAll('[data-planner-delete-break]').forEach(button => button.onclick = () => {
         removeBreak(selectableEvents.get(button.dataset.plannerDeleteBreak));
       });
-      heading.querySelectorAll('[data-planner-remove-break]').forEach(button => button.onclick = () => {
+      stickyHeader.querySelectorAll('[data-planner-remove-break]').forEach(button => button.onclick = () => {
         removeBreak(selectedBreaks[Number(button.dataset.plannerRemoveBreak)]);
       });
     }
