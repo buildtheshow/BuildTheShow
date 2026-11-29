@@ -34640,31 +34640,42 @@ See you soon!
       ...types.flatMap(type => [[type.toLowerCase(), type], [`${type.toLowerCase()}s`, type]]),
       ['satb chorus', 'Ensemble'], ['chorus', 'Ensemble'],
     ]);
-    const cleanLine = line => line.trim().replace(/\\$/, '').trim().replace(/\\\*/g, '*');
-    const sectionType = line => sectionTypes.get(cleanLine(line).replace(/^(?:#{1,6}\s+|\*{1,2})|\*{1,2}$/g, '')
-      .replace(/:$/, '').trim().toLowerCase());
+    const cleanLine = line => line.replace(/&#(x[0-9a-f]+|\d+);/gi, (entity, code) => {
+      const value = /^x/i.test(code) ? Number.parseInt(code.slice(1), 16) : Number(code);
+      return value <= 0x10ffff ? String.fromCodePoint(value) : entity;
+    }).replace(/&nbsp;/gi, ' ').trim().replace(/\\$/, '').trim().replace(/\\\*/g, '*');
+    const plainText = line => line.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim();
+    const sectionType = line => sectionTypes.get(plainText(cleanLine(line)).replace(/^#{1,6}\s+/, '')
+      .replace(/:$/, '').replace(/\s+characters?$/i, '').trim().toLowerCase());
     if (lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
-      || /^(?:principals|satb chorus|chorus)$/i.test(cleanLine(line))))) {
+      || /^(?:principals|satb chorus|chorus|.+ characters?)$/i.test(cleanLine(line))))) {
       const roles = [];
       let roleType;
       for (const [index, rawLine] of lines.entries()) {
         const line = cleanLine(rawLine);
         if (!line || /^\([^)]*\)$/.test(line) || /^\*+\s*non[- ]singing\b/i.test(line)) continue;
+        if (/^(?:authors?[’']?\s+notes?|production\s+notes?|casting\s+notes?)\s*:/i.test(plainText(line))) break;
+        if (/^when (?:the )?(?:actors|performers)\b/i.test(line)) continue;
         const section = sectionType(line);
         if (section) {
           roleType = section;
           continue;
         }
         if (!roleType) throw new Error(`Line ${index + 1} needs a role group heading above it.`);
-        const range = line.match(/\*?\(\s*(?:vocal\s+)?range\s*:\s*([^()]+)\)\*?\s*$/i);
-        const label = (range ? line.slice(0, range.index) : line).replace(/\*+$/, '').trim();
-        const names = roleType === 'Ensemble' && !range ? label.split(',').map(name => name.trim()) : [label];
+        const separator = /\s+[–—-]\s+|\*\*\s*[–—]\s*/.exec(line);
+        const nameAndRange = separator ? line.slice(0, separator.index) : line;
+        const description = separator ? plainText(line.slice(separator.index + separator[0].length)) || null : null;
+        const range = nameAndRange.match(/\*?\(\s*(?:vocal\s+)?range\s*:\s*([^()]+)\)\*?\s*$/i);
+        const label = plainText(range ? nameAndRange.slice(0, range.index) : nameAndRange).replace(/\*+$/, '').trim();
+        const isGroupList = roleType === 'Ensemble' && !range && !separator && !line.startsWith('**') && !/\baka\b/i.test(label);
+        const names = isGroupList ? label.split(',').map(name => name.trim()) : [label];
         for (const entry of names.filter(Boolean)) {
           const prefix = entry.match(/^(\d+)\s+(.+)$/);
           const numberedPair = entry.match(/\b(\d+)\s*&\s*(\d+)$/);
           roles.push({
             name: prefix ? prefix[2] : entry,
             role_type: roleType,
+            description,
             performer_count: Math.max(1, prefix ? Number(prefix[1]) : numberedPair ? 2 : 1),
             vocal_range: range?.[1].trim() || null,
             performance_disciplines: range ? ['Singing'] : [],
