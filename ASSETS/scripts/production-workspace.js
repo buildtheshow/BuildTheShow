@@ -33202,6 +33202,7 @@ See you soon!
       performer_count: 10,
       description: 'General ensemble, chorus, featured ensemble, swings, and flexible group casting.',
       vocal_usage: 'Ensemble Vocals',
+      performance_disciplines: ['Acting', 'Singing'],
       show_on_public_page: true,
       show_on_form: true,
       sort_order: -1,
@@ -34480,7 +34481,7 @@ See you soon!
     eligibility.value = savedEligibility;
     document.getElementById('char-casting-notes').value = c?.casting_notes || '';
     toggleCharacterEligibilityNote(savedEligibility);
-    const savedSkills = Array.isArray(c?.performance_disciplines) ? [...c.performance_disciplines] : [];
+    const savedSkills = Array.isArray(c?.performance_disciplines) ? [...c.performance_disciplines] : ['Acting'];
     if (!c?.performance_disciplines?.length && (c?.vocal_type || c?.vocal_range || c?.vocal_usage)) savedSkills.push('Singing');
     if (!c?.performance_disciplines?.length && c?.dancing_strength) savedSkills.push('Dance / movement');
     document.querySelectorAll('input[name="char-performance-skill"]').forEach(input => { input.checked = savedSkills.includes(input.value); });
@@ -35044,6 +35045,7 @@ See you soon!
     const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
     const rows = roles.map((role, index) => ({
       performer_count: 1, ...role, production_id: prodId, show_on_form: true,
+      performance_disciplines: [...new Set(['Acting', ...(role.performance_disciplines || [])])],
       show_on_public_page: true, sort_order: firstOrder + index,
     }));
     errorMessage.textContent = '';
