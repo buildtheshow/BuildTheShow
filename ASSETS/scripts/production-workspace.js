@@ -27913,32 +27913,22 @@ See you soon!
     }
 
     function dayplannerCommonBreaks(lanes, scheduledBreaks) {
-      const schedules = lanes.filter(lane => lane.start !== null && lane.end !== null && lane.start < lane.end)
-        .map(lane => ({
-          start: lane.start,
-          end: lane.end,
-          blocked: lane.events.filter(event => event.status === 'block' || event.status === 'break'),
-        }));
+      const schedules = lanes.filter(lane => lane.start !== null && lane.end !== null && lane.start < lane.end);
       if (schedules.length < 2) return [];
 
-      const boundaries = new Set();
-      for (const { start, end, blocked } of schedules) {
-        boundaries.add(start).add(end);
-        for (const event of blocked) boundaries.add(event.start).add(event.end);
-      }
-      for (const span of scheduledBreaks) boundaries.add(span.start).add(span.end);
-      const times = [...boundaries].sort((first, second) => first - second);
+      const dayEnd = Math.max(...schedules.map(lane => lane.end));
+      let freeFrom = Math.min(...schedules.map(lane => lane.start));
+      // Reserve scheduled shared breaks here so the inferred bands don't cover their edit controls.
+      const occupied = [...scheduledBreaks, ...lanes.flatMap(lane =>
+        lane.events.filter(event => event.status !== 'block' && event.status !== 'break')
+      )].sort((first, second) => first.start - second.start);
       const common = [];
-      for (let index = 1; index < times.length; index++) {
-        const start = times[index - 1];
-        const end = times[index];
-        const active = schedules.filter(lane => lane.start <= start && lane.end >= end);
-        if (active.length < 2 || scheduledBreaks.some(span => span.start <= start && span.end >= end)) continue;
-        if (!active.every(lane => lane.blocked.some(event => event.start <= start && event.end >= end))) continue;
-        const previous = common.at(-1);
-        if (previous?.end === start) previous.end = end;
-        else common.push({ start, end });
+      for (const { start, end } of occupied) {
+        if (start >= dayEnd) break;
+        if (start > freeFrom) common.push({ start: freeFrom, end: start });
+        freeFrom = Math.max(freeFrom, end);
       }
+      if (freeFrom < dayEnd) common.push({ start: freeFrom, end: dayEnd });
       return common;
     }
 
