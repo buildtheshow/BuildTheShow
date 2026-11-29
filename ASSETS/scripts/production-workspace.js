@@ -28005,14 +28005,14 @@ See you soon!
 
     function dayplannerTimeline(scheduled, displayColumns, shared, sharedGaps, canUndo) {
       const addBreakButton = '<button type="button" class="ap-setup-planner-button" data-planner-quick-break aria-controls="ap-dayplanner-break-editor" aria-haspopup="dialog">+ Add break</button>';
-      const fiveMinuteTile = attributes => `<button type="button" class="ap-setup-quick-break-tile" ${attributes} aria-label="5-minute break" aria-controls="ap-dayplanner-break-editor" aria-haspopup="dialog" title="Drag onto the timeline or select to choose an audition and time"><span aria-hidden="true">⠿</span> 5-min break</button>`;
+      const fiveMinuteTile = (attributes, hint) => `<button type="button" class="ap-setup-quick-break-tile" ${attributes} aria-label="5-minute break" aria-controls="ap-dayplanner-break-editor" aria-haspopup="dialog" title="${hint}"><span aria-hidden="true">⠿</span> 5-min break</button>`;
       const editButtons = `<div class="ap-setup-timeline-edit-actions">
         ${addBreakButton}
         <button type="button" class="ap-setup-planner-button" data-planner-undo aria-label="Undo Dayplanner change"${canUndo ? '' : ' disabled'}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>
           Undo
         </button>
-        ${fiveMinuteTile(scheduled.length ? 'data-five-minute-break' : 'data-five-minute-break disabled')}
+        ${fiveMinuteTile(scheduled.length ? 'data-five-minute-break' : 'data-five-minute-break disabled', 'Drag to an audition column for one audition, or to the time labels or empty space on the right for all auditions. Select for more options.')}
       </div>`;
       if (!scheduled.length) return {
         heading: `<div class="ap-setup-timeline-header-bar"><div class="ap-setup-timeline-header-actions">${editButtons}</div></div>`,
@@ -28120,7 +28120,7 @@ See you soon!
         <div class="ap-setup-timeline-header-actions">
           ${editButtons}
           <div class="ap-setup-break-placement" data-break-placement hidden>
-            ${fiveMinuteTile('data-break-drag')}
+            ${fiveMinuteTile('data-break-drag', 'Drag onto the timeline to place the break for the selected auditions.')}
             <button type="button" class="ap-setup-planner-button" data-break-unarm aria-label="Cancel break placement">×</button>
           </div>
           <div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
@@ -28897,10 +28897,9 @@ See you soon!
             && minute >= start - dayplannerMoveStep / 2 && minute < end && validPlacement(targets, start));
           return { start: gap?.start ?? snap(minute), snapped: Boolean(gap) };
         };
-        const onPlot = (x, y) => plot.contains(document.elementFromPoint(x, y));
         const breakDrag = targetsAt => ({
           preview: (x, y) => {
-            const targets = onPlot(x, y) ? targetsAt(x, y) : [];
+            const targets = targetsAt(x, y);
             if (!targets.length) {
               preview.hidden = true;
               return;
@@ -28910,27 +28909,35 @@ See you soon!
             const column = targets.length === 1
               ? displayColumns.findIndex(item => item.lanes.includes(targets[0])) + 1 : 0;
             const range = valid ? BTSFormatTimeRange(auditionSlotClock(minute), auditionSlotClock(minute + 5)) : 'Outside audition hours';
-            showPlacement(minute, 5, range, column, { invalid: !valid, snapped });
+            const audience = targets.length > 1 ? 'All auditions' : targets[0].name;
+            showPlacement(minute, 5, range, column, { invalid: !valid, snapped, finish: audience });
           },
           drop: (x, y) => {
-            const targets = onPlot(x, y) ? targetsAt(x, y) : [];
+            const targets = targetsAt(x, y);
             if (targets.length) placeAt(targets, breakPlacementAt(targets, y).start);
           },
         });
         const laneColumns = [...plot.querySelectorAll('.ap-setup-timeline-lane')];
+        const timeAxis = timeline.querySelector('.ap-setup-timeline-axis');
         bindDrag(quickBreak, () => breakDrag((x, y) => {
+          const hit = document.elementFromPoint(x, y);
+          if (timeAxis.contains(hit)) return scheduled;
+          if (!plot.contains(hit)) return [];
           const column = laneColumns.findIndex(element => {
             const { left, right } = element.getBoundingClientRect();
             return x >= left && x < right;
           });
           const columnLanes = displayColumns[column]?.lanes;
-          if (!columnLanes) return [];
+          if (!columnLanes) {
+            const lastColumn = laneColumns.at(-1);
+            return lastColumn && x >= lastColumn.getBoundingClientRect().right ? scheduled : [];
+          }
           const minute = snap(minuteAt(y));
           const lane = columnLanes.find(candidate => validPlacement([candidate], minute)) || columnLanes[0];
           return [lane];
         }));
         quickBreak.onclick = () => openBreakEditor(quickBreak, null, active.id);
-        bindDrag(dragBreak, () => breakDrag(() => placementTargets));
+        bindDrag(dragBreak, () => breakDrag((x, y) => plot.contains(document.elementFromPoint(x, y)) ? placementTargets : []));
         dragBreak.onclick = () => {
           const choice = placementTargets.length === lanes.length && lanes.length > 1 ? 'all' : placementTargets[0].id;
           cancelPlacement();
