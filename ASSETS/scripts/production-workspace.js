@@ -34479,6 +34479,8 @@ See you soon!
     toggleCharAgeRange();
     document.getElementById('char-description').value      = c?.description || '';
     document.getElementById('char-vocal').value            = c?.vocal_type || '';
+    delete document.getElementById('char-vocal').dataset.rangeSuggestion;
+    document.getElementById('char-vocal-suggestion').textContent = '';
     document.getElementById('char-vocal-range').value      = c?.vocal_range || '';
     document.getElementById('char-vocal-usage').value      = c?.vocal_usage || '';
     const movementAliases = { 'No Dance': 'No Movement', 'Beginner Friendly': 'Light Movement', 'Performer Level': 'Moderate Movement', 'Dance-Focused': 'Dance Required' };
@@ -34673,8 +34675,52 @@ See you soon!
     if (returnToChooser) openAddCharacterModal();
   }
 
+  const ROLE_VOCAL_TESSITURAS = {
+    Bass: 'C2-E4',
+    Baritone: 'F2-G4',
+    Tenor: 'B2-C5',
+    Alto: 'E3-E5',
+    'Mezzo-Soprano': 'G3-G5',
+    Soprano: 'C4-C6',
+  };
+  const ROLE_VOCAL_RANGE = /^([a-g])([#♯b♭]?)(-?\d+)\s*(?:[-–—]|to)\s*([a-g])([#♯b♭]?)(-?\d+)$/i;
+
+  function suggestRoleVocalType(range) {
+    const match = String(range || '').trim().match(ROLE_VOCAL_RANGE);
+    if (!match) return null;
+    const pitch = ([letter, accidental, octave]) => {
+      const natural = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[letter.toUpperCase()];
+      const offset = { '#': 1, '♯': 1, b: -1, '♭': -1 }[accidental.toLowerCase()] || 0;
+      return Number(octave) * 12 + natural + offset;
+    };
+    const low = pitch(match.slice(1, 4));
+    const high = pitch(match.slice(4, 7));
+    if (high <= low) return null;
+    const fits = Object.entries(ROLE_VOCAL_TESSITURAS).flatMap(([type, reference]) => {
+      const bounds = reference.match(ROLE_VOCAL_RANGE);
+      const start = pitch(bounds.slice(1, 4));
+      const end = pitch(bounds.slice(4, 7));
+      return start <= low && end >= high ? [{ type, distance: Math.abs(start + end - low - high) }] : [];
+    }).sort((a, b) => a.distance - b.distance);
+    if (!fits.length || fits[0].distance === fits[1]?.distance) return null;
+    return fits[0].type;
+  }
+
+  function suggestCharacterVocalType() {
+    const select = document.getElementById('char-vocal');
+    const hint = document.getElementById('char-vocal-suggestion');
+    hint.textContent = '';
+    if (select.value && select.value !== select.dataset.rangeSuggestion) return;
+    const type = suggestRoleVocalType(document.getElementById('char-vocal-range').value);
+    select.value = type || '';
+    delete select.dataset.rangeSuggestion;
+    if (!type) return;
+    select.dataset.rangeSuggestion = type;
+    hint.textContent = `${type} suggested from the range. You can change it.`;
+  }
+
   function parseImportedRoles(text) {
-    const metadata = /^(gender|(?:playable )?age|vocal range (?:top|bottom))\s*:\s*(.*)$/i;
+    const metadata = /^(gender|(?:playable )?age|(?:voice|vocal) type|vocal range (?:top|bottom))\s*:\s*(.*)$/i;
     const lines = text.split(/\r?\n/);
     if (lines.some(line => metadata.test(line.trim()))) {
       const roles = [];
@@ -34710,6 +34756,9 @@ See you soon!
         const ages = age?.match(/^(\d+)\s+to\s+(\d+)$/i);
         const low = fields.get('vocal range bottom');
         const high = fields.get('vocal range top');
+        const voice = fields.get('voice type') || fields.get('vocal type');
+        const vocalType = [...Object.keys(ROLE_VOCAL_TESSITURAS), 'Non-Singing']
+          .find(value => value.toLowerCase() === voice?.toLowerCase());
         const vocalRange = low && high ? `${low}-${high}` : low ? `Bottom: ${low}` : high ? `Top: ${high}` : null;
         if (gender && !writtenAs) description.push(`Gender: ${gender}`);
         return {
@@ -34719,7 +34768,8 @@ See you soon!
           written_as: writtenAs,
           age_range: ages ? (ages[1] === ages[2] ? ages[1] : `${ages[1]}–${ages[2]}`) : age || null,
           vocal_range: vocalRange,
-          performance_disciplines: vocalRange ? ['Singing'] : [],
+          ...(vocalType ? { vocal_type: vocalType } : {}),
+          performance_disciplines: (vocalRange || vocalType) && vocalType !== 'Non-Singing' ? ['Singing'] : [],
         };
       });
     }
@@ -34853,6 +34903,8 @@ See you soon!
       const key = JSON.stringify([name, occurrence]);
       const edits = importRoleEdits.get(key) || { fields: {}, removed: false };
       Object.assign(role, edits.fields);
+      const useVocalSuggestion = !Object.hasOwn(edits.fields, 'vocal_type') && !role.vocal_type;
+      if (useVocalSuggestion && role.vocal_range) role.vocal_type = suggestRoleVocalType(role.vocal_range);
       if (!edits.removed) included.add(role);
       const updateField = (field, value) => {
         role[field] = edits.fields[field] = value;
@@ -34874,9 +34926,10 @@ See you soon!
         remove.textContent = edits.removed ? 'Restore' : 'Remove';
         remove.setAttribute('aria-label', `${remove.textContent} ${title.textContent}`);
         body.hidden = edits.removed;
-        const { role_type, performer_count, age_range, vocal_range } = role;
+        const { role_type, performer_count, age_range, vocal_range, vocal_type } = role;
         facts.textContent = [role_type, performer_count > 1 && `${performer_count} performers`,
-          age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean).join(' · ');
+          age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`,
+          vocal_type && (useVocalSuggestion && !Object.hasOwn(edits.fields, 'vocal_type') ? `Suggested ${vocal_type}` : vocal_type)].filter(Boolean).join(' · ');
         facts.hidden = !facts.textContent;
       };
       remove.onclick = () => {
@@ -34910,28 +34963,36 @@ See you soon!
       summary.textContent = 'Edit role details';
       const fields = document.createElement('div');
       fields.className = 'role-import-edit-fields';
+      let vocalTypeControl;
       for (const [field, caption, tag, type] of [
         ['name', 'Role name', 'input', 'text'], ['role_type', 'Role type', 'select'],
         ['performer_count', 'Number of performers', 'input', 'number'], ['age_range', 'Playable age', 'input', 'text'],
-        ['vocal_range', 'Vocal range', 'input', 'text'], ['description', 'Description', 'textarea'],
+        ['vocal_range', 'Vocal range', 'input', 'text'], ['vocal_type', 'Voice type', 'select'], ['description', 'Description', 'textarea'],
       ]) {
         const label = document.createElement('label');
         const control = document.createElement(tag);
         control.className = tag === 'select' ? 'form-select' : 'form-input';
         if (tag === 'select') {
-          for (const optionValue of ['', ...Object.keys(ROLE_TYPE_CLASSES)]) {
+          const options = field === 'vocal_type'
+            ? [...Object.keys(ROLE_VOCAL_TESSITURAS), 'Non-Singing'] : Object.keys(ROLE_TYPE_CLASSES);
+          for (const optionValue of ['', ...options]) {
             const option = document.createElement('option');
             option.value = optionValue;
             option.textContent = optionValue || 'Not specified';
             control.append(option);
           }
         }
+        if (field === 'vocal_type') vocalTypeControl = control;
         if (type) control.type = type;
         if (type === 'number') control.min = '1';
         if (tag === 'textarea') control.rows = 3;
         control.value = role[field] ?? (type === 'number' ? 1 : '');
         control.oninput = () => {
           updateField(field, type === 'number' ? Number(control.value) : control.value.trim() || null);
+          if (field === 'vocal_range' && useVocalSuggestion && !Object.hasOwn(edits.fields, 'vocal_type')) {
+            role.vocal_type = suggestRoleVocalType(role.vocal_range);
+            vocalTypeControl.value = role.vocal_type || '';
+          }
           refreshRow();
         };
         label.append(caption, control);
