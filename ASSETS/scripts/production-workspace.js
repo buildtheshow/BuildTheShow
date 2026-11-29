@@ -33212,33 +33212,6 @@ See you soon!
     if (data) characters.push(data);
   }
 
-  async function addStarterEnsembleCharacter() {
-    const existing = characters.find(characterLooksLikeEnsemble);
-    if (existing) {
-      if (existing.sort_order !== -1) {
-        const { error } = await sb.from('production_characters').update({ sort_order: -1 }).eq('id', existing.id);
-        if (error) { showToast('Could not move Ensemble to the top: ' + error.message, true); return; }
-        existing.sort_order = -1;
-      }
-      await setStarterEnsembleRemoved(false);
-      renderCharacters();
-      showToast('Ensemble is already in your character list.');
-      return;
-    }
-    try {
-      await setStarterEnsembleRemoved(false);
-      const { data, error } = await persistCharacterFields(starterEnsemblePayload(), { insert: true });
-      if (error) throw error;
-      if (data) characters.unshift(data);
-      renderCharacters();
-      renderMaterialsList();
-      updateCharInnerCount();
-      showToast('Ensemble added.');
-    } catch (error) {
-      showToast('Could not add Ensemble: ' + (error?.message || 'Please try again.'), true);
-    }
-  }
-
   async function loadCharacters() {
     try {
       const { data } = await sb.from('bts_visible_characters')
