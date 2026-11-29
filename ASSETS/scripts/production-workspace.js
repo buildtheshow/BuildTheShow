@@ -27983,10 +27983,9 @@ See you soon!
 
       const dayEnd = Math.max(...schedules.map(lane => lane.end));
       let freeFrom = Math.min(...schedules.map(lane => lane.start));
-      // Reserve scheduled shared breaks here so the inferred bands don't cover their edit controls.
-      const occupied = [...scheduledBreaks, ...lanes.flatMap(lane =>
-        lane.events.filter(event => event.status !== 'block' && event.status !== 'break')
-      )].sort((first, second) => first.start - second.start);
+      // Inferred gaps must never cover a slot or a scheduled break in any column.
+      const occupied = [...scheduledBreaks, ...lanes.flatMap(lane => lane.events)]
+        .sort((first, second) => first.start - second.start);
       const common = [];
       for (const { start, end } of occupied) {
         if (start >= dayEnd) break;
@@ -28644,6 +28643,44 @@ See you soon!
         }
         for (const record of changed) save(record);
       };
+      const addQuickBreak = (targets, times, status) => {
+        const plans = [];
+        const currentBookings = auditionSlotBookingCounts(null);
+        for (const { record, day, slots, name } of targets) {
+          if (!slots.length || day.breaks?.some(item => timeToMins(item.start) === timeToMins(times.start)
+            && timeToMins(item.end) === timeToMins(times.end))) continue;
+          const slotStarts = day.slotStarts ?? slots.map(slot => timeToMins(slot.slot_time));
+          const projected = plannedDaySlots(record, {
+            ...day, end: '23:59', slotStarts, breaks: [...(day.breaks || []), times],
+          });
+          const byStart = new Map(projected.map(slot => [slot.planned_start, slot.slot_time]));
+          const overrides = { ...day.slotOverrides };
+          let finish = timeToMins(day.end);
+          for (const slot of slots) {
+            const original = slot.planned_start || slot.slot_time;
+            const shifted = byStart.get(original);
+            if (!shifted) {
+              status.textContent = `There isn’t enough time left in the day to move the slots in ${name}.`;
+              return false;
+            }
+            if (shifted === slot.slot_time) continue;
+            if (currentBookings[slot.id]) {
+              status.textContent = `This break would move a booked slot in ${name}. Choose another time.`;
+              return false;
+            }
+            if (slot.label && !slot.overlapBlocked) overrides[`${day.date}|${original}`] = slot.label;
+            finish = Math.max(finish, timeToMins(shifted) + Number(record.slot ?? 10));
+          }
+          plans.push({ day, slotStarts, overrides, finish });
+        }
+        for (const { day, slotStarts, overrides, finish } of plans) {
+          day.slotStarts = slotStarts;
+          day.slotOverrides = overrides;
+          if (finish > timeToMins(day.end)) day.end = auditionSlotClock(finish).slice(0, 5);
+        }
+        addBreakTimes(targets, times);
+        return true;
+      };
       const setPresetTimes = () => {
         const [earliest, latest] = sharedHours(chosenTargets(chosenAudience()));
         if (latest - earliest < 5) {
@@ -28696,7 +28733,8 @@ See you soon!
             moveStatus.textContent = 'Choose a time within the selected audition hours.';
             return;
           }
-          addBreakTimes(targets, { start: auditionSlotClock(minute).slice(0, 5), end: auditionSlotClock(minute + 5).slice(0, 5) });
+          const times = { start: auditionSlotClock(minute).slice(0, 5), end: auditionSlotClock(minute + 5).slice(0, 5) };
+          if (!addQuickBreak(targets, times, moveStatus)) return;
           render();
           focus('[data-five-minute-break]');
         };
@@ -28787,8 +28825,12 @@ See you soon!
           error.textContent = `Enter a start and a later end within the audition hours${range}. If needed, add am or pm to specify the time.`;
           return;
         }
-        const changed = editingBreak ? deleteBreakEntries(editingBreak.breaks || [editingBreak]) : new Set();
-        addBreakTimes(targets, breakTimes, changed);
+        if (quickBreakMode) {
+          if (!addQuickBreak(targets, breakTimes, error)) return;
+        } else {
+          const changed = editingBreak ? deleteBreakEntries(editingBreak.breaks || [editingBreak]) : new Set();
+          addBreakTimes(targets, breakTimes, changed);
+        }
         breakDialog.close();
         render();
         focus(editingBreak ? '.ap-setup-timeline-scroll' : quickBreakMode ? '[data-five-minute-break]' : '[data-planner-quick-break]');
