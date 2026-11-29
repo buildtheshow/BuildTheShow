@@ -27141,6 +27141,14 @@ See you soon!
     return `${hour}:${minutes}:00`;
   }
 
+  function nextAuditionSlotStart(minute, length, breaks) {
+    for (const [start, end] of breaks) {
+      if (minute + length <= start) break;
+      if (minute < end) minute = end;
+    }
+    return minute;
+  }
+
   function buildProposedAuditionSlots(sessionId, block) {
     const length = Number(block.slot_length ?? 10);
     const gap = Number(block.buffer ?? 0);
@@ -27150,17 +27158,30 @@ See you soon!
     const breaks = auditionBreakWindows(block.breaks, start, end);
     const slots = [];
     const capacity = Number(block.capacity) || 1;
+    const addSlot = minute => slots.push({
+      session_id: sessionId,
+      slot_date: block.date,
+      slot_time: auditionSlotClock(minute),
+      block_id: block.id,
+      capacity,
+      is_available: true,
+    });
+    if (Array.isArray(block.slot_starts)) {
+      let next = start;
+      for (const original of block.slot_starts) {
+        if (!Number.isInteger(original) || original < start) continue;
+        const minute = nextAuditionSlotStart(Math.max(original, next), length, breaks);
+        if (minute + length > end) break;
+        addSlot(minute);
+        slots.at(-1).planned_start = auditionSlotClock(original);
+        next = minute + length + gap;
+      }
+      return slots;
+    }
     let resumeAt = start;
     for (const [pauseAt, breakEnd] of [...breaks, [end, end]]) {
       for (let minute = resumeAt; minute + length <= pauseAt; minute += length + gap) {
-        slots.push({
-          session_id: sessionId,
-          slot_date: block.date,
-          slot_time: auditionSlotClock(minute),
-          block_id: block.id,
-          capacity,
-          is_available: true,
-        });
+        addSlot(minute);
       }
       resumeAt = Math.max(resumeAt, breakEnd);
     }
@@ -27503,6 +27524,7 @@ See you soon!
         buffer: record.gap,
         capacity: ['group', 'arrival'].includes(record.mode) ? record.capacity : 1,
         breaks: day.breaks,
+        slot_starts: day.slotStarts,
       });
     }
 
@@ -27516,7 +27538,7 @@ See you soon!
         .flatMap(block => block.slotTimes || []));
       return planned.map(slot => {
         const published = publishedSlots.get(slot.slot_time);
-        const key = day.date + '|' + slot.slot_time;
+        const key = day.date + '|' + (slot.planned_start || slot.slot_time);
         const overlapBlocked = overlapTimes.has(slot.slot_time);
         return {
           ...slot, id: published?.id, overlapBlocked,
@@ -27607,6 +27629,7 @@ See you soon!
               <div>
                 <h4>Block a time slot</h4>
                 <p>Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.</p>
+                <p>Drag a slot to move it in five-minute steps, or use Shift + ↑/↓.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
@@ -27912,6 +27935,38 @@ See you soon!
       return { spans, events: new Set(shared.flatMap(range => range.breaks)) };
     }
 
+    const dayplannerMoveStep = 5;
+
+    function dayplannerSlotMove(lane, event, minute, booked, limit) {
+      const length = event.end - event.start;
+      const gap = Number(lane.record.gap) || 0;
+      const slots = lane.events.filter(item => item.slot).sort((a, b) => a.start - b.start);
+      const index = slots.indexOf(event);
+      const previousEnd = index ? slots[index - 1].end + gap : lane.start;
+      const breaks = auditionBreakWindows(lane.day.breaks, lane.start, limit);
+      if (minute < previousEnd || nextAuditionSlotStart(minute, length, breaks) !== minute) {
+        return { error: 'Choose a time clear of the previous slot and any scheduled breaks.' };
+      }
+      const moves = new Map();
+      let shift = 0;
+      for (const slot of slots.slice(index)) {
+        if (slot !== event) {
+          if (!shift && minute <= slot.start) break;
+          minute = nextAuditionSlotStart(Math.max(minute, slot.start + shift), length, breaks);
+          shift = minute - slot.start;
+        }
+        if (minute + length > limit) return { error: 'There’s no room to move these slots further down.' };
+        if (slot.start !== minute) {
+          if (slot.slot.overlapBlocked || booked[slot.slot.id]) {
+            return { error: 'There’s a booked or overlap-blocked slot in the way.' };
+          }
+          moves.set(slot, minute);
+        }
+        minute = nextAuditionSlotStart(minute + length + gap, length, breaks);
+      }
+      return { moves, slots };
+    }
+
     function dayplannerCommonBreaks(lanes, scheduledBreaks) {
       const schedules = lanes.filter(lane => lane.start !== null && lane.end !== null && lane.start < lane.end);
       if (schedules.length < 2) return [];
@@ -28014,7 +28069,8 @@ See you soon!
             </div>`;
           }
           if (!event.slot) return `<div ${attrs} aria-label="${label}" title="${label}">${content}</div>`;
-          return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event.status === 'block'}"${event.slot.overlapBlocked ? ' aria-disabled="true"' : ''} title="${label}">${content}</button>`;
+          const movable = !event.slot.overlapBlocked && !booked;
+          return `<button type="button" ${attrs} data-planner-event="${e(event.id)}" aria-label="${label}" aria-pressed="${event.status === 'block'}"${event.slot.overlapBlocked ? ' aria-disabled="true"' : ''}${movable ? ' aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown"' : ''} title="${label}">${content}${movable ? '<span class="ap-setup-slot-grip" data-planner-slot-grip aria-hidden="true">⠿</span>' : ''}</button>`;
         }).join('');
         return `<div class="ap-setup-timeline-lane" data-audition-type="${e(lane.record.type)}" style="--ap-lane-accent:${lane.accent}">${marks}</div>`;
       }).join('');
@@ -28045,6 +28101,10 @@ See you soon!
         </div>
         <div class="ap-setup-timeline-header-actions">
           ${addBreakButton}
+          <div class="ap-setup-break-placement" data-break-placement hidden>
+            <button type="button" class="ap-setup-planner-button" data-break-drag title="Drag to a time or select a time on the timeline">⠿ 5-minute break</button>
+            <button type="button" class="ap-setup-planner-button" data-break-unarm aria-label="Cancel break placement">×</button>
+          </div>
           <div class="ap-setup-dayplanner-zoom" role="group" aria-label="Timeline zoom">
             <button type="button" class="ap-setup-planner-button" data-planner-zoom="-1" data-zoom-step="${coarser ?? ''}" aria-label="Zoom out"${coarser ? '' : ' disabled'}>−</button>
             <button type="button" class="ap-setup-planner-button" data-planner-zoom="1" data-zoom-step="${finer ?? ''}" aria-label="Zoom in"${finer ? '' : ' disabled'}>+</button>
@@ -28053,9 +28113,9 @@ See you soon!
         </div>
       </div>`;
       const body = `<div class="ap-setup-timeline-scroll" tabindex="0" aria-label="Audition timeline" data-timeline-start="${start}" data-timeline-scale="${scale}" data-timeline-date="${e(state.plannerDate)}">
-        <div class="ap-setup-timeline" data-hourly="${step === 60}" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${scale}px;--ap-tick-size:${step}">
+        <div class="ap-setup-timeline" style="--ap-lane-count:${displayColumns.length};--ap-minute-count:${end - start};--ap-minute:${scale}px;--ap-tick-size:${step}">
           <div class="ap-setup-timeline-axis" aria-hidden="true">${ticks}</div>
-          <div class="ap-setup-timeline-plot">${columns}${commonBands}${sharedBands}</div>
+          <div class="ap-setup-timeline-plot">${columns}${commonBands}${sharedBands}<div class="ap-setup-timeline-placement-preview" aria-hidden="true" hidden></div></div>
         </div>
       </div>`;
       return { heading, body };
@@ -28179,6 +28239,10 @@ See you soon!
                 <legend>Apply to</legend>
                 ${dayplannerBreakChoices(lanes, active.id)}
               </fieldset>
+              <div class="ap-setup-break-presets">
+                <button type="button" class="ap-setup-planner-button" data-five-minute-break aria-pressed="false">5-minute break</button>
+                <button type="button" class="ap-setup-planner-button" data-place-break hidden>Place on timeline</button>
+              </div>
               <div class="ap-setup-break-times">
                 <label>Start <input type="text" data-break-start placeholder="12:00pm" autocomplete="off"></label>
                 <label>End <input type="text" data-break-end placeholder="12:30pm" autocomplete="off"></label>
@@ -28190,6 +28254,7 @@ See you soon!
               </div>
             </form>
           </dialog>
+          <p class="ap-setup-dayplanner-move-status" data-planner-move-status role="status"></p>
           <p class="ap-setup-dayplanner-more-time"><strong>Need a little more audition time?</strong> Extend your hours or add another day in <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
           <footer><div class="ap-setup-draft-status"><span class="ap-setup-draft-cloud" aria-hidden="true"></span><span data-planner-save-status role="status">${e(dayplannerSaveStatus(lanes.map(lane => lane.record.id)))}</span></div></footer>
         </div>
@@ -28232,20 +28297,207 @@ See you soon!
         const same = host.querySelector(`[data-planner-zoom="${button.dataset.plannerZoom}"]:enabled`);
         (same || host.querySelector('[data-planner-zoom]:enabled'))?.focus({ preventScroll: true });
       });
-      host.querySelectorAll('[data-planner-event]:not([aria-disabled="true"])').forEach(button => button.onclick = click => {
-        const id = button.dataset.plannerEvent;
-        const event = selectableEvents.get(id);
-        event.day.slotOverrides ||= {};
-        event.day.slotOverrides[`${event.day.date}|${event.slot.slot_time}`] = event.status === 'block' ? 'Open' : 'Block';
-        state.plannerLane = event.lane;
+      const plot = timeline?.querySelector('.ap-setup-timeline-plot');
+      const preview = plot?.querySelector('.ap-setup-timeline-placement-preview');
+      const moveStatus = host.querySelector('[data-planner-move-status]');
+      const slotTiles = new Map([...host.querySelectorAll('[data-planner-event]')].map(button =>
+        [button.dataset.plannerEvent, button]));
+      const scale = Number(timeline?.dataset.timelineScale);
+      const plotStart = Number(timeline?.dataset.timelineStart);
+      const booked = auditionSlotBookingCounts(null);
+      let placementTargets = [];
+      const snap = (minute, origin = 0) => origin + Math.round((minute - origin) / dayplannerMoveStep) * dayplannerMoveStep;
+      const minuteAt = y => plotStart + (y - plot.getBoundingClientRect().top) / scale;
+      const showPlacement = (minute, length, message, laneIndex, invalid) => {
+        preview.hidden = false;
+        preview.style.setProperty('--ap-minute-offset', minute - plotStart);
+        preview.style.setProperty('--ap-minute-length', length);
+        preview.style.gridColumn = laneIndex ? String(laneIndex) : '1 / -2';
+        preview.toggleAttribute('data-invalid', Boolean(invalid));
+        preview.textContent = message;
+      };
+      const bindDrag = (button, startDrag) => {
+        let suppressClick = false;
+        button.addEventListener('click', click => {
+          if (!suppressClick || click.detail === 0) return;
+          click.preventDefault();
+          click.stopImmediatePropagation();
+        }, true);
+        button.onpointerdown = pointer => {
+          suppressClick = false;
+          if (!pointer.isPrimary || pointer.button !== 0 || !plot) return;
+          const drag = startDrag(pointer);
+          if (!drag) return;
+          const initialY = pointer.clientY;
+          const controller = new AbortController();
+          const { signal } = controller;
+          const actions = stickyHeader.querySelector('.ap-setup-timeline-header-actions');
+          const floating = getComputedStyle(actions).position === 'fixed';
+          let x = pointer.clientX;
+          let y = initialY;
+          let frame;
+          let dragging = false;
+          let scrollDirection = 0;
+          let scrollSince = 0;
+          const updatePreview = (now = performance.now()) => {
+            if (!button.isConnected) return finish(null);
+            const header = stickyHeader.getBoundingClientRect();
+            const top = header.top <= 1 ? header.bottom : 0;
+            const bottom = floating ? actions.getBoundingClientRect().top : innerHeight;
+            const direction = y >= top && y < top + 26 ? -1 : y <= bottom && y > bottom - 26 ? 1 : 0;
+            if (direction !== scrollDirection) {
+              scrollDirection = direction;
+              scrollSince = now;
+            }
+            if (direction && now - scrollSince > 160) window.scrollBy(0, direction * 10);
+            drag.preview(x, y);
+            frame = requestAnimationFrame(updatePreview);
+          };
+          const finish = release => {
+            controller.abort();
+            cancelAnimationFrame(frame);
+            if (!dragging) return;
+            preview.hidden = true;
+            drag.clear?.();
+            if (release) drag.drop(release.clientX, release.clientY);
+          };
+          window.addEventListener('pointermove', move => {
+            if (move.pointerId !== pointer.pointerId) return;
+            x = move.clientX;
+            y = move.clientY;
+            if (dragging || Math.hypot(x - pointer.clientX, y - initialY) < 5) return;
+            dragging = suppressClick = true;
+            button.setPointerCapture(pointer.pointerId);
+            updatePreview();
+          }, { signal });
+          window.addEventListener('pointerup', release => {
+            if (release.pointerId === pointer.pointerId) finish(release);
+          }, { signal });
+          window.addEventListener('pointercancel', cancel => {
+            if (cancel.pointerId === pointer.pointerId) finish(null);
+          }, { signal });
+          window.addEventListener('keydown', key => {
+            if (key.key === 'Escape' && dragging) {
+              key.preventDefault();
+              finish(null);
+            }
+          }, { signal });
+        };
+      };
+      const moveSlot = (lane, event, minute, plan) => {
+        if (plan.error) {
+          moveStatus.textContent = plan.error;
+          return;
+        }
+        if (!plan.moves.size) return;
+        const overrides = { ...event.day.slotOverrides };
+        const keyFor = time => `${event.day.date}|${time}`;
+        const oldTime = slot => slot.slot.planned_start || slot.slot.slot_time;
+        const visible = new Set(plan.slots.map(slot => timeToMins(oldTime(slot))));
+        const hidden = (event.day.slotStarts || []).filter(time => !visible.has(time));
+        for (const time of [...visible, ...hidden]) delete overrides[keyFor(auditionSlotClock(time))];
+        const slotStarts = plan.slots.map(slot => {
+          const time = plan.moves.get(slot) ?? slot.start;
+          const oldKey = keyFor(oldTime(slot));
+          const label = event.day.slotOverrides?.[oldKey] ?? (slot.slot.overlapBlocked ? undefined : slot.slot.label);
+          if (label) overrides[keyFor(auditionSlotClock(time))] = label;
+          else if (plan.moves.has(slot)) overrides[keyFor(auditionSlotClock(time))] = 'Open';
+          return time;
+        });
+        const length = event.end - event.start;
+        const newEnd = slotStarts.at(-1) + length;
+        const spacing = length + (Number(lane.record.gap) || 0);
+        let nextHidden = slotStarts.at(-1) + spacing;
+        for (const time of hidden) {
+          // Keep slots hidden by a break or shorter hours in the draft.
+          const retained = time < lane.start ? time : Math.max(time, nextHidden);
+          if (retained > 1439) break;
+          if (time >= lane.start) nextHidden = retained + spacing;
+          slotStarts.push(retained);
+          const label = event.day.slotOverrides?.[keyFor(auditionSlotClock(time))];
+          if (label) overrides[keyFor(auditionSlotClock(retained))] = label;
+        }
+        event.day.slotStarts = slotStarts.sort((first, second) => first - second);
+        event.day.slotOverrides = overrides;
+        if (newEnd > lane.end) event.day.end = auditionSlotClock(newEnd).slice(0, 5);
+        state.plannerLane = lane.id;
         save(event.record);
         render();
-        const tile = host.querySelector(`[data-planner-event="${CSS.escape(id)}"]`);
-        if (click.detail > 0 && tile) {
-          tile.setAttribute('data-pointer-refocus', '');
-          tile.addEventListener('blur', () => tile.removeAttribute('data-pointer-refocus'), { once: true });
+        const movedId = `${event.lane}-${minute}-${minute + event.end - event.start}-slot`;
+        focus(`[data-planner-event="${CSS.escape(movedId)}"]`);
+      };
+      slotTiles.forEach(button => {
+        if (button.getAttribute('aria-disabled') === 'true') return;
+        const id = button.dataset.plannerEvent;
+        const event = selectableEvents.get(id);
+        const lane = lanes.find(item => item.id === event.lane);
+        const column = displayColumns.findIndex(item => item.lanes.includes(lane));
+        const limit = Math.min(1439, ...displayColumns[column].lanes.filter(item => item.start >= lane.end).map(item => item.start));
+        if (button.querySelector('[data-planner-slot-grip]')) {
+          const planAt = minute => dayplannerSlotMove(lane, event, minute, booked, limit);
+          bindDrag(button, pointer => {
+            if (placementTargets.length) return null;
+            if (pointer.pointerType === 'touch' && !pointer.target.closest('[data-planner-slot-grip]')) return null;
+            const offset = minuteAt(pointer.clientY) - event.start;
+            const target = y => snap(minuteAt(y) - offset, event.start);
+            const shifted = new Map();
+            const clear = () => {
+              for (const tile of shifted.keys()) tile.style.removeProperty('--ap-slot-drag-shift');
+              shifted.clear();
+            };
+            return {
+              preview: (_, y) => {
+                const minute = target(y);
+                const plan = planAt(minute);
+                const message = plan.error || BTSFormatTime(auditionSlotClock(Math.max(0, Math.min(1439, minute))));
+                const marker = Math.max(plotStart, Math.min(plotStart + plot.offsetHeight / scale - (event.end - event.start), minute));
+                showPlacement(marker, event.end - event.start, message, column + 1, plan.error);
+                const next = new Map();
+                for (const [slot, moved] of plan.moves || []) {
+                  if (slot === event) continue;
+                  const tile = slotTiles.get(slot.id);
+                  if (tile) next.set(tile, (moved - slot.start) * scale);
+                }
+                for (const tile of shifted.keys()) {
+                  if (!next.has(tile)) {
+                    shifted.delete(tile);
+                    tile.style.removeProperty('--ap-slot-drag-shift');
+                  }
+                }
+                for (const [tile, pixels] of next) {
+                  if (shifted.get(tile) === pixels) continue;
+                  shifted.set(tile, pixels);
+                  tile.style.setProperty('--ap-slot-drag-shift', `${pixels}px`);
+                }
+              },
+              clear,
+              drop: (x, y) => {
+                if (!plot.contains(document.elementFromPoint(x, y))) return;
+                const minute = target(y);
+                moveSlot(lane, event, minute, planAt(minute));
+              },
+            };
+          });
+          button.onkeydown = key => {
+            if (placementTargets.length || !key.shiftKey || !['ArrowUp', 'ArrowDown'].includes(key.key)) return;
+            key.preventDefault();
+            const minute = event.start + (key.key === 'ArrowDown' ? dayplannerMoveStep : -dayplannerMoveStep);
+            moveSlot(lane, event, minute, planAt(minute));
+          };
         }
-        tile?.focus({ preventScroll: true });
+        button.onclick = click => {
+          event.day.slotOverrides ||= {};
+          event.day.slotOverrides[`${event.day.date}|${event.slot.planned_start || event.slot.slot_time}`] = event.status === 'block' ? 'Open' : 'Block';
+          state.plannerLane = event.lane;
+          save(event.record);
+          render();
+          const tile = host.querySelector(`[data-planner-event="${CSS.escape(id)}"]`);
+          if (click.detail > 0 && tile) {
+            tile.setAttribute('data-pointer-refocus', '');
+            tile.addEventListener('blur', () => tile.removeAttribute('data-pointer-refocus'), { once: true });
+          }
+          tile?.focus({ preventScroll: true });
+        };
       });
       const addBreak = stickyHeader.querySelector('[data-planner-quick-break]');
       const breakDialog = host.querySelector('.ap-setup-break-dialog');
@@ -28253,6 +28505,10 @@ See you soon!
       const start = breakEditor.querySelector('[data-break-start]');
       const end = breakEditor.querySelector('[data-break-end]');
       const error = breakEditor.querySelector('[data-break-error]');
+      const presetButton = breakEditor.querySelector('[data-five-minute-break]');
+      const placeButton = breakEditor.querySelector('[data-place-break]');
+      const placement = stickyHeader.querySelector('[data-break-placement]');
+      const dragBreak = placement?.querySelector('[data-break-drag]');
       let editingBreak;
       let breakTrigger;
       let originalLanes;
@@ -28269,6 +28525,9 @@ See you soon!
         breakEditor.querySelector('[data-confirm-break]').textContent = item ? 'Save changes' : 'Add break';
         start.value = item ? BTSFormatTime(auditionSlotClock(item.start)) : '';
         end.value = item ? BTSFormatTime(auditionSlotClock(item.end)) : '';
+        presetButton.parentElement.hidden = Boolean(item);
+        presetButton.setAttribute('aria-pressed', 'false');
+        placeButton.hidden = true;
         error.textContent = '';
         breakDialog.showModal();
       };
@@ -28278,22 +28537,132 @@ See you soon!
       });
       breakEditor.querySelector('[data-cancel-break]').onclick = () => breakDialog.close();
       breakDialog.onclose = () => {
-        if (!breakDialog.open) breakTrigger?.focus({ preventScroll: true });
+        if (!breakDialog.open) (placementTargets.length ? dragBreak : breakTrigger)?.focus({ preventScroll: true });
       };
+      const chosenTargets = laneId => laneId === 'all' ? lanes
+        : lanes.filter(lane => laneId === 'current' ? originalLanes.has(lane.id) : lane.id === laneId);
+      const chosenAudience = () => new FormData(breakEditor).get('break-audition') ?? active.id;
+      const sharedHours = targets => [
+        Math.max(...targets.map(lane => lane.start ?? Infinity)),
+        Math.min(...targets.map(lane => lane.end ?? -Infinity)),
+      ];
+      const addBreakTimes = (targets, times, changed = new Set()) => {
+        for (const lane of targets) {
+          lane.day.breaks ||= [];
+          if (lane.day.breaks.some(item => timeToMins(item.start) === timeToMins(times.start)
+            && timeToMins(item.end) === timeToMins(times.end))) continue;
+          lane.day.breaks.push({ ...times });
+          changed.add(lane.record);
+        }
+        for (const record of changed) save(record);
+      };
+      const setPresetTimes = () => {
+        const [earliest, latest] = sharedHours(chosenTargets(chosenAudience()));
+        if (latest - earliest < 5) {
+          error.textContent = 'Choose an audition with at least five minutes available in its hours.';
+          return;
+        }
+        const existing = parseDayTime(start.value.trim());
+        const minute = Math.max(earliest, Math.min(latest - 5, existing ? timeToMins(existing) : 720));
+        start.value = BTSFormatTime(auditionSlotClock(minute));
+        end.value = BTSFormatTime(auditionSlotClock(minute + 5));
+        error.textContent = '';
+      };
+      presetButton.onclick = () => {
+        presetButton.setAttribute('aria-pressed', 'true');
+        placeButton.hidden = !plot;
+        setPresetTimes();
+      };
+      breakEditor.addEventListener('change', event => {
+        if (presetButton.getAttribute('aria-pressed') !== 'true') return;
+        if (event.target.name === 'break-audition') setPresetTimes();
+      });
+      start.addEventListener('input', () => {
+        if (presetButton.getAttribute('aria-pressed') !== 'true') return;
+        const time = parseDayTime(start.value);
+        const minute = time && timeToMins(time);
+        if (minute !== null && minute + 5 < 1440) end.value = BTSFormatTime(auditionSlotClock(minute + 5));
+      });
+      const cancelPlacement = () => {
+        placementTargets = [];
+        placement.hidden = true;
+        addBreak.hidden = false;
+        preview.hidden = true;
+        moveStatus.textContent = '';
+        addBreak.focus({ preventScroll: true });
+      };
+      placeButton.onclick = () => {
+        const targets = chosenTargets(chosenAudience());
+        const [earliest, latest] = sharedHours(targets);
+        if (latest - earliest < 5) {
+          error.textContent = 'Choose an audition with at least five minutes available in its hours.';
+          return;
+        }
+        placementTargets = targets;
+        placement.hidden = false;
+        addBreak.hidden = true;
+        moveStatus.textContent = 'Drag the 5-minute break or tap a time on the timeline.';
+        breakDialog.close();
+      };
+      if (plot && dragBreak) {
+        const validPlacement = minute => {
+          const [earliest, latest] = sharedHours(placementTargets);
+          return minute >= earliest && minute + 5 <= latest;
+        };
+        const placeAt = minute => {
+          if (!validPlacement(minute)) {
+            moveStatus.textContent = 'Choose a time within the selected audition hours.';
+            return;
+          }
+          addBreakTimes(placementTargets, { start: auditionSlotClock(minute).slice(0, 5), end: auditionSlotClock(minute + 5).slice(0, 5) });
+          render();
+          focus('[data-planner-quick-break]');
+        };
+        const onPlot = (x, y) => plot.contains(document.elementFromPoint(x, y));
+        bindDrag(dragBreak, () => ({
+          preview: (x, y) => {
+            if (!onPlot(x, y)) {
+              preview.hidden = true;
+              return;
+            }
+            const minute = snap(minuteAt(y));
+            const valid = validPlacement(minute);
+            const column = placementTargets.length === 1
+              ? displayColumns.findIndex(item => item.lanes.includes(placementTargets[0])) + 1 : 0;
+            showPlacement(minute, 5, valid ? BTSFormatTime(auditionSlotClock(minute)) : 'Outside audition hours', column, !valid);
+          },
+          drop: (x, y) => { if (onPlot(x, y)) placeAt(snap(minuteAt(y))); },
+        }));
+        dragBreak.onclick = () => {
+          const choice = placementTargets.length === lanes.length && lanes.length > 1 ? 'all' : placementTargets[0].id;
+          cancelPlacement();
+          openBreakEditor(addBreak);
+          breakEditor.querySelector(`[name="break-audition"][value="${CSS.escape(choice)}"]`).checked = true;
+          presetButton.click();
+        };
+        placement.querySelector('[data-break-unarm]').onclick = cancelPlacement;
+        placement.addEventListener('keydown', key => {
+          if (key.key === 'Escape') cancelPlacement();
+        });
+        plot.addEventListener('click', click => {
+          if (!placementTargets.length || click.detail === 0) return;
+          click.preventDefault();
+          click.stopPropagation();
+          placeAt(snap(minuteAt(click.clientY)));
+        }, true);
+      }
       breakEditor.onsubmit = event => {
         event.preventDefault();
-        const laneId = new FormData(breakEditor).get('break-audition') ?? active.id;
+        const laneId = chosenAudience();
         if (editingBreak && laneId === originalChoice
           && start.value.trim() === BTSFormatTime(auditionSlotClock(editingBreak.start))
           && end.value.trim() === BTSFormatTime(auditionSlotClock(editingBreak.end))) {
           breakDialog.close();
           return;
         }
-        const targets = laneId === 'all' ? lanes
-          : lanes.filter(lane => laneId === 'current' ? originalLanes.has(lane.id) : lane.id === laneId);
+        const targets = chosenTargets(laneId);
         const sharedBreak = targets.length > 1;
-        const latestStart = Math.max(...targets.map(lane => lane.start ?? Infinity));
-        const earliestEnd = Math.min(...targets.map(lane => lane.end ?? -Infinity));
+        const [latestStart, earliestEnd] = sharedHours(targets);
         if (sharedBreak && latestStart >= earliestEnd) {
           error.textContent = 'These auditions have no hours in common. Choose an individual audition.';
           return;
@@ -28308,14 +28677,7 @@ See you soon!
           return;
         }
         const changed = editingBreak ? deleteBreakEntries(editingBreak.breaks || [editingBreak]) : new Set();
-        for (const lane of targets) {
-          lane.day.breaks ||= [];
-          if (lane.day.breaks.some(item => timeToMins(item.start) === timeToMins(breakTimes.start)
-            && timeToMins(item.end) === timeToMins(breakTimes.end))) continue;
-          lane.day.breaks.push({ ...breakTimes });
-          changed.add(lane.record);
-        }
-        for (const record of changed) save(record);
+        addBreakTimes(targets, breakTimes, changed);
         breakDialog.close();
         render();
         focus(editingBreak ? '.ap-setup-timeline-scroll' : '[data-planner-quick-break]');
@@ -28534,6 +28896,7 @@ See you soon!
         let nextDate='';
         if(previous.date){const date=new Date(previous.date+'T12:00:00');date.setDate(date.getDate()+1);nextDate=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');}
         const newDay={...structuredClone(first),id:'day-'+crypto.randomUUID(),date:nextDate,breaks:[],slotOverrides:{},overlapBlocks:{}};
+        delete newDay.slotStarts;
         record.days.push(newDay);
         state.datesSelfTape[record.id] = false;
         state.activeDay[record.id]=index;state.step=2;save(record);render();
@@ -28567,6 +28930,26 @@ See you soon!
         if (startError || endError) {
           (startError ? start : end).focus();
           return;
+        }
+        if (Array.isArray(day.slotStarts) && usesTimeSlots(record)) {
+          const start = timeToMins(startTime);
+          const end = timeToMins(endTime);
+          const previousStart = timeToMins(day.start);
+          const previousEnd = timeToMins(day.end);
+          const slots = plannedDaySlots(record, day);
+          const length = Number(record.slot);
+          const gap = Number(record.gap) || 0;
+          const until = Math.min(previousStart, slots.length ? timeToMins(slots[0].slot_time) - gap : previousStart);
+          const from = Math.max(previousEnd, slots.length ? timeToMins(slots.at(-1).slot_time) + length + gap : previousEnd);
+          const addedStarts = (from, to) => buildProposedAuditionSlots(record.id, {
+            start_time: auditionSlotClock(from), end_time: auditionSlotClock(to),
+            slot_length: record.slot, buffer: record.gap, breaks: day.breaks,
+          }).map(slot => timeToMins(slot.slot_time));
+          day.slotStarts = [...new Set([
+            ...addedStarts(start, Math.min(until, end)),
+            ...day.slotStarts,
+            ...addedStarts(Math.max(from, start), end),
+          ])].sort((first, second) => first - second);
         }
         day.start = startTime;
         day.end = endTime;
