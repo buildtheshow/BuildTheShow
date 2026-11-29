@@ -1,5 +1,10 @@
 # Build The Show UI rules
 
+## Brand colours
+
+- Use the existing Build The Show palette and assigned role colours for branded UI.
+- Use white text on solid brand-colour fills, including card headers. Use a darker shade of the assigned colour when the original shade needs more contrast.
+
 ## Production page headers
 
 - At the top of a production page, the upper edge of the primary page header must sit exactly 28 CSS pixels from the top of the viewport, on desktop and mobile.

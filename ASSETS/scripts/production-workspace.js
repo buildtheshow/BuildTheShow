@@ -33328,7 +33328,9 @@ See you soon!
       const roleTypes = Object.keys(ROLE_TYPE_CLASSES);
       if (c.role_type && !roleTypes.includes(c.role_type)) roleTypes.push(c.role_type);
       const roleTypeColor = Object.hasOwn(ROLE_TYPE_CLASSES, c.role_type) ? ROLE_TYPE_CLASSES[c.role_type] : '#625b6c';
-      const roleHeaderInk = ['Cameo', 'Group', 'Featured', 'Ensemble'].includes(c.role_type) ? '#17131b' : '#fff';
+      const headerColorStrength = ({ Featured: 62, Cameo: 67, Group: 67, Ensemble: 67 })[c.role_type];
+      const roleHeaderColor = headerColorStrength
+        ? `color-mix(in srgb, var(--role-card-color) ${headerColorStrength}%, black)` : 'var(--role-card-color)';
       const roleMarker = c.role_type
         ? `<span class="char-card-role-marker" style="--role-marker-color:${roleTypeColor}" aria-hidden="true"></span>` : '';
       const roleType = charBulkMode
@@ -33340,7 +33342,7 @@ See you soon!
             ${roleTypes.map(type => `<option value="${esc(type)}"${type === c.role_type ? ' selected' : ''}>${esc(type)}</option>`).join('')}
           </select></span>`;
       return `<div class="${cardClass} char-card--public-preview" ${cardClick}
-        style="--role-card-color:${roleTypeColor};--role-card-header-ink:${roleHeaderInk};${charBulkMode ? 'cursor:pointer;' : ''}">
+        style="--role-card-color:${roleTypeColor};--role-card-header-color:${roleHeaderColor};${charBulkMode ? 'cursor:pointer;' : ''}">
         ${bulkCheck}
         <div class="char-card-head">
           <div class="char-card-title"><div class="char-card-name">${esc(c.name)}</div>${pronouns ? `<span class="char-card-pronouns">${esc(pronouns)}</span>` : ''}</div>
