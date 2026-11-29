@@ -27651,14 +27651,14 @@ See you soon!
                 <h4>Block a time slot</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
               </div>
-              <p>Select a time slot on the timeline to block or reopen it.</p>
+              <p>Select a time slot and choose <strong>Block slot</strong> to take it out of public booking. You can reopen it anytime. Great for catch-up time or keeping slots in reserve.</p>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-guide-heading">
                 <h4>Add a scheduled break</h4>
                 <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
               </div>
-                <p>Choose + Add break in the timeline header and enter the start and end times.</p>
+              <p>Choose a start and end time and we’ll adjust your audition slots around it. Ideal for lunch and longer breaks.</p>
             </div>
           </div>`;
     }
