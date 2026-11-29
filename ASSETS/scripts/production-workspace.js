@@ -27949,6 +27949,26 @@ See you soon!
 
     const dayplannerMoveStep = 5;
 
+    function dayplannerBreakDropStart(targets, minute, length, canPlace, moving = []) {
+      const movingEvents = new Set(moving);
+      const events = targets.flatMap(lane => lane.events).filter(event => !movingEvents.has(event));
+      const fitsGap = start => canPlace(start) && !events.some(event =>
+        windowsOverlap([start, start + length], [event.start, event.end]));
+      if (fitsGap(minute)) return minute;
+      const nearbyEnds = [...targets.map(lane => lane.start), ...events.map(event => event.end)]
+        .filter(end => end !== null && end < minute && minute - end <= dayplannerMoveStep)
+        .sort((a, b) => b - a);
+      const gap = nearbyEnds.find(fitsGap);
+      if (gap !== undefined) return gap;
+      if (targets.length !== 1) return minute;
+      const cutsSlot = start => events.some(event => event.slot && event.start < start && start < event.end);
+      if (!cutsSlot(minute)) return minute;
+      const edges = events.filter(event => event.slot && event.start < minute && minute < event.end)
+        .flatMap(event => [event.start, event.end])
+        .sort((a, b) => Math.abs(a - minute) - Math.abs(b - minute) || a - b);
+      return edges.find(edge => canPlace(edge) && !cutsSlot(edge)) ?? minute;
+    }
+
     function dayplannerSlotMove(lane, event, minute, booked) {
       const length = event.end - event.start;
       const gap = Number(lane.record.gap) || 0;
@@ -28857,7 +28877,8 @@ See you soon!
         bindDrag(button, pointer => {
           if (placementTargets.length || (pointer.pointerType === 'touch' && !pointer.target.closest('.ap-setup-break-grip'))) return null;
           const offset = minuteAt(pointer.clientY) - item.start;
-          const target = y => snap(minuteAt(y) - offset, item.start);
+          const target = y => dayplannerBreakDropStart([...offsets.keys()], snap(minuteAt(y) - offset, item.start),
+            length, minute => !placementError(minute - item.start), entries);
           return {
             preview: (_, y) => {
               const minute = target(y);
@@ -28935,10 +28956,12 @@ See you soon!
           focus('[data-five-minute-break]');
         };
         const breakPlacementAt = (targets, y) => {
-          const minute = minuteAt(y);
+          const rawMinute = minuteAt(y);
+          const minute = snap(rawMinute);
           const gap = sharedGaps.find(({ start, end }) => end - start === dayplannerMoveStep
-            && minute >= start - dayplannerMoveStep / 2 && minute < end && validPlacement(targets, start));
-          return { start: gap?.start ?? snap(minute), snapped: Boolean(gap) };
+            && rawMinute >= start - dayplannerMoveStep / 2 && rawMinute < end && validPlacement(targets, start));
+          const start = gap?.start ?? dayplannerBreakDropStart(targets, minute, 5, start => validPlacement(targets, start));
+          return { start, snapped: start !== minute || Boolean(gap) };
         };
         const breakDrag = targetsAt => ({
           preview: (x, y) => {
