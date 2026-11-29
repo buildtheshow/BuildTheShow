@@ -27603,18 +27603,18 @@ See you soon!
       return `
           <div class="ap-setup-schedule-guide">
             <div class="ap-setup-schedule-guide-card">
-              <div class="ap-setup-schedule-guide-heading">
+              <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
+              <div>
                 <h4>Block a time slot</h4>
-                <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
+                <p>Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.</p>
               </div>
-              <p>Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.</p>
             </div>
             <div class="ap-setup-schedule-guide-card">
-              <div class="ap-setup-schedule-guide-heading">
+              <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
+              <div>
                 <h4>Add a scheduled break</h4>
-                <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
+                <p>Choose a start and end time and we’ll adjust your audition slots around it. Ideal for lunch and longer breaks.</p>
               </div>
-              <p>Choose a start and end time and we’ll adjust your audition slots around it. Ideal for lunch and longer breaks.</p>
             </div>
           </div>`;
     }
@@ -28116,14 +28116,16 @@ See you soon!
       const selectableEvents = new Map([...events, ...shared.spans].map(event => [event.id, event]));
       const timelineMarkup = dayplannerTimeline(scheduled, displayColumns, shared);
       heading.innerHTML = `<div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
-          <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
-            ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
+          <div class="ap-setup-dayplanner-intro">
+            <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
+              ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
+            </div>
+            ${dayplannerGuide()}
+            <aside class="ap-setup-schedule-reminder">
+              <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
+              <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
+            </aside>
           </div>
-          ${dayplannerGuide()}
-          <aside class="ap-setup-schedule-reminder">
-            <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
-            <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
-          </aside>
         </div>`;
       host.innerHTML = `<section class="ap-setup-dayplanner-shell">
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
