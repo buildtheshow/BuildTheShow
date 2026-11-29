@@ -28080,7 +28080,7 @@ See you soon!
           if (event.status === 'break') {
             return `<div ${attrs}>
               <button type="button" class="ap-setup-timeline-break-edit" data-planner-edit-break="${e(event.id)}"
-                aria-haspopup="dialog" aria-label="${e(`Edit ${lane.name} break ${range}`)}">${content}</button>
+                aria-haspopup="dialog" aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown" aria-label="${e(`Edit ${lane.name} break ${range}`)}">${content}<span class="ap-setup-break-grip" aria-hidden="true">⠿</span></button>
               <button type="button" class="ap-setup-timeline-break-close" data-planner-delete-break="${e(event.id)}"
                 aria-label="${e(`Remove ${lane.name} break ${range}`)}">×</button>
             </div>`;
@@ -28096,8 +28096,9 @@ See you soon!
         return `<div class="ap-setup-timeline-shared-break"
           style="--ap-minute-offset:${span.start - start};--ap-minute-length:${span.end - span.start}">
           <button type="button" class="ap-setup-timeline-break-edit" data-planner-edit-break="${span.id}"
-            aria-haspopup="dialog" aria-label="Edit shared break ${range}">
+            aria-haspopup="dialog" aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown" aria-label="Edit shared break ${range}">
             ${(span.end - span.start) * scale >= 20 ? `<span>Shared break · ${span.end - span.start} min · ${range}</span>` : ''}
+            <span class="ap-setup-break-grip" aria-hidden="true">⠿</span>
           </button>
           <button type="button" class="ap-setup-timeline-break-close" data-planner-shared-break="${span.id}"
             aria-label="Remove shared break from all auditions sharing it, ${range}">×</button>
@@ -28615,9 +28616,6 @@ See you soon!
         breakDialog.showModal();
       };
       addBreak.onclick = () => openBreakEditor(addBreak);
-      host.querySelectorAll('[data-planner-edit-break]').forEach(button => button.onclick = () => {
-        openBreakEditor(button, selectableEvents.get(button.dataset.plannerEditBreak));
-      });
       breakEditor.querySelector('[data-cancel-break]').onclick = () => breakDialog.close();
       breakDialog.onclose = () => {
         if (!breakDialog.open) (placementTargets.length ? dragBreak : breakTrigger)?.focus({ preventScroll: true });
@@ -28639,15 +28637,17 @@ See you soon!
         }
         for (const record of changed) save(record);
       };
-      const addQuickBreak = (targets, times, status) => {
+      const saveBreakChanges = (changes, status) => {
         const plans = [];
         const currentBookings = auditionSlotBookingCounts(null);
-        for (const { record, day, slots, name } of targets) {
-          if (!slots.length || day.breaks?.some(item => timeToMins(item.start) === timeToMins(times.start)
-            && timeToMins(item.end) === timeToMins(times.end))) continue;
+        for (const { lane: { record, day, slots, name }, breaks } of changes) {
+          if (!slots.length) {
+            plans.push({ record, day, breaks });
+            continue;
+          }
           const slotStarts = day.slotStarts ?? slots.map(slot => timeToMins(slot.slot_time));
           const projected = plannedDaySlots(record, {
-            ...day, slotStarts, breaks: [...(day.breaks || []), times],
+            ...day, slotStarts, breaks,
           });
           const byStart = new Map(projected.map(slot => [slot.planned_start, slot.slot_time]));
           const overrides = { ...day.slotOverrides };
@@ -28668,15 +28668,98 @@ See you soon!
               overrides[key] = slot.label;
             }
           }
-          plans.push({ day, slotStarts: slotStarts.filter(time => !dropped.has(time)), overrides });
+          plans.push({ record, day, breaks, slotStarts: slotStarts.filter(time => !dropped.has(time)), overrides });
         }
-        for (const { day, slotStarts, overrides } of plans) {
-          day.slotStarts = slotStarts;
-          day.slotOverrides = overrides;
+        for (const { day, breaks, slotStarts, overrides } of plans) {
+          day.breaks = breaks;
+          if (slotStarts) {
+            day.slotStarts = slotStarts;
+            day.slotOverrides = overrides;
+          }
         }
-        addBreakTimes(targets, times);
+        for (const record of new Set(plans.map(plan => plan.record))) save(record);
         return true;
       };
+      const addQuickBreak = (targets, times, status) => saveBreakChanges(targets.flatMap(lane => {
+        const breaks = lane.day.breaks || [];
+        if (breaks.some(item => timeToMins(item.start) === timeToMins(times.start)
+          && timeToMins(item.end) === timeToMins(times.end))) return [];
+        return [{ lane, breaks: [...breaks, { ...times }] }];
+      }), status);
+      host.querySelectorAll('[data-planner-edit-break]').forEach(button => {
+        const item = selectableEvents.get(button.dataset.plannerEditBreak);
+        button.onclick = () => openBreakEditor(button, item);
+        const entries = item.breaks || [item];
+        const offsets = new Map();
+        for (const entry of entries) {
+          const lane = lanes.find(candidate => candidate.id === entry.lane);
+          if (!offsets.has(lane)) offsets.set(lane, new Map());
+          offsets.get(lane).set(entry.breakIndex, entry);
+        }
+        const column = item.breaks ? 0 : displayColumns.findIndex(candidate => candidate.lanes.includes(offsets.keys().next().value)) + 1;
+        const length = item.end - item.start;
+        const placementError = shift => {
+          for (const [lane, indices] of offsets) {
+            for (const entry of indices.values()) {
+              const range = [entry.start + shift, entry.end + shift];
+              if (range[0] < lane.start || range[1] > lane.end) return 'Keep the whole break within the audition hours.';
+              if (lane.day.breaks.some((existing, index) => !indices.has(index)
+                && windowsOverlap(range, [timeToMins(existing.start), timeToMins(existing.end)]))) {
+                return 'Choose a time clear of other scheduled breaks.';
+              }
+            }
+          }
+          return '';
+        };
+        const move = minute => {
+          const shift = minute - item.start;
+          if (!shift) return;
+          const reason = placementError(shift);
+          if (reason) {
+            moveStatus.textContent = reason;
+            return;
+          }
+          const changes = [...offsets].map(([lane, indices]) => ({
+            lane,
+            breaks: lane.day.breaks.map((existing, index) => {
+              const entry = indices.get(index);
+              return entry ? {
+                start: auditionSlotClock(entry.start + shift).slice(0, 5),
+                end: auditionSlotClock(entry.end + shift).slice(0, 5),
+              } : existing;
+            }),
+          }));
+          if (!saveBreakChanges(changes, moveStatus)) return;
+          render();
+          const id = item.breaks ? `shared-break-${minute}-${minute + length}`
+            : `${item.lane}-${minute}-${minute + length}-break-${item.breakIndex}`;
+          const moved = host.querySelector(`[data-planner-edit-break="${CSS.escape(id)}"]`);
+          if (moved) moved.focus({ preventScroll: true });
+          else focus('.ap-setup-timeline-scroll');
+        };
+        bindDrag(button, pointer => {
+          if (placementTargets.length || (pointer.pointerType === 'touch' && !pointer.target.closest('.ap-setup-break-grip'))) return null;
+          const offset = minuteAt(pointer.clientY) - item.start;
+          const target = y => snap(minuteAt(y) - offset, item.start);
+          return {
+            preview: (_, y) => {
+              const minute = target(y);
+              const reason = placementError(minute - item.start);
+              const marker = Math.max(plotStart, Math.min(plotEnd - length, minute));
+              const range = BTSFormatTimeRange(auditionSlotClock(marker), auditionSlotClock(marker + length));
+              showPlacement(marker, length, reason || range, column, { invalid: Boolean(reason) });
+            },
+            drop: (x, y) => {
+              if (plot.contains(document.elementFromPoint(x, y))) move(target(y));
+            },
+          };
+        });
+        button.onkeydown = key => {
+          if (placementTargets.length || !key.shiftKey || !['ArrowUp', 'ArrowDown'].includes(key.key)) return;
+          key.preventDefault();
+          move(item.start + (key.key === 'ArrowDown' ? dayplannerMoveStep : -dayplannerMoveStep));
+        };
+      });
       const setPresetTimes = () => {
         const [earliest, latest] = sharedHours(chosenTargets(chosenAudience()));
         if (latest - earliest < 5) {
