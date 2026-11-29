@@ -34581,11 +34581,11 @@ See you soon!
   }
 
   let reviewedImportRoles = [];
-  const importPronounEdits = new Map();
+  const importRoleEdits = new Map();
 
   function openImportCharactersModal() {
     document.getElementById('add-role-chooser').close();
-    importPronounEdits.clear();
+    importRoleEdits.clear();
     document.getElementById('import-chars-text').value = '';
     previewImportCharacters();
     document.getElementById('import-chars-modal').classList.add('open');
@@ -34762,24 +34762,56 @@ See you soon!
       roles = roles.filter(role => role.name.toLowerCase() !== 'ensemble');
     }
     const nameOccurrences = new Map();
+    const included = new Set();
+    const updateCount = () => {
+      reviewedImportRoles = roles.filter(role => included.has(role));
+      const count = reviewedImportRoles.length;
+      const label = `${count} ${count === 1 ? 'role' : 'roles'}`;
+      document.getElementById('import-chars-count').textContent = `${label} to add`;
+      button.disabled = !count;
+      button.textContent = count ? `Add ${label}` : 'Add roles';
+    };
     for (const role of roles) {
-      const { name, role_type, description, age_range, vocal_range, performer_count } = role;
+      const { name } = role;
       const occurrence = (nameOccurrences.get(name) || 0) + 1;
       nameOccurrences.set(name, occurrence);
       const key = JSON.stringify([name, occurrence]);
-      if (importPronounEdits.has(key)) role.written_as = importPronounEdits.get(key);
+      const edits = importRoleEdits.get(key) || { fields: {}, removed: false };
+      Object.assign(role, edits.fields);
+      if (!edits.removed) included.add(role);
+      const updateField = (field, value) => {
+        role[field] = edits.fields[field] = value;
+        importRoleEdits.set(key, edits);
+      };
       const item = document.createElement('li');
+      const header = document.createElement('div');
+      header.className = 'role-import-row-header';
       const title = document.createElement('strong');
-      title.textContent = name;
-      item.append(title);
-      const details = [role_type, performer_count > 1 && `${performer_count} performers`,
-        age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean);
-      if (details.length) {
-        const facts = document.createElement('p');
-        facts.className = 'role-import-facts';
-        facts.textContent = details.join(' · ');
-        item.append(facts);
-      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn-secondary';
+      header.append(title, remove);
+      const body = document.createElement('div');
+      const facts = document.createElement('p');
+      facts.className = 'role-import-facts';
+      const refreshRow = () => {
+        title.textContent = role.name || 'Unnamed role';
+        remove.textContent = edits.removed ? 'Restore' : 'Remove';
+        remove.setAttribute('aria-label', `${remove.textContent} ${title.textContent}`);
+        body.hidden = edits.removed;
+        const { role_type, performer_count, age_range, vocal_range } = role;
+        facts.textContent = [role_type, performer_count > 1 && `${performer_count} performers`,
+          age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean).join(' · ');
+        facts.hidden = !facts.textContent;
+      };
+      remove.onclick = () => {
+        edits.removed = !edits.removed;
+        importRoleEdits.set(key, edits);
+        if (edits.removed) included.delete(role);
+        else included.add(role);
+        refreshRow();
+        updateCount();
+      };
       const pronounField = document.createElement('label');
       pronounField.className = 'role-import-pronouns';
       const select = document.createElement('select');
@@ -34795,27 +34827,49 @@ See you soon!
         select.append(option);
       }
       select.onchange = () => {
-        role.written_as = select.value || null;
-        importPronounEdits.set(key, role.written_as);
+        updateField('written_as', select.value || null);
       };
       pronounField.append('Pronouns', select);
-      item.append(pronounField);
-      if (description) {
-        const disclosure = document.createElement('details');
-        const summary = document.createElement('summary');
-        summary.textContent = 'Description';
-        const text = document.createElement('p');
-        text.textContent = description;
-        disclosure.append(summary, text);
-        item.append(disclosure);
+      const disclosure = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Edit role details';
+      const fields = document.createElement('div');
+      fields.className = 'role-import-edit-fields';
+      for (const [field, caption, tag, type] of [
+        ['name', 'Role name', 'input', 'text'], ['role_type', 'Role type', 'select'],
+        ['performer_count', 'Number of performers', 'input', 'number'], ['age_range', 'Playable age', 'input', 'text'],
+        ['vocal_range', 'Vocal range', 'input', 'text'], ['description', 'Description', 'textarea'],
+      ]) {
+        const label = document.createElement('label');
+        const control = document.createElement(tag);
+        control.className = tag === 'select' ? 'form-select' : 'form-input';
+        if (tag === 'select') {
+          for (const optionValue of ['', ...Object.keys(ROLE_TYPE_CLASSES)]) {
+            const option = document.createElement('option');
+            option.value = optionValue;
+            option.textContent = optionValue || 'Not specified';
+            control.append(option);
+          }
+        }
+        if (type) control.type = type;
+        if (type === 'number') control.min = '1';
+        if (tag === 'textarea') control.rows = 3;
+        control.value = role[field] ?? (type === 'number' ? 1 : '');
+        control.oninput = () => {
+          updateField(field, type === 'number' ? Number(control.value) : control.value.trim() || null);
+          refreshRow();
+        };
+        label.append(caption, control);
+        fields.append(label);
       }
+      disclosure.append(summary, fields);
+      body.append(facts, pronounField, disclosure);
+      item.append(header, body);
+      refreshRow();
       preview.append(item);
     }
     review.hidden = !roles.length && !skipEnsemble;
-    document.getElementById('import-chars-count').textContent = `${roles.length} ${roles.length === 1 ? 'role' : 'roles'}`;
-    button.disabled = !roles.length;
-    button.textContent = roles.length ? `Add ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}` : 'Add roles';
-    reviewedImportRoles = roles;
+    updateCount();
   }
 
   async function submitImportCharacters() {
@@ -34824,15 +34878,24 @@ See you soon!
     if (input.readOnly) return;
     const roles = reviewedImportRoles;
     if (!roles.length) return;
+    const errorMessage = document.getElementById('import-chars-error');
+    const invalidRole = roles.find(role => !role.name || (role.performer_count !== undefined
+      && (!Number.isSafeInteger(role.performer_count) || role.performer_count < 1)));
+    if (invalidRole) {
+      errorMessage.textContent = invalidRole.name
+        ? `Enter a whole number of performers for ${invalidRole.name}, with a minimum of one.`
+        : 'Enter a name for each role you want to add.';
+      errorMessage.classList.add('visible');
+      return;
+    }
     const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
     const rows = roles.map((role, index) => ({
       performer_count: 1, ...role, production_id: prodId, show_on_form: true,
       show_on_public_page: false, sort_order: firstOrder + index,
     }));
-    const errorMessage = document.getElementById('import-chars-error');
     errorMessage.textContent = '';
     errorMessage.classList.remove('visible');
-    const selectors = document.querySelectorAll('#import-chars-preview select');
+    const selectors = document.querySelectorAll('#import-chars-preview :is(button, input, select, textarea)');
     selectors.forEach(select => { select.disabled = true; });
     input.readOnly = true;
     button.disabled = true;
