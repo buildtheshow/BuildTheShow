@@ -34586,6 +34586,55 @@ See you soon!
   }
 
   function parseImportedRoles(text) {
+    const metadata = /^(gender|(?:playable )?age|vocal range (?:top|bottom))\s*:\s*(.*)$/i;
+    const lines = text.split(/\r?\n/);
+    if (lines.some(line => metadata.test(line.trim()))) {
+      const roles = [];
+      let current;
+      const heading = /^[\p{Lu}\d][\p{L}\p{N} .’'&()/-]{0,79}$/u;
+      const genders = new Map([
+        ['female', 'Woman'], ['male', 'Man'], ['woman', 'Woman'], ['man', 'Man'],
+        ['girl', 'Girl'], ['boy', 'Boy'], ['any', 'Any Gender'], ['any gender', 'Any Gender'],
+        ['nonbinary', 'Nonbinary'], ['non-binary', 'Nonbinary'],
+      ]);
+      for (const [index, rawLine] of lines.entries()) {
+        const line = rawLine.trim();
+        if (!line || /^[-–—.•\s]{3,}$/.test(line)) continue;
+        const field = line.match(metadata);
+        if (field) {
+          if (!current) throw new Error(`Line ${index + 1} needs a role name above it.`);
+          current.fields.set(field[1].toLowerCase(), field[2].trim());
+          continue;
+        }
+        const isHeading = heading.test(line) && !/[.!?]$/.test(line);
+        if (!current || current.fields.size || (current.description.length && isHeading)) {
+          if (!isHeading) throw new Error(`Check the role name on line ${index + 1}. Put it on its own line above the description.`);
+          current = { name: line, description: [], fields: new Map() };
+          roles.push(current);
+        } else {
+          current.description.push(line);
+        }
+      }
+      return roles.map(({ name, description, fields }) => {
+        const gender = fields.get('gender');
+        const writtenAs = genders.get(gender?.toLowerCase()) || null;
+        const age = fields.get('playable age') || fields.get('age');
+        const ages = age?.match(/^(\d+)\s+to\s+(\d+)$/i);
+        const low = fields.get('vocal range bottom');
+        const high = fields.get('vocal range top');
+        const vocalRange = low && high ? `${low}-${high}` : low ? `Bottom: ${low}` : high ? `Top: ${high}` : null;
+        if (gender && !writtenAs) description.push(`Gender: ${gender}`);
+        return {
+          name,
+          role_type: name.toLowerCase() === 'ensemble' ? 'Ensemble' : null,
+          description: description.join('\n') || null,
+          written_as: writtenAs,
+          age_range: ages ? (ages[1] === ages[2] ? ages[1] : `${ages[1]}–${ages[2]}`) : age || null,
+          vocal_range: vocalRange,
+          performance_disciplines: vocalRange ? ['Singing'] : [],
+        };
+      });
+    }
     const types = Object.keys(ROLE_TYPE_CLASSES);
     const roles = [];
     for (const [index, line] of text.split(/\r?\n/).entries()) {
@@ -34615,12 +34664,33 @@ See you soon!
       error.textContent = err.message;
       error.classList.add('visible');
     }
-    for (const { name, role_type, description } of roles) {
+    const ensembleExists = characters.some(characterLooksLikeEnsemble);
+    const skipEnsemble = ensembleExists && roles.some(role => role.name.toLowerCase() === 'ensemble');
+    if (skipEnsemble) {
       const item = document.createElement('li');
-      item.textContent = [name, role_type, description].filter(Boolean).join(' · ');
+      item.textContent = 'Ensemble already exists and will be kept as it is.';
+      preview.append(item);
+      roles = roles.filter(role => role.name.toLowerCase() !== 'ensemble');
+    }
+    for (const { name, role_type, description, written_as, age_range, vocal_range } of roles) {
+      const item = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = name;
+      item.append(title);
+      const details = [role_type, written_as, age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`].filter(Boolean);
+      if (details.length) item.append(` · ${details.join(' · ')}`);
+      if (description) {
+        const disclosure = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Description';
+        const text = document.createElement('p');
+        text.textContent = description;
+        disclosure.append(summary, text);
+        item.append(disclosure);
+      }
       preview.append(item);
     }
-    preview.hidden = !roles.length;
+    preview.hidden = !roles.length && !skipEnsemble;
     button.disabled = !roles.length;
     button.textContent = roles.length ? `Add ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}` : 'Add roles';
     return roles;
