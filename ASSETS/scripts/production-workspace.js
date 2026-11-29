@@ -27634,7 +27634,6 @@ See you soon!
               <div>
                 <h4>Block a time slot</h4>
                 <p>Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.</p>
-                <p>Drag a slot to move it in five-minute steps, or use Shift + ↑/↓.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
@@ -27642,6 +27641,14 @@ See you soon!
               <div>
                 <h4>Add a scheduled break</h4>
                 <p>Choose a start and end time and we’ll adjust your audition slots around it. Ideal for lunch and longer breaks.</p>
+              </div>
+            </div>
+            <div class="ap-setup-schedule-guide-card">
+              <span class="ap-setup-schedule-drag-icon" aria-hidden="true">⠿</span>
+              <div>
+                <h4>Drag slots and breaks</h4>
+                <p>Use the dotted grip to move a slot or break in five-minute steps, or press Shift + ↑/↓.</p>
+                <p>Drop a 5-min break on a column for one audition, or on the time labels for all auditions.</p>
               </div>
             </div>
           </div>`;
