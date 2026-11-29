@@ -34445,13 +34445,15 @@ See you soon!
     if (savedGender && ![...genderSelect.options].some(option => option.value === savedGender)) {
       const legacyOption = document.createElement('option');
       legacyOption.value = savedGender;
-      legacyOption.textContent = 'Previously saved: ' + savedGender;
+      legacyOption.textContent = characterPronounLabel(savedGender);
       legacyOption.dataset.legacyGender = 'true';
       genderSelect.append(legacyOption);
     }
     genderSelect.value = savedGender;
     const savedEligibility = c?.casting_eligibility || 'open';
-    document.getElementById('char-casting-eligibility').value = savedEligibility;
+    const eligibility = document.getElementById('char-casting-eligibility');
+    eligibility.querySelector('[value="character_gender"]').hidden = savedEligibility !== 'character_gender';
+    eligibility.value = savedEligibility;
     document.getElementById('char-casting-notes').value = c?.casting_notes || '';
     toggleCharacterEligibilityNote(savedEligibility);
     const savedSkills = Array.isArray(c?.performance_disciplines) ? [...c.performance_disciplines] : [];
@@ -34517,11 +34519,11 @@ See you soon!
     const descLabel = document.getElementById('char-description-label');
     const descInput = document.getElementById('char-description');
     if (descLabel) descLabel.innerHTML = isEnsemble
-      ? 'Ensemble Breakdown <span class="opt">(optional)</span>'
-      : 'Description <span class="opt">(optional)</span>';
+      ? 'Ensemble description <span class="opt">(optional)</span>'
+      : 'Role description <span class="opt">(optional)</span>';
     if (descInput) descInput.placeholder = isEnsemble
-      ? 'Describe who is in the ensemble, any groups/features, and what they do in the production...'
-      : 'Brief role description for performers...';
+      ? 'Describe the groups in the ensemble and what they do.'
+      : 'Describe the role for performers.';
   }
 
   function readCharModal() {
@@ -34591,7 +34593,14 @@ See you soon!
     errEl.classList.remove('visible');
     if (!fields.name) { errEl.textContent = 'Role name is required.'; errEl.classList.add('visible'); return; }
     if (fields.casting_eligibility === 'specific' && !fields.casting_notes) { errEl.textContent = 'Add the specific casting requirement so performers know who this role is for.'; errEl.classList.add('visible'); document.getElementById('char-casting-notes').focus(); return; }
-    if (fields.casting_eligibility === 'character_gender' && (!fields.written_as || fields.written_as === 'Any Gender')) { errEl.textContent = 'Choose a specific character gender before matching audition eligibility to it.'; errEl.classList.add('visible'); document.getElementById('char-written-as').focus(); return; }
+    const savedRole = editingCharId ? characters.find(role => role.id === editingCharId) : null;
+    if (fields.casting_eligibility === 'character_gender' && (savedRole?.casting_eligibility !== 'character_gender'
+      || (savedRole.written_as || null) !== fields.written_as)) {
+      errEl.textContent = 'Choose who can audition separately when changing pronouns on this role.';
+      errEl.classList.add('visible');
+      document.getElementById('char-casting-eligibility').focus();
+      return;
+    }
     btn.disabled = true; btn.textContent = 'Saving…';
     try {
       if (editingCharId) {
