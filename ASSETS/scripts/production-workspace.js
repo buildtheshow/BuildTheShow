@@ -34716,7 +34716,7 @@ See you soon!
     delete select.dataset.rangeSuggestion;
     if (!type) return;
     select.dataset.rangeSuggestion = type;
-    hint.textContent = `${type} suggested from the range. You can change it.`;
+    hint.textContent = `Suggested ${type} · Reference range ${ROLE_VOCAL_TESSITURAS[type]}`;
   }
 
   function parseImportedRoles(text) {
@@ -34929,7 +34929,8 @@ See you soon!
         const { role_type, performer_count, age_range, vocal_range, vocal_type } = role;
         facts.textContent = [role_type, performer_count > 1 && `${performer_count} performers`,
           age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`,
-          vocal_type && (useVocalSuggestion && !Object.hasOwn(edits.fields, 'vocal_type') ? `Suggested ${vocal_type}` : vocal_type)].filter(Boolean).join(' · ');
+          vocal_type && (useVocalSuggestion && !Object.hasOwn(edits.fields, 'vocal_type')
+            ? `Suggested ${vocal_type} · Reference range ${ROLE_VOCAL_TESSITURAS[vocal_type]}` : vocal_type)].filter(Boolean).join(' · ');
         facts.hidden = !facts.textContent;
       };
       remove.onclick = () => {
