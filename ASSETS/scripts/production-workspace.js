@@ -28106,7 +28106,7 @@ See you soon!
       }).join('');
       const commonBands = sharedGaps.map(span => {
         const minutes = span.end - span.start;
-        const summary = e(`Shared break · ${minutes} min · ${formatRange(span.start, span.end)}`);
+        const summary = e(`Free time · ${minutes} min · ${formatRange(span.start, span.end)}`);
         return `<div class="ap-setup-timeline-common-break" style="--ap-minute-offset:${span.start - start};--ap-minute-length:${minutes}">
           <span${minutes * scale < 15 ? ' class="sr-only"' : ''}>${summary}</span>
         </div>`;
