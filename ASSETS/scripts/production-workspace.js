@@ -27938,18 +27938,18 @@ See you soon!
 
     const dayplannerMoveStep = 5;
 
-    function dayplannerSlotMove(lane, event, minute, booked, limit) {
+    function dayplannerSlotMove(lane, event, minute, booked) {
       const length = event.end - event.start;
       const gap = Number(lane.record.gap) || 0;
       const slots = lane.events.filter(item => item.slot).sort((a, b) => a.start - b.start);
       const index = slots.indexOf(event);
       const previousEnd = index ? slots[index - 1].end + gap : lane.start;
-      const breaks = auditionBreakWindows(lane.day.breaks, lane.start, limit);
+      const breaks = auditionBreakWindows(lane.day.breaks, lane.start, lane.end);
       if (minute < previousEnd || nextAuditionSlotStart(minute, length, breaks) !== minute) {
         return { error: 'Choose a time clear of the previous slot and any scheduled breaks.' };
       }
       const moves = new Map();
-      let finish = lane.end;
+      const dropped = new Set();
       let shift = 0;
       for (const slot of slots.slice(index)) {
         if (slot !== event) {
@@ -27957,17 +27957,16 @@ See you soon!
           minute = nextAuditionSlotStart(Math.max(minute, slot.start + shift), length, breaks);
           shift = minute - slot.start;
         }
-        if (minute + length > limit) return { error: 'There’s no room to move these slots further down.' };
         if (slot.start !== minute) {
           if (slot.slot.overlapBlocked || booked[slot.slot.id]) {
             return { error: 'There’s a booked or overlap-blocked slot in the way.' };
           }
-          moves.set(slot, minute);
-          finish = Math.max(finish, minute + length);
+          if (minute + length > lane.end) dropped.add(slot);
+          else moves.set(slot, minute);
         }
         minute = nextAuditionSlotStart(minute + length + gap, length, breaks);
       }
-      return { moves, slots, finish };
+      return { moves, slots, dropped };
     }
 
     function dayplannerMoveSnapshot({ day, record }) {
@@ -28454,7 +28453,7 @@ See you soon!
           moveStatus.textContent = plan.error;
           return;
         }
-        if (!plan.moves.size) return;
+        if (!plan.moves.size && !plan.dropped.size) return;
         const before = dayplannerMoveSnapshot(lane);
         const overrides = { ...event.day.slotOverrides };
         const keyFor = time => `${event.day.date}|${time}`;
@@ -28462,7 +28461,7 @@ See you soon!
         const visible = new Set(plan.slots.map(slot => timeToMins(oldTime(slot))));
         const hidden = (event.day.slotStarts || []).filter(time => !visible.has(time));
         for (const time of [...visible, ...hidden]) delete overrides[keyFor(auditionSlotClock(time))];
-        const slotStarts = plan.slots.map(slot => {
+        const slotStarts = plan.slots.filter(slot => !plan.dropped.has(slot)).map(slot => {
           const time = plan.moves.get(slot) ?? slot.start;
           const oldKey = keyFor(oldTime(slot));
           const label = event.day.slotOverrides?.[oldKey] ?? (slot.slot.overlapBlocked ? undefined : slot.slot.label);
@@ -28472,7 +28471,7 @@ See you soon!
         });
         const length = event.end - event.start;
         const spacing = length + (Number(lane.record.gap) || 0);
-        let nextHidden = slotStarts.at(-1) + spacing;
+        let nextHidden = slotStarts.length ? slotStarts.at(-1) + spacing : lane.start;
         for (const time of hidden) {
           // Keep slots hidden by a break or shorter hours in the draft.
           const retained = time < lane.start ? time : Math.max(time, nextHidden);
@@ -28484,7 +28483,6 @@ See you soon!
         }
         event.day.slotStarts = slotStarts.sort((first, second) => first - second);
         event.day.slotOverrides = overrides;
-        if (plan.finish > lane.end) event.day.end = auditionSlotClock(plan.finish).slice(0, 5);
         undoHistory.push({
           day: event.day, record: event.record, eventId: event.id,
           before, after: dayplannerMoveSnapshot(lane), movedStarts: new Set(plan.moves.values()),
@@ -28495,7 +28493,7 @@ See you soon!
         save(event.record);
         render();
         const movedId = `${event.lane}-${minute}-${minute + event.end - event.start}-slot`;
-        focus(`[data-planner-event="${CSS.escape(movedId)}"]`);
+        focus(plan.dropped.has(event) ? '.ap-setup-timeline-scroll' : `[data-planner-event="${CSS.escape(movedId)}"]`);
       };
       slotTiles.forEach(button => {
         if (button.getAttribute('aria-disabled') === 'true') return;
@@ -28503,9 +28501,8 @@ See you soon!
         const event = selectableEvents.get(id);
         const lane = lanes.find(item => item.id === event.lane);
         const column = displayColumns.findIndex(item => item.lanes.includes(lane));
-        const limit = Math.min(1439, ...displayColumns[column].lanes.filter(item => item.start >= lane.end).map(item => item.start));
         if (button.querySelector('[data-planner-slot-grip]')) {
-          const planAt = minute => dayplannerSlotMove(lane, event, minute, booked, limit);
+          const planAt = minute => dayplannerSlotMove(lane, event, minute, booked);
           bindDrag(button, pointer => {
             if (placementTargets.length) return null;
             if (pointer.pointerType === 'touch' && !pointer.target.closest('[data-planner-slot-grip]')) return null;
@@ -28519,7 +28516,6 @@ See you soon!
             const clear = () => {
               for (const [tile, original] of shifted) restoreTile(tile, original);
               shifted.clear();
-              plot.style.removeProperty('--ap-preview-extra');
             };
             let previousMinute;
             return {
@@ -28530,10 +28526,10 @@ See you soon!
                 const plan = planAt(minute);
                 const message = plan.error || BTSFormatTime(auditionSlotClock(Math.max(0, Math.min(1439, minute))));
                 const length = event.end - event.start;
-                const newFinish = plan.finish > lane.end ? `Finishes at ${BTSFormatTime(auditionSlotClock(plan.finish))}` : '';
-                const marker = plan.error ? Math.max(plotStart, Math.min(plotEnd - length, minute)) : minute;
-                plot.style.setProperty('--ap-preview-extra', Math.max(0, (plan.finish || plotEnd) - plotEnd));
-                showPlacement(marker, length, message, column + 1, { invalid: plan.error, finish: newFinish });
+                const removed = plan.dropped?.size;
+                const notice = removed ? `${removed} ${removed === 1 ? 'slot' : 'slots'} past closing will be removed` : '';
+                const marker = Math.max(plotStart, Math.min(plotEnd - length, minute));
+                showPlacement(marker, length, message, column + 1, { invalid: plan.error, finish: notice });
                 const next = new Map();
                 for (const [slot, moved] of plan.moves || []) {
                   if (slot === event) continue;
@@ -28651,32 +28647,32 @@ See you soon!
             && timeToMins(item.end) === timeToMins(times.end))) continue;
           const slotStarts = day.slotStarts ?? slots.map(slot => timeToMins(slot.slot_time));
           const projected = plannedDaySlots(record, {
-            ...day, end: '23:59', slotStarts, breaks: [...(day.breaks || []), times],
+            ...day, slotStarts, breaks: [...(day.breaks || []), times],
           });
           const byStart = new Map(projected.map(slot => [slot.planned_start, slot.slot_time]));
           const overrides = { ...day.slotOverrides };
-          let finish = timeToMins(day.end);
+          const dropped = new Set();
           for (const slot of slots) {
             const original = slot.planned_start || slot.slot_time;
             const shifted = byStart.get(original);
-            if (!shifted) {
-              status.textContent = `There isn’t enough time left in the day to move the slots in ${name}.`;
-              return false;
-            }
             if (shifted === slot.slot_time) continue;
             if (currentBookings[slot.id]) {
               status.textContent = `This break would move a booked slot in ${name}. Choose another time.`;
               return false;
             }
-            if (slot.label && !slot.overlapBlocked) overrides[`${day.date}|${original}`] = slot.label;
-            finish = Math.max(finish, timeToMins(shifted) + Number(record.slot ?? 10));
+            const key = `${day.date}|${original}`;
+            if (!shifted) {
+              dropped.add(timeToMins(original));
+              delete overrides[key];
+            } else if (slot.label && !slot.overlapBlocked) {
+              overrides[key] = slot.label;
+            }
           }
-          plans.push({ day, slotStarts, overrides, finish });
+          plans.push({ day, slotStarts: slotStarts.filter(time => !dropped.has(time)), overrides });
         }
-        for (const { day, slotStarts, overrides, finish } of plans) {
+        for (const { day, slotStarts, overrides } of plans) {
           day.slotStarts = slotStarts;
           day.slotOverrides = overrides;
-          if (finish > timeToMins(day.end)) day.end = auditionSlotClock(finish).slice(0, 5);
         }
         addBreakTimes(targets, times);
         return true;
