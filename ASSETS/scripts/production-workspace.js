@@ -33579,18 +33579,12 @@ See you soon!
     const controls = document.getElementById('char-standard-controls');
     controls.inert = charBulkMode;
     if (charBulkMode && !charBulkBarResizeObserver) {
-      const alignBarToGrid = () => {
-        const { left, width } = controls.getBoundingClientRect();
-        if (!width) return;
-        bar.style.setProperty('--char-bulk-left', `${left}px`);
-        bar.style.setProperty('--char-bulk-width', `${width}px`);
-        bar.style.setProperty('--char-bulk-height', `${bar.offsetHeight}px`);
+      const centerBarInGap = () => {
+        const offset = Math.max(0, (controls.offsetHeight - bar.offsetHeight) / 2);
+        bar.parentElement.style.setProperty('--char-bulk-gap-offset', `${offset}px`);
       };
-      alignBarToGrid();
-      const gap = controls.getBoundingClientRect();
-      const top = gap.top + Math.max(0, (gap.height - bar.offsetHeight) / 2);
-      bar.style.setProperty('--char-bulk-top', `${top}px`);
-      charBulkBarResizeObserver = new ResizeObserver(alignBarToGrid);
+      centerBarInGap();
+      charBulkBarResizeObserver = new ResizeObserver(centerBarInGap);
       charBulkBarResizeObserver.observe(controls);
       charBulkBarResizeObserver.observe(bar);
     } else if (!charBulkMode && charBulkBarResizeObserver) {
