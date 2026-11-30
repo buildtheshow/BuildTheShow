@@ -2,6 +2,7 @@
 
 ## Brand colours
 
+- Use the exact assigned brand colour for enabled visibility switch tracks. Do not tint or darken the track.
 - Use the existing Build The Show palette and assigned role colours for branded UI.
 - Use white text on solid brand-colour fills, including card headers. Use a darker shade of the assigned colour when the original shade needs more contrast.
 
