@@ -33275,6 +33275,10 @@ See you soon!
 
   const savingCharacterRoleTypes = new Set();
 
+  function displayRoleSkill(skill) {
+    return /^Dance\s*\/\s*Movement$/i.test(skill) ? 'Dance/Movement' : skill;
+  }
+
   function roleRequiresSinging(role) {
     if (Array.isArray(role?.performance_disciplines)) return role.performance_disciplines.includes('Singing');
     if (role?.vocal_type === 'Non-Singing' || role?.vocal_usage === 'Non-Singing') return false;
@@ -33340,7 +33344,7 @@ See you soon!
       if (c.casting_eligibility === 'open') fact('Performer requirements', 'Open to any performer', 'skills');
       else if (c.casting_eligibility === 'character_gender') fact('Performer requirements', 'Performers who match the character requirements', 'skills');
       else if (c.casting_eligibility === 'specific') fact('Performer requirements', c.casting_notes || 'See the production’s casting requirements', 'skills');
-      if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.join(' · '), 'skills');
+      if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.map(displayRoleSkill).join(' · '), 'skills');
       const suggestedVoiceType = c.vocal_type ? null : suggestRoleVocalType(c.vocal_range);
       const voiceType = c.vocal_type || suggestedVoiceType;
       const voiceTypeLabel = suggestedVoiceType ? 'Suggested Voice Type' : 'Voice Type';
@@ -33512,7 +33516,7 @@ See you soon!
     }
     showCurrentValues(skills, selectedRoles.map(role => {
       const names = [...(role.performance_disciplines || [])].sort();
-      return names.length ? names.join(', ').replaceAll(' / ', '/') : 'None';
+      return names.length ? names.map(displayRoleSkill).join(', ') : 'None';
     }));
     syncBulkRoleEditFields(form);
     dialog.querySelector('h2').textContent = `Edit ${charSelected.size} selected ${charSelected.size === 1 ? 'role' : 'roles'}`;
@@ -35176,7 +35180,7 @@ See you soon!
         remove.setAttribute('aria-label', `${remove.textContent} ${title.textContent}`);
         body.hidden = edits.removed;
         const { role_type, performer_count, age_range, vocal_range, vocal_type, performance_disciplines } = role;
-        facts.textContent = [role_type, performance_disciplines?.map(skill => skill.replace(' / ', '/')).join(', '),
+        facts.textContent = [role_type, performance_disciplines?.map(displayRoleSkill).join(', '),
           performer_count > 1 && `${performer_count} performers`,
           age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`,
           vocal_type && (useVocalSuggestion && !Object.hasOwn(edits.fields, 'vocal_type')
@@ -35266,7 +35270,7 @@ See you soon!
           updateField('performance_disciplines', [...selected]);
           refreshRow();
         };
-        label.append(checkbox, skill.replace(' / ', '/'));
+        label.append(checkbox, displayRoleSkill(skill));
         skills.append(label);
       }
       fields.append(skills);
