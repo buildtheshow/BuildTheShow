@@ -33473,8 +33473,13 @@ See you soon!
       return c && c.show_on_public_page !== false;
     });
     const newVal = !allPublic;
-    await sb.from('production_characters').update({ show_on_public_page: newVal }).in('id', ids);
-    characters.forEach(c => { if (charSelected.has(c.id)) c.show_on_public_page = newVal; });
+    const fields = { show_on_public_page: newVal, cast_later: !newVal };
+    const { error } = await sb.from('production_characters').update(fields).in('id', ids);
+    if (error) {
+      showToast('Could not update role visibility.', true);
+      return;
+    }
+    characters.forEach(c => { if (charSelected.has(c.id)) Object.assign(c, fields); });
     renderCharacters();
   }
 
@@ -34423,8 +34428,7 @@ See you soon!
 
   async function toggleCharPublic(id, checked) {
     const c = characters.find(x => x.id === id);
-    const fields = { show_on_public_page: checked };
-    if (checked && c?.cast_later) fields.cast_later = false;
+    const fields = { show_on_public_page: checked, cast_later: !checked };
     const { error } = await sb.from('production_characters').update(fields).eq('id', id);
     if (error) showToast('Could not update role visibility.', true);
     else if (c) Object.assign(c, fields);
@@ -34450,11 +34454,8 @@ See you soon!
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
   }
 
-  function syncCharacterVisibility(changed) {
+  function syncCharacterVisibility() {
     const visible = document.getElementById('char-show-public');
-    const castLater = document.getElementById('char-cast-later');
-    if (changed === visible.id && visible.checked) castLater.checked = false;
-    if (changed === castLater.id && castLater.checked) visible.checked = false;
     document.getElementById('char-visibility-label').textContent = visible.checked ? 'Visible' : 'Hidden';
   }
 
@@ -34498,8 +34499,7 @@ See you soon!
     document.getElementById('char-vocal-usage').value      = c?.vocal_usage || '';
     const movementAliases = { 'No Dance': 'No Movement', 'Beginner Friendly': 'Light Movement', 'Performer Level': 'Moderate Movement', 'Dance-Focused': 'Dance Required' };
     document.getElementById('char-dancing-strength').value = movementAliases[c?.dancing_strength] || c?.dancing_strength || '';
-    document.getElementById('char-cast-later').checked     = c?.cast_later === true;
-    document.getElementById('char-show-public').checked    = c?.show_on_public_page !== false && c?.cast_later !== true;
+    document.getElementById('char-show-public').checked    = c?.show_on_public_page !== false;
     syncCharacterVisibility();
   }
 
@@ -34567,7 +34567,7 @@ See you soon!
 
   function readCharModal() {
     const agePreset = document.getElementById('char-age-preset').value;
-    const castLater = document.getElementById('char-cast-later').checked;
+    const visible = document.getElementById('char-show-public').checked;
     const disciplines = [...document.querySelectorAll('input[name="char-performance-skill"]:checked')].map(input => input.value);
     const includesVoice = disciplines.includes('Singing');
     const includesMovement = disciplines.includes('Dance / movement');
@@ -34585,8 +34585,8 @@ See you soon!
       vocal_range:      includesVoice ? (document.getElementById('char-vocal-range').value.trim() || null) : null,
       vocal_usage:      includesVoice ? (document.getElementById('char-vocal-usage').value || null) : null,
       dancing_strength: includesMovement ? (document.getElementById('char-dancing-strength').value || null) : null,
-      cast_later:       castLater,
-      show_on_public_page: !castLater && document.getElementById('char-show-public').checked,
+      cast_later:       !visible,
+      show_on_public_page: visible,
       show_on_form: true,
     };
   }
