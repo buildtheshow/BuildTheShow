@@ -34807,6 +34807,7 @@ See you soon!
     const roleTypeFor = label => types.find(type => type.toLowerCase() === label.toLowerCase());
     const skillFor = label => /^(?:danc(?:e|ing)(?:\s*\/\s*movement)?|movement)$/i.test(label)
       ? 'Dance / movement' : ['Acting', 'Singing'].find(skill => skill.toLowerCase() === label.toLowerCase());
+    const skillsFor = segment => segment.split(/\s*(?:,|&|\band\b|\+)\s*/i).map(skillFor);
     const hasSections = lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
       || /^(?:principals|satb chorus|chorus|.+ characters?)$/i.test(cleanLine(line))));
     const hasInlineDescriptions = !lines.some(line => line.includes('|'))
@@ -34847,11 +34848,32 @@ See you soon!
             matchedType = type;
             continue;
           }
-          const skills = segment.split(/\s*(?:,|&|\band\b|\+)\s*/i).map(skillFor);
+          const skills = skillsFor(segment);
           if (!skills.every(Boolean)) break;
           skills.forEach(skill => disciplines.add(skill));
         }
-        const remaining = segments.slice(index);
+        let descriptionEnd = segments.length;
+        if (!colon && segments.length - index >= 3) {
+          let trailingType;
+          const trailingSkills = new Set();
+          let end = segments.length;
+          while (end > index + 1) {
+            const segment = segments[end - 1];
+            const type = roleTypeFor(segment);
+            const skills = skillsFor(segment);
+            if (type && !trailingType) trailingType = type;
+            else if (skills.every(Boolean)) skills.forEach(skill => trailingSkills.add(skill));
+            else break;
+            end--;
+          }
+          if (trailingType && trailingSkills.size && !roleTypeFor(segments[end - 1])
+            && (!matchedType || matchedType === trailingType)) {
+            matchedType = trailingType;
+            trailingSkills.forEach(skill => disciplines.add(skill));
+            descriptionEnd = end;
+          }
+        }
+        const remaining = segments.slice(index, descriptionEnd);
         const needsReview = !colon && (remaining.some(segment => roleTypeFor(segment) || skillFor(segment))
           || (segments.length > 2 && remaining.length > 1
             && /^[\p{L}\p{N} /&+,]+$/u.test(remaining[0]) && remaining[0].split(' ').length <= 3));
@@ -34863,7 +34885,7 @@ See you soon!
             ...reviewLine,
             name: segments[0], role_type: matchedType || roleType,
             performance_disciplines: [...disciplines],
-            description: start ? cleanEntry.slice(start.index + start[0].length) : null,
+            description: start ? cleanEntry.slice(start.index + start[0].length, separators[descriptionEnd - 1]?.index) : null,
           });
           continue;
         }
