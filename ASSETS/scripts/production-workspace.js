@@ -30648,10 +30648,7 @@ See you soon!
       sec('actor', true); sec('guardian', true);
       sec('acting', true); sec('vocal', true); sec('dance', true); sec('special_skills', true); sec('previous_experience', true);
       sec('roles', true); sec('conflicts', true); sec('headshot', true);
-      ['actor','guardian','headshot'].forEach(key => {
-        const el = document.getElementById('aud-sec-' + key);
-        if (el) el.checked = true;
-      });
+
     } else {
       if (linkCard)   linkCard.style.display   = 'none';
       if (linkEmpty)  linkEmpty.style.display  = 'block';
@@ -30792,7 +30789,7 @@ See you soon!
       section_vocal: sec('vocal'), section_dance: sec('dance'),
       section_special_skills: sec('special_skills'), section_previous_experience: sec('previous_experience'),
       section_roles: sec('roles'), section_conflicts: sec('conflicts'),
-      section_headshot: true,
+      section_headshot: sec('headshot'),
     };
     const { error } = await sb.from('audition_configs').update(payload).eq('id', auditionConfig.id);
     if (!error) {
