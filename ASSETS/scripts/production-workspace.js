@@ -33570,7 +33570,7 @@ See you soon!
     }
   }
 
-  let charBulkBarResizeObserver;
+  let stopTrackingBulkBar;
 
   function updateBulkBar() {
     const bar = document.getElementById('char-bulk-bar');
@@ -33578,18 +33578,29 @@ See you soon!
     bar.classList.toggle('visible', charBulkMode);
     const controls = document.getElementById('char-standard-controls');
     controls.inert = charBulkMode;
-    if (charBulkMode && !charBulkBarResizeObserver) {
-      const centerBarInGap = () => {
-        const offset = Math.max(0, (controls.offsetHeight - bar.offsetHeight) / 2);
-        bar.parentElement.style.setProperty('--char-bulk-gap-offset', `${offset}px`);
+    if (charBulkMode && !stopTrackingBulkBar) {
+      const positionBar = () => {
+        const gap = controls.getBoundingClientRect();
+        if (!gap.width) return;
+        bar.style.setProperty('--char-bulk-left', `${gap.left}px`);
+        bar.style.setProperty('--char-bulk-width', `${gap.width}px`);
+        const top = gap.top + Math.max(0, (gap.height - bar.offsetHeight) / 2);
+        bar.style.setProperty('--char-bulk-natural-top', `${top}px`);
       };
-      centerBarInGap();
-      charBulkBarResizeObserver = new ResizeObserver(centerBarInGap);
-      charBulkBarResizeObserver.observe(controls);
-      charBulkBarResizeObserver.observe(bar);
-    } else if (!charBulkMode && charBulkBarResizeObserver) {
-      charBulkBarResizeObserver.disconnect();
-      charBulkBarResizeObserver = null;
+      positionBar();
+      const observer = new ResizeObserver(positionBar);
+      observer.observe(controls);
+      observer.observe(bar);
+      window.addEventListener('scroll', positionBar, { capture: true, passive: true });
+      window.addEventListener('resize', positionBar);
+      stopTrackingBulkBar = () => {
+        observer.disconnect();
+        window.removeEventListener('scroll', positionBar, true);
+        window.removeEventListener('resize', positionBar);
+      };
+    } else if (!charBulkMode && stopTrackingBulkBar) {
+      stopTrackingBulkBar();
+      stopTrackingBulkBar = null;
     }
     document.getElementById('char-bulk-count').textContent = `${charSelected.size} selected`;
     bar.querySelectorAll('[data-requires-role-selection]').forEach(button => {
