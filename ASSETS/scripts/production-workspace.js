@@ -33313,9 +33313,9 @@ See you soon!
         facts.push(`<div class="char-card-fact" style="--fact-icon-url:url('${esc(roleIcons[icon])}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span><span class="char-card-fact-label">${esc(label)}:</span> ${esc(value)}${note ? `<span class="char-card-fact-note">${esc(note)}</span>` : ''}</span></div>`);
       };
       if (c.age_range) fact('Playable age', c.age_range, 'person');
-      if (c.casting_eligibility === 'open') fact('Who can audition', 'Open to any performer', 'skills');
-      else if (c.casting_eligibility === 'character_gender') fact('Who can audition', 'Performers who match the character requirements', 'skills');
-      else if (c.casting_eligibility === 'specific') fact('Who can audition', c.casting_notes || 'See the production’s casting requirements', 'skills');
+      if (c.casting_eligibility === 'open') fact('Performer requirements', 'Open to any performer', 'skills');
+      else if (c.casting_eligibility === 'character_gender') fact('Performer requirements', 'Performers who match the character requirements', 'skills');
+      else if (c.casting_eligibility === 'specific') fact('Performer requirements', c.casting_notes || 'See the production’s casting requirements', 'skills');
       if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.join(' · '), 'skills');
       const voiceDetails = [c.vocal_type ? `<span><b>Vocal Type:</b> ${esc(c.vocal_type)}</span>` : '', c.vocal_range ? `<span><b>Vocal Range:</b> ${esc(c.vocal_range)}</span>` : '', effectiveUsage ? `<span><b>Vocal Usage:</b> ${esc(effectiveUsage)}</span>` : ''].filter(Boolean);
       if (voiceDetails.length) facts.push(`<div class="char-card-fact char-card-fact--voice" style="--fact-icon-url:url('${esc(roleIcons.voice)}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span class="char-card-fact-voice">${voiceDetails.join(' <span aria-hidden="true">|</span> ')}</span></div>`);
@@ -34558,7 +34558,7 @@ See you soon!
       : 'Role description <span class="opt">(optional)</span>';
     if (descInput) descInput.placeholder = isEnsemble
       ? 'Describe the groups in the ensemble and what they do.'
-      : 'Describe the role for performers.';
+      : 'Describe the character and any traits relevant to the portrayal.';
   }
 
   function toggleCharAgeRange() {
@@ -34594,7 +34594,7 @@ See you soon!
   function toggleCharacterEligibilityNote(value) {
     const notes = document.getElementById('char-casting-notes');
     if (notes) {
-      notes.hidden = value !== 'specific';
+      document.getElementById('char-casting-notes-group').hidden = value !== 'specific';
       notes.required = value === 'specific';
     }
   }
@@ -34633,11 +34633,11 @@ See you soon!
     errEl.textContent = '';
     errEl.classList.remove('visible');
     if (!fields.name) { errEl.textContent = 'Role name is required.'; errEl.classList.add('visible'); return; }
-    if (fields.casting_eligibility === 'specific' && !fields.casting_notes) { errEl.textContent = 'Add the specific casting requirement so performers know who this role is for.'; errEl.classList.add('visible'); document.getElementById('char-casting-notes').focus(); return; }
+    if (fields.casting_eligibility === 'specific' && !fields.casting_notes) { errEl.textContent = 'Enter the performer requirements for this role.'; errEl.classList.add('visible'); document.getElementById('char-casting-notes').focus(); return; }
     const savedRole = editingCharId ? characters.find(role => role.id === editingCharId) : null;
     if (fields.casting_eligibility === 'character_gender' && (savedRole?.casting_eligibility !== 'character_gender'
       || (savedRole.written_as || null) !== fields.written_as)) {
-      errEl.textContent = 'Choose who can audition separately when changing pronouns on this role.';
+      errEl.textContent = 'Review the performer requirements when changing this character’s pronouns.';
       errEl.classList.add('visible');
       document.getElementById('char-casting-eligibility').focus();
       return;
