@@ -34831,6 +34831,36 @@ See you soon!
         const listed = listMarker.test(line);
         const entryText = line.replace(listMarker, '');
         const colon = entryText.match(colonRole);
+        const cleanEntry = plainText(entryText);
+        const separators = [...cleanEntry.matchAll(/\s+[-–—]\s+/g)];
+        const segments = cleanEntry.split(/\s+[-–—]\s+/);
+        let matchedType;
+        const disciplines = new Set();
+        let index = 1;
+        for (; !colon && index < segments.length; index++) {
+          const segment = segments[index];
+          const type = types.find(value => value.toLowerCase() === segment.toLowerCase());
+          if (type && !matchedType) {
+            matchedType = type;
+            continue;
+          }
+          const skills = segment.split(/\s*(?:,|&|\band\b|\+)\s*/i).map(skill => {
+            if (/^(?:danc(?:e|ing)(?:\s*\/\s*movement)?|movement)$/i.test(skill)) return 'Dance / movement';
+            return ['Acting', 'Singing'].find(value => value.toLowerCase() === skill.toLowerCase());
+          });
+          if (!skills.every(Boolean)) break;
+          skills.forEach(skill => disciplines.add(skill));
+        }
+        if (matchedType || disciplines.size) {
+          // Keep the description's punctuation by slicing from the first prose segment.
+          const start = separators[index - 1];
+          roles.push({
+            name: segments[0], role_type: matchedType || roleType,
+            performance_disciplines: [...disciplines],
+            description: start ? cleanEntry.slice(start.index + start[0].length) : null,
+          });
+          continue;
+        }
         if (colon) {
           const name = plainText(colon[1]);
           roles.push({
@@ -34941,8 +34971,9 @@ See you soon!
         remove.textContent = edits.removed ? 'Restore' : 'Remove';
         remove.setAttribute('aria-label', `${remove.textContent} ${title.textContent}`);
         body.hidden = edits.removed;
-        const { role_type, performer_count, age_range, vocal_range, vocal_type } = role;
-        facts.textContent = [role_type, performer_count > 1 && `${performer_count} performers`,
+        const { role_type, performer_count, age_range, vocal_range, vocal_type, performance_disciplines } = role;
+        facts.textContent = [role_type, performance_disciplines?.map(skill => skill.replace(' / ', '/')).join(', '),
+          performer_count > 1 && `${performer_count} performers`,
           age_range && `Playable age ${age_range}`, vocal_range && `Vocal range ${vocal_range}`,
           vocal_type && (useVocalSuggestion && !Object.hasOwn(edits.fields, 'vocal_type')
             ? `Suggested ${vocal_type} · Reference range ${ROLE_VOCAL_TESSITURAS[vocal_type]}` : vocal_type)].filter(Boolean).join(' · ');
