@@ -33554,11 +33554,27 @@ See you soon!
     }
   }
 
+  let charBulkBarResizeObserver;
+
   function updateBulkBar() {
     const bar = document.getElementById('char-bulk-bar');
     if (!bar) return;
     bar.classList.toggle('visible', charBulkMode);
-    document.getElementById('char-standard-controls').inert = charBulkMode;
+    const controls = document.getElementById('char-standard-controls');
+    controls.inert = charBulkMode;
+    if (charBulkMode && !charBulkBarResizeObserver) {
+      const centerBarInGap = () => {
+        const offset = Math.max(0, (controls.offsetHeight - bar.offsetHeight) / 2);
+        bar.parentElement.style.setProperty('--char-bulk-gap-offset', `${offset}px`);
+      };
+      centerBarInGap();
+      charBulkBarResizeObserver = new ResizeObserver(centerBarInGap);
+      charBulkBarResizeObserver.observe(controls);
+      charBulkBarResizeObserver.observe(bar);
+    } else if (!charBulkMode && charBulkBarResizeObserver) {
+      charBulkBarResizeObserver.disconnect();
+      charBulkBarResizeObserver = null;
+    }
     document.getElementById('char-bulk-count').textContent = `${charSelected.size} selected`;
     bar.querySelectorAll('[data-requires-role-selection]').forEach(button => {
       button.disabled = !charSelected.size;
