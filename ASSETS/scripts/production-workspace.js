@@ -33476,8 +33476,7 @@ See you soon!
       return c && c.show_on_public_page !== false;
     });
     const newVal = !allPublic;
-    const fields = { show_on_public_page: newVal, cast_later: !newVal };
-    const { error } = await sb.from('production_characters').update(fields).in('id', ids);
+    const { fields, error } = await persistRoleVisibility(ids, newVal);
     if (error) {
       showToast('Could not update role visibility.', true);
       return;
@@ -34429,10 +34428,19 @@ See you soon!
     if (c) { c.show_on_form = checked; renderCharacters(); }
   }
 
+  async function persistRoleVisibility(ids, visible) {
+    let fields = { show_on_public_page: visible, cast_later: !visible };
+    let { error } = await sb.from('production_characters').update(fields).in('id', ids);
+    if (error?.code === 'PGRST204' && /'cast_later'/i.test(error.message || '')) {
+      fields = { show_on_public_page: visible };
+      ({ error } = await sb.from('production_characters').update(fields).in('id', ids));
+    }
+    return { fields, error };
+  }
+
   async function toggleCharPublic(id, checked) {
     const c = characters.find(x => x.id === id);
-    const fields = { show_on_public_page: checked, cast_later: !checked };
-    const { error } = await sb.from('production_characters').update(fields).eq('id', id);
+    const { fields, error } = await persistRoleVisibility([id], checked);
     if (error) showToast('Could not update role visibility.', true);
     else if (c) Object.assign(c, fields);
     renderCharacters();
