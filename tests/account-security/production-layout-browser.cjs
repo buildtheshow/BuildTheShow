@@ -81,7 +81,17 @@ async function check() {
         assert.equal(location, 28, `${label} primary header at ${width}px viewport width`);
         if (selector.startsWith('#aud-setup-heading')) {
           const badge = page.locator('#audition-status-strip');
-          assert.match(await badge.evaluate(node => getComputedStyle(node).position), /^(fixed|absolute)$/);
+          assert.equal(await badge.evaluate(node => getComputedStyle(node).position), 'fixed');
+          const badgeTop = (await badge.boundingBox()).y;
+          await page.evaluate(() => {
+            const spacer = document.createElement('div');
+            spacer.style.height = '200vh';
+            document.body.append(spacer);
+            window.scrollTo(0, 200);
+          });
+          assert.ok(await page.evaluate(() => window.scrollY > 0));
+          assert.equal((await badge.boundingBox()).y, badgeTop, `audition badge stays pinned at ${width}px`);
+          await page.evaluate(() => window.scrollTo(0, 0));
           await badge.evaluate(node => { node.style.display = 'none'; });
           assert.equal((await page.locator(selector).boundingBox()).y, 28);
         }

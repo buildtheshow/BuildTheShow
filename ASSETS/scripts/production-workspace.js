@@ -33579,18 +33579,21 @@ See you soon!
     const controls = document.getElementById('char-standard-controls');
     controls.inert = charBulkMode;
     if (charBulkMode && !stopTrackingBulkBar) {
+      const status = document.getElementById('audition-status-strip');
       const positionBar = () => {
         const gap = controls.getBoundingClientRect();
         if (!gap.width) return;
         bar.style.setProperty('--char-bulk-left', `${gap.left}px`);
         bar.style.setProperty('--char-bulk-width', `${gap.width}px`);
         const top = gap.top + Math.max(0, (gap.height - bar.offsetHeight) / 2);
-        bar.style.setProperty('--char-bulk-natural-top', `${top}px`);
+        const badgeBottom = status?.getBoundingClientRect().bottom || 0;
+        bar.style.setProperty('--char-bulk-natural-top', `${Math.max(top, badgeBottom ? badgeBottom + 8 : 0)}px`);
       };
       positionBar();
       const observer = new ResizeObserver(positionBar);
       observer.observe(controls);
       observer.observe(bar);
+      if (status) observer.observe(status);
       window.addEventListener('scroll', positionBar, { capture: true, passive: true });
       window.addEventListener('resize', positionBar);
       stopTrackingBulkBar = () => {

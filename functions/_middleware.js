@@ -1093,7 +1093,7 @@ async function withProductionFeatureCheck(response, required) {
   return new Response(html, { status: response.status, headers });
 }
 const SITE_TIME_FORMATTER = '<script src="/ASSETS/scripts/time-format.js?v=20261128-root-time-format-v2"></script>';
-const PRODUCTION_PAGE_LAYOUT = '<link rel="stylesheet" href="/ASSETS/styles/production-page-layout.css?v=20261129-header-spacing">';
+const PRODUCTION_PAGE_LAYOUT = '<link rel="stylesheet" href="/ASSETS/styles/production-page-layout.css?v=20261130-floating-audition-status">';
 async function withSiteTimeFormatter(response, method='GET', productionLayout = false) {
   if(method==='HEAD' || !response.headers.get('content-type')?.toLowerCase().includes('text/html')) return response;
   const source = await response.clone().text();
