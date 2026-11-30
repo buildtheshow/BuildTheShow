@@ -13467,11 +13467,9 @@ See you soon!
       ensureWorkspaceData(['characters']).then(() => {
         renderCharacters();
         loadCharDisplaySettings();
-        syncEnsembleOverrideUI();
       }).catch(() => {
         renderCharacters();
         loadCharDisplaySettings();
-        syncEnsembleOverrideUI();
       });
     }
     if (inner === 'prodinfo') loadProdInfo();
@@ -23143,8 +23141,8 @@ See you soon!
     const sourceAssignments = characterLooksLikeEnsemble(char)
       ? [
           ...finalCastingSelectedAssignments,
-          ...[...finalCastingEnsembleIds]
-            .filter(appId => !finalCastingSelectedAssignments.some(row => castingAssignmentIsEnsemble(row) && String(row.applicant_id) === String(appId)))
+          ...[...finalCastingEnsemblePerformerIds()]
+            .filter(appId => !finalCastingSelectedAssignments.some(row => castingAssignmentMatchesCharacter(row, char) && String(row.applicant_id) === String(appId)))
             .map(appId => ({ applicant_id: appId, character_id: null, state: 'ensemble_manual' })),
         ]
       : finalCastingSelectedAssignments;
@@ -23503,8 +23501,9 @@ See you soon!
 
   function getFinalCastingConfirmedPerformersForCharacter(char) {
     if (char.id === '__final_ensemble__' || castListCharacterSortRank(char) === 2) {
+      const ensembleIds = finalCastingEnsemblePerformerIds();
       return (allApplicants || [])
-        .filter(app => finalCastingEnsembleIds.has(app.id))
+        .filter(app => ensembleIds.has(app.id))
         .sort(compareApplicantsAlphabetically);
     }
     const appIds = [...finalCastingPickedKeys]
@@ -23629,6 +23628,34 @@ See you soon!
     return true;
   }
 
+  function finalCastingEnsemblePerformerIds() {
+    const ids = new Set(finalCastingEnsembleIds);
+    const ensembleRoles = new Set(characters.filter(role =>
+      role.also_cast_in_ensemble && !characterLooksLikeEnsemble(role)
+    ).map(role => String(role.id)));
+    for (const key of finalCastingPickedKeys) {
+      const [roleId, applicantId] = String(key).split('::');
+      if (applicantId && ensembleRoles.has(roleId)) ids.add(applicantId);
+    }
+    return ids;
+  }
+
+  async function ensureOfferedEnsembleAssignment(applicantId, roles) {
+    if (!roles.some(role => role.id === '__ensemble__')) return;
+    const ensembleId = getEnsembleCharacter()?.id;
+    let existingQuery = sb.from('casting_assignments').select('id')
+      .eq('production_id', prodId).eq('applicant_id', applicantId)
+      .in('state', ['chosen', 'ensemble_manual', 'offer_accepted', 'offer_declined']).limit(1);
+    existingQuery = ensembleId
+      ? existingQuery.or(`character_id.is.null,character_id.eq.${ensembleId}`)
+      : existingQuery.is('character_id', null);
+    const { data, error } = await existingQuery;
+    if (error) throw error;
+    if (!data?.length && !await addFinalCastingEnsemblePlacement(applicantId)) {
+      throw new Error('Could not save the Ensemble assignment for this offer.');
+    }
+  }
+
   function getFinalCastingOfferRoleMap() {
     const roleMap = new Map();
     finalCastingPickedKeys.forEach(key => {
@@ -23648,13 +23675,19 @@ See you soon!
         description: char?.description || '',
       });
     });
-    finalCastingEnsembleIds.forEach(appId => {
+    finalCastingEnsemblePerformerIds().forEach(appId => {
       const ensembleChar = getEnsembleCharacter();
       const ensembleAssignment = finalCastingSelectedAssignments.find(a =>
         String(a.applicant_id) === String(appId) && !a.character_id
       );
       if (!roleMap.has(appId)) roleMap.set(appId, new Map());
-      roleMap.get(appId).set('Ensemble', {
+      const roles = roleMap.get(appId);
+      if (ensembleChar?.id) {
+        for (const [name, role] of roles) {
+          if (role.id === ensembleChar.id) roles.delete(name);
+        }
+      }
+      roles.set('Ensemble', {
         id: '__ensemble__',
         assignmentId: ensembleAssignment?.id || null,
         characterId: ensembleChar?.id || '',
@@ -23772,7 +23805,7 @@ See you soon!
       total += 1;
       if (finalCastingOfferAcceptanceState.get(`${appId}::${charId}`) === 'offer_accepted') accepted += 1;
     });
-    finalCastingEnsembleIds.forEach(appId => {
+    finalCastingEnsemblePerformerIds().forEach(appId => {
       if (!appId) return;
       total += 1;
       if (finalCastingOfferAcceptanceState.get(`${appId}::`) === 'offer_accepted') accepted += 1;
@@ -23821,7 +23854,7 @@ See you soon!
       const [charId] = String(key).split('::');
       if (charId) filledCharacterIds.add(String(charId));
     });
-    if (finalCastingEnsembleIds.size) {
+    if (finalCastingEnsemblePerformerIds().size) {
       const ensembleChar = getEnsembleCharacter();
       if (ensembleChar?.id) filledCharacterIds.add(String(ensembleChar.id));
     }
@@ -24310,6 +24343,7 @@ See you soon!
     const links = identity ? castOfferLinks(identity.token, identity.code) : {};
     const deadline = category === 'cast_announcement' ? castOfferDeadlineFromSettings() : { iso: '', text: '' };
     const { context } = await buildFinalCastingEmailContext(app, category, roleNames, links, roleEntries, deadline);
+    if (category === 'cast_announcement') await ensureOfferedEnsembleAssignment(app.id, roleEntries);
     const trigger = category === 'cast_announcement'
       ? 'cast_set'
       : category === 'cast_accepted'
@@ -24829,8 +24863,9 @@ See you soon!
       finalCastingEnsembleIds = new Set((data || []).map(row => row.applicant_id).filter(Boolean));
       finalCastingEnsembleLoaded = true;
     }
+    const ensembleIds = finalCastingEnsemblePerformerIds();
     const apps = (allApplicants || [])
-      .filter(app => finalCastingEnsembleIds.has(app.id))
+      .filter(app => ensembleIds.has(app.id))
       .sort(compareApplicantsAlphabetically);
 
     if (!apps.length) {
@@ -33253,24 +33288,23 @@ See you soon!
     }
   }
 
-  function isEnsembleOverrideOn() {
-    return prod?.wizard_data?.ensemble_override === true;
-  }
-
-  function syncEnsembleOverrideUI() {
-    const cb = document.getElementById('ensemble-override-cb');
-    if (cb) cb.checked = isEnsembleOverrideOn();
-  }
-
-  async function toggleEnsembleOverride(checked) {
-    if (!prod.wizard_data) prod.wizard_data = {};
-    prod.wizard_data.ensemble_override = checked === true;
-    const { error } = await sb.from('productions').update({ wizard_data: prod.wizard_data }).eq('id', prodId);
-    if (error) { showToast('Could not save: ' + error.message, true); return; }
-    syncEnsembleOverrideUI();
-    renderCharacters();
-    renderMaterialsList();
-    showToast(checked ? 'Applicable roles inherit Vocal Usage from Ensemble.' : 'Ensemble override removed.');
+  async function toggleRoleEnsembleCasting(id, input) {
+    const role = characters.find(character => character.id === id);
+    if (!role || characterLooksLikeEnsemble(role)) return;
+    const checked = input.checked;
+    input.disabled = true;
+    try {
+      const { error } = await sb.from('production_characters')
+        .update({ also_cast_in_ensemble: checked })
+        .eq('production_id', prodId).eq('id', id).select('id').single();
+      if (error) throw error;
+      role.also_cast_in_ensemble = checked;
+    } catch (error) {
+      console.warn('[BTS] Could not save Ensemble casting', error);
+      showToast('Could not save Ensemble casting for this role.', true);
+    } finally {
+      renderCharacters();
+    }
   }
 
   const savingCharacterRoleTypes = new Set();
@@ -33405,6 +33439,11 @@ See you soon!
             <div class="aud-toggle-track"><div class="aud-toggle-thumb"></div></div>
             <span class="aud-toggle-label">${showPublic ? 'Visible' : 'Hidden'}</span>
           </label>
+          ${!charBulkMode && !characterLooksLikeEnsemble(c) ? `<label class="aud-toggle-wrap char-ensemble-casting" title="Include Ensemble in the casting assignment and notice">
+            <input type="checkbox" aria-label="Also cast in Ensemble for ${esc(c.name)}" ${c.also_cast_in_ensemble ? 'checked' : ''} onchange="toggleRoleEnsembleCasting('${esc(c.id)}', this)" />
+            <span class="aud-toggle-track" aria-hidden="true"><span class="aud-toggle-thumb"></span></span>
+            <span class="aud-toggle-label">Also cast in Ensemble</span>
+          </label>` : ''}
           ${charBulkMode ? `<span class="char-card-selection-status">${isSelected ? 'Selected' : 'Click to select'}</span>` : ''}
           <div class="char-card-footer-actions">
             ${charBulkMode ? '' : `<button class="char-card-btn" onclick="openEditCharacterModal('${c.id}')" title="Edit">Edit</button>`}
@@ -33703,6 +33742,7 @@ See you soon!
       vocal_usage:       src.vocal_usage,
       dancing_strength:  src.dancing_strength,
       cast_later:        src.cast_later === true,
+      ...(src.also_cast_in_ensemble ? { also_cast_in_ensemble: true } : {}),
       show_on_public_page: src.show_on_public_page,
       sort_order:        (src.sort_order ?? 0) + 1,
     };
@@ -45917,9 +45957,10 @@ See you soon!
         };
       })
       .filter(Boolean);
-    const hasEnsemble = (cbv2EnsembleManual || new Set()).has(app.id) ||
+    const hasEnsemble = entries.some(entry => characters.find(role => role.id === entry.id)?.also_cast_in_ensemble) ||
+      (cbv2EnsembleManual || new Set()).has(app.id) ||
       (cbv2Assignments || []).some(a => String(a.applicant_id || '') === String(app.id || '') && !a.character_id && a.state === 'offer_accepted');
-    if (hasEnsemble) {
+    if (hasEnsemble && !entries.some(entry => characterLooksLikeEnsemble({ name: entry.name, role_type: entry.roleType }))) {
       const ensembleChar = getEnsembleCharacter();
       entries.push({
         id: '__ensemble__',
@@ -46018,6 +46059,15 @@ See you soon!
     const bodyEl  = document.getElementById('apm-body');
     if (bodyEl) bodyEl.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:rgba(87,46,136,0.5);font-size:0.9rem;font-style:italic;">Sending…</div>`;
     const context = await _apmBuildEmailContextForCategory(category);
+    if (category === 'cast_announcement') {
+      try {
+        await ensureOfferedEnsembleAssignment(_apmApp.id, context.__cast_offer_role_entries || []);
+      } catch (error) {
+        showToast(error.message || 'Could not save the Ensemble assignment.', true);
+        _apmRenderBody();
+        return;
+      }
+    }
     let sent = false;
 
     if (category === 'booking_confirmation') {
@@ -48030,13 +48080,7 @@ See you soon!
   }
 
   function effectiveCharacterVocalUsage(char) {
-    const usage = displayVocalUsage(char?.vocal_usage);
-    if (!(isEnsembleOverrideOn()) || (usage && usage !== 'Non-Singing')) return usage;
-    const ensemble = characters.find(role => String(role.name || '').trim().toLowerCase() === 'ensemble');
-    if (!ensemble || ensemble.id === char?.id) return usage;
-    const ensembleUsage = displayVocalUsage(ensemble.vocal_usage);
-    if (ensembleUsage && ensembleUsage !== 'Non-Singing') return ensembleUsage;
-    return usage;
+    return displayVocalUsage(char?.vocal_usage);
   }
 
   // ── Cycling loading messages ───────────────────────────

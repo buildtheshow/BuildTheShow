@@ -22425,15 +22425,6 @@
             <button id="char-bulk-toggle-btn" class="btn-secondary" onclick="toggleBulkMode()" style="font-size:0.78rem;padding:0.38rem 0.75rem;">Select</button>
             <button class="btn-secondary" id="char-role-key-btn" onclick="toggleCharRoleKey()" style="font-size:0.78rem;padding:0.38rem 0.75rem;">Role Type Key</button>
 
-            <div style="width:1px;height:20px;background:rgba(87,46,136,0.15);margin:0 0.1rem;flex-shrink:0;"></div>
-
-            <label style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;font-size:0.78rem;font-weight:700;color:#4a3d6b;user-select:none;" title="Roles with blank or Non-Singing Vocal Usage inherit the Ensemble role’s Vocal Usage when set">
-              <input type="checkbox" id="ensemble-override-cb" style="accent-color:#572e88;width:14px;height:14px;margin:0;cursor:pointer;" onchange="toggleEnsembleOverride(this.checked)" />
-              Use Ensemble vocal usage
-            </label>
-
-            <div style="width:1px;height:20px;background:rgba(87,46,136,0.15);margin:0 0.1rem;flex-shrink:0;"></div>
-
             <div id="char-filter-row" style="display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
               <button class="char-filter-pill active" id="cfr-all" onclick="setCharFilterRole('')">All</button>
               <button class="char-filter-pill" id="cfr-principal" onclick="setCharFilterRole('Principal')">Principal</button>
@@ -35773,11 +35764,9 @@ See you soon!
       ensureWorkspaceData(['characters']).then(() => {
         renderCharacters();
         loadCharDisplaySettings();
-        syncEnsembleOverrideUI();
       }).catch(() => {
         renderCharacters();
         loadCharDisplaySettings();
-        syncEnsembleOverrideUI();
       });
     }
     if (inner === 'prodinfo') loadProdInfo();
@@ -48927,26 +48916,6 @@ See you soon!
     }
   }
 
-  function isEnsembleOverrideOn() {
-    return prod?.wizard_data?.ensemble_override === true;
-  }
-
-  function syncEnsembleOverrideUI() {
-    const cb = document.getElementById('ensemble-override-cb');
-    if (cb) cb.checked = isEnsembleOverrideOn();
-  }
-
-  async function toggleEnsembleOverride(checked) {
-    if (!prod.wizard_data) prod.wizard_data = {};
-    prod.wizard_data.ensemble_override = checked === true;
-    const { error } = await sb.from('productions').update({ wizard_data: prod.wizard_data }).eq('id', prodId);
-    if (error) { showToast('Could not save: ' + error.message, true); return; }
-    syncEnsembleOverrideUI();
-    renderCharacters();
-    renderMaterialsList();
-    showToast(checked ? 'Applicable roles inherit Vocal Usage from Ensemble.' : 'Ensemble override removed.');
-  }
-
   function renderCharacters() {
     const el = document.getElementById('characters-list');
     if (!el) return;
@@ -48976,7 +48945,6 @@ See you soon!
 
     el.innerHTML = '<div class="char-grid">' + filtered.map(c => {
       const isEnsemble = c.role_type === 'Ensemble';
-      const ensOverride = effectiveCharacterVocalUsage(c) === 'Ensemble Vocals' && (!displayVocalUsage(c.vocal_usage) || displayVocalUsage(c.vocal_usage) === 'Non-Singing');
       const effectiveUsage = effectiveCharacterVocalUsage(c);
       const facts = [];
       const fact = (label, value, color = '#572e88') => {
@@ -48997,7 +48965,7 @@ See you soon!
       if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.map(skill => /^Dance\s*\/\s*Movement$/i.test(skill) ? 'Dance/Movement' : skill).join(' · '), '#74a2b4');
       if (c.vocal_type) fact('Vocal Type', c.vocal_type, '#476aaa');
       if (c.dancing_strength) fact('Movement Requirement', c.dancing_strength, '#dd8233');
-      if (effectiveUsage) fact('Vocal Usage', effectiveUsage, ensOverride ? '#572e88' : '#769e7b');
+      if (effectiveUsage) fact('Vocal Usage', effectiveUsage, '#769e7b');
       const factsHTML = facts.length ? `<div class="char-card-facts">${facts.join('')}</div>` : '';
       const countBadge = c.performer_count > 1 ? `<span class="char-card-count">${c.performer_count} performers</span>` : '';
       const desc       = c.description ? `<div class="char-card-desc">${esc(c.description)}</div>` : '';
@@ -61786,13 +61754,7 @@ See you soon!
   }
 
   function effectiveCharacterVocalUsage(char) {
-    const usage = displayVocalUsage(char?.vocal_usage);
-    if (!(isEnsembleOverrideOn()) || (usage && usage !== 'Non-Singing')) return usage;
-    const ensemble = characters.find(role => String(role.name || '').trim().toLowerCase() === 'ensemble');
-    if (!ensemble || ensemble.id === char?.id) return usage;
-    const ensembleUsage = displayVocalUsage(ensemble.vocal_usage);
-    if (ensembleUsage && ensembleUsage !== 'Non-Singing') return ensembleUsage;
-    return usage;
+    return displayVocalUsage(char?.vocal_usage);
   }
 
   // ── Cycling loading messages ───────────────────────────
