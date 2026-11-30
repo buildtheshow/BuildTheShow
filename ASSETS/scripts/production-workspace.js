@@ -33135,14 +33135,14 @@ See you soon!
   const ROLE_TYPE_CLASSES = {
     'Principal':  '#572e88',
     'Supporting': '#476aaa',
-    'Cameo':      '#ca7ea7',
+    'Cameo':      '#dd8233',
     'Group':      '#74a2b4',
     'Featured':   '#d1523d',
     'Ensemble':   '#769e7b',
   };
 
   function characterRoleHeaderColor(type) {
-    const strength = ({ Featured: 90, Cameo: 67, Group: 67, Ensemble: 67 })[type];
+    const strength = ({ Featured: 90, Cameo: 76, Group: 67, Ensemble: 67 })[type];
     return strength ? `color-mix(in srgb, var(--role-card-color) ${strength}%, black)` : 'var(--role-card-color)';
   }
 
