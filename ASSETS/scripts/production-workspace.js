@@ -30648,6 +30648,9 @@ See you soon!
       sec('actor', true); sec('guardian', true);
       sec('acting', true); sec('vocal', true); sec('dance', true); sec('special_skills', true); sec('previous_experience', true);
       sec('roles', true); sec('conflicts', true); sec('headshot', true);
+      document.querySelectorAll('[data-aud-question]').forEach(input => {
+        input.checked = auditionConfig.question_visibility?.[input.dataset.audQuestion] !== false;
+      });
 
     } else {
       if (linkCard)   linkCard.style.display   = 'none';
@@ -30790,6 +30793,12 @@ See you soon!
       section_special_skills: sec('special_skills'), section_previous_experience: sec('previous_experience'),
       section_roles: sec('roles'), section_conflicts: sec('conflicts'),
       section_headshot: sec('headshot'),
+      question_visibility: {
+        ...auditionConfig.question_visibility,
+        ...Object.fromEntries([...document.querySelectorAll('[data-aud-question]')].map(input => [
+          input.dataset.audQuestion, input.checked,
+        ])),
+      },
     };
     const { error } = await sb.from('audition_configs').update(payload).eq('id', auditionConfig.id);
     if (!error) {

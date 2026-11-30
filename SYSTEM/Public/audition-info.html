@@ -3426,13 +3426,22 @@
       return fmt === 'hybrid';
     }
 
+    function _bkExperienceQuestionsShown(cfg, section) {
+      const fields = {
+        acting: ['acting_level', 'acting_details'],
+        vocal: ['vocal_level', 'vocal_type', 'vocal_details'],
+        dance: ['dance_level', 'dance_styles', 'dance_details'],
+      };
+      return cfg['section_' + section] !== false && fields[section].some(key => cfg.question_visibility?.[key] !== false);
+    }
+
     function _bkStep4Needed() {
       if (!_bkAudConfig) return true;
       const cfg = _bkAudConfig;
       return (cfg.section_headshot   ?? true)
-          || (cfg.section_acting     ?? true)
-          || (cfg.section_vocal      ?? true)
-          || (cfg.section_dance      ?? true)
+          || _bkExperienceQuestionsShown(cfg, 'acting')
+          || _bkExperienceQuestionsShown(cfg, 'vocal')
+          || _bkExperienceQuestionsShown(cfg, 'dance')
           || (cfg.section_special_skills ?? true)
           || (cfg.section_previous_experience ?? true)
           || (cfg.collect_song)
@@ -3913,53 +3922,53 @@
 
       const confidenceOptions = ["I have no experience","I'm starting out","I feel comfortable","I'm confident","I've had professional experience"];
 
-      if (cfg.section_acting ?? true) {
-        html += s4Section('#9fc8e2', `Acting${req()}`, `
-          <div class="bk-form-group">
+      if (_bkExperienceQuestionsShown(cfg, 'acting')) {
+        html += s4Section('#9fc8e2', `Acting${cfg.question_visibility?.acting_level !== false ? req() : ''}`, `
+          ${cfg.question_visibility?.acting_level !== false ? `<div class="bk-form-group">
             <label class="bk-label">How would you describe your acting experience?${req()}</label>
             <select class="bk-input" id="bk-s4-acting-level" onchange="_bkState.acting_level=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${confidenceOptions.map(s=>`<option value="${s}"${_bkState.acting_level===s?' selected':''}>${s}</option>`).join('')}
             </select>
-          </div>
-          <div class="bk-form-group">
+          </div>` : ''}
+          ${cfg.question_visibility?.acting_details !== false ? `<div class="bk-form-group">
             <label class="bk-label">Tell us about your acting background${opt()}</label>
             <textarea class="bk-input" id="bk-s4-acting-details" rows="3" style="resize:vertical;" placeholder="School shows, theatre productions, classes, film, improv, anything you'd like us to know." oninput="_bkState.acting_details=this.value;_bkSaveState();">${esc(_bkState.acting_details)}</textarea>
-          </div>`);
+          </div>` : ''}`);
       }
 
-      if (cfg.section_vocal ?? true) {
-        html += s4Section('#7ac177', `Vocals${req()}`, `
-          <div class="bk-form-group">
+      if (_bkExperienceQuestionsShown(cfg, 'vocal')) {
+        html += s4Section('#7ac177', `Vocals${cfg.question_visibility?.vocal_level !== false ? req() : ''}`, `
+          ${cfg.question_visibility?.vocal_level !== false ? `<div class="bk-form-group">
             <label class="bk-label">How would you describe your vocal experience?${req()}</label>
             <select class="bk-input" id="bk-s4-vocal-level" onchange="_bkState.vocal_level=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${confidenceOptions.map(s=>`<option value="${s}"${_bkState.vocal_level===s?' selected':''}>${s}</option>`).join('')}
             </select>
-          </div>
-          <div class="bk-form-group">
+          </div>` : ''}
+          ${cfg.question_visibility?.vocal_type !== false ? `<div class="bk-form-group">
             <label class="bk-label">Vocal Type${opt()}</label>
             <select class="bk-input" id="bk-s4-vocal-type" onchange="_bkState.vocal_type=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${['Not sure','Soprano','Mezzo-Soprano','Alto','Tenor','Baritone','Bass'].map(s=>`<option value="${s}"${_bkState.vocal_type===s?' selected':''}>${s}</option>`).join('')}
             </select>
-          </div>
-          <div class="bk-form-group">
+          </div>` : ''}
+          ${cfg.question_visibility?.vocal_details !== false ? `<div class="bk-form-group">
             <label class="bk-label">Tell us about your vocal background${opt()}</label>
             <textarea class="bk-input" id="bk-s4-vocal-details" rows="3" style="resize:vertical;" placeholder="Choirs, lessons, solo experience, or any training you've had." oninput="_bkState.vocal_details=this.value;_bkSaveState();">${esc(_bkState.vocal_details)}</textarea>
-          </div>`);
+          </div>` : ''}`);
       }
 
-      if (cfg.section_dance ?? true) {
-        html += s4Section('#f1912c', `Dance${req()}`, `
-          <div class="bk-form-group">
+      if (_bkExperienceQuestionsShown(cfg, 'dance')) {
+        html += s4Section('#f1912c', `Dance${cfg.question_visibility?.dance_level !== false ? req() : ''}`, `
+          ${cfg.question_visibility?.dance_level !== false ? `<div class="bk-form-group">
             <label class="bk-label">How would you describe your dance and movement experience?${req()}</label>
             <select class="bk-input" id="bk-s4-dance-level" onchange="_bkState.dance_level=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${confidenceOptions.map(s=>`<option value="${s}"${_bkState.dance_level===s?' selected':''}>${s}</option>`).join('')}
             </select>
-          </div>
-          <div class="bk-form-group">
+          </div>` : ''}
+          ${cfg.question_visibility?.dance_styles !== false ? `<div class="bk-form-group">
             <label class="bk-label">Dance Styles${opt()}</label>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem 0.75rem;">
               ${['Ballet','Jazz','Tap','Hip Hop','Contemporary','Musical Theatre','Acrobatics / Tumbling','Other'].map(style => `
@@ -3968,11 +3977,11 @@
                   <span>${style}</span>
                 </label>`).join('')}
             </div>
-          </div>
-          <div class="bk-form-group">
+          </div>` : ''}
+          ${cfg.question_visibility?.dance_details !== false ? `<div class="bk-form-group">
             <label class="bk-label">Tell us about your dance and movement background${opt()}</label>
             <textarea class="bk-input" id="bk-s4-dance-details" rows="3" style="resize:vertical;" placeholder="Styles you've trained in, classes, or anything you enjoy doing." oninput="_bkState.dance_details=this.value;_bkSaveState();">${esc(_bkState.dance_details)}</textarea>
-          </div>`);
+          </div>` : ''}`);
       }
 
       const hasSkillsSection = (cfg.section_special_skills ?? true) || (cfg.section_previous_experience ?? true) || cfg.collect_song || cfg.collect_monologue || cfg.collect_skills || cfg.collect_notes;
@@ -4407,9 +4416,9 @@
       _bkAutoSave(4);
       const cfg = _bkAudConfig || {};
       if (!_bkHasValidHeadshotFile() && !_bkState.headshot_url) { _bkErr('A headshot is required. Please upload a JPG, PNG, or WEBP photo before continuing.'); return false; }
-      if ((cfg.section_acting ?? true) && !_bkState.acting_level) { _bkErr('Please select the performer\'s acting experience level.'); return false; }
-      if ((cfg.section_vocal ?? true) && !_bkState.vocal_level) { _bkErr('Please select the performer\'s vocal experience level.'); return false; }
-      if ((cfg.section_dance ?? true) && !_bkState.dance_level) { _bkErr('Please select the performer\'s dance / movement experience level.'); return false; }
+      if ((cfg.section_acting ?? true) && cfg.question_visibility?.acting_level !== false && !_bkState.acting_level) { _bkErr('Please select the performer\'s acting experience level.'); return false; }
+      if ((cfg.section_vocal ?? true) && cfg.question_visibility?.vocal_level !== false && !_bkState.vocal_level) { _bkErr('Please select the performer\'s vocal experience level.'); return false; }
+      if ((cfg.section_dance ?? true) && cfg.question_visibility?.dance_level !== false && !_bkState.dance_level) { _bkErr('Please select the performer\'s dance / movement experience level.'); return false; }
       if ((cfg.section_special_skills ?? true) && !_bkState.special_skills?.trim()) { _bkErr('Please fill in Special Skills (write "None" if not applicable).'); return false; }
       if ((cfg.section_previous_experience ?? true) && !_bkState.previous_experience?.trim()) { _bkErr('Please fill in Previous Experience (write "None" if not applicable).'); return false; }
       if (cfg.collect_song     && !_bkState.song)      { _bkErr('Please enter the performer\'s song / piece.'); return false; }
