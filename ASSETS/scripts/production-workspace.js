@@ -33275,17 +33275,34 @@ See you soon!
 
   const savingCharacterRoleTypes = new Set();
 
+  function rolesMatchingFilters() {
+    return characters.filter(role =>
+      (!charFilterRole || role.role_type === charFilterRole) &&
+      (!charFilterVocal || role.vocal_type === charFilterVocal)
+    );
+  }
+
+  function selectAllFilteredRoles() {
+    if (!charBulkMode) return;
+    rolesMatchingFilters().forEach(role => charSelected.add(role.id));
+    updateBulkBar();
+    renderCharacters();
+  }
+
   function renderCharacters() {
     const el = document.getElementById('characters-list');
     if (!el) return;
+    const filtered = rolesMatchingFilters();
+    const selectAll = document.getElementById('char-select-all');
+    if (selectAll) {
+      selectAll.hidden = !charBulkMode;
+      selectAll.disabled = filtered.every(role => charSelected.has(role.id));
+    }
     if (!characters.length) {
       el.innerHTML = '<div style="text-align:center;padding:3rem;color:rgba(87,46,136,0.5);font-size:0.875rem;">No characters yet. Click "+ Add Character" or import a list of names to get started.</div>';
       return;
     }
     const sort = (document.getElementById('char-sort') || {}).value || 'manual';
-    let filtered = [...characters];
-    if (charFilterRole)  filtered = filtered.filter(c => c.role_type === charFilterRole);
-    if (charFilterVocal) filtered = filtered.filter(c => c.vocal_type === charFilterVocal);
     filtered.sort((a, b) => {
       const ensembleRank = (char) => characterLooksLikeEnsemble(char) ? 0 : 1;
       const rankDiff = ensembleRank(a) - ensembleRank(b);
