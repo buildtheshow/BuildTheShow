@@ -33378,7 +33378,7 @@ See you soon!
             <div class="aud-toggle-track"><div class="aud-toggle-thumb"></div></div>
             <span class="aud-toggle-label">${showPublic ? 'Visible' : 'Hidden'}</span>
           </label>`}
-          ${charBulkMode ? `<span style="font-size:0.72rem;color:rgba(87,46,136,0.5);">${isSelected ? 'Selected' : 'Click to select'}</span>` : ''}
+          ${charBulkMode ? `<span class="char-card-selection-status">${isSelected ? 'Selected' : 'Click to select'}</span>` : ''}
           <div class="char-card-footer-actions">
             ${charBulkMode ? '' : `<button class="char-card-btn" onclick="openEditCharacterModal('${c.id}')" title="Edit">Edit</button>`}
             ${charBulkMode ? '' : `<button class="char-card-btn danger" onclick="deleteCharacter('${c.id}')" title="Delete">✕</button>`}
