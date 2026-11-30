@@ -33466,12 +33466,20 @@ See you soon!
       const options = [...document.getElementById(sourceId).options]
         .filter(option => option.value && !option.hidden)
         .map(option => new Option(option.text, option.value));
-      select.replaceChildren(new Option('Keep existing', ''), new Option('Clear', '__clear__'), ...options);
+      select.replaceChildren(new Option('Choose a value', ''), new Option('Clear for selected roles', '__clear__'), ...options);
     }
-    dialog.querySelector('#char-bulk-skill-options').hidden = true;
-    dialog.querySelector('#char-bulk-edit-error').hidden = true;
+    syncBulkRoleEditFields(form);
     dialog.querySelector('h2').textContent = `Edit ${charSelected.size} selected ${charSelected.size === 1 ? 'role' : 'roles'}`;
     dialog.showModal();
+  }
+
+  function syncBulkRoleEditFields(form) {
+    const chosen = new Set(new FormData(form).getAll('change'));
+    form.querySelectorAll('[data-bulk-field]').forEach(group => {
+      group.hidden = !chosen.has(group.dataset.bulkField);
+    });
+    form.querySelector('[type="submit"]').disabled = !chosen.size;
+    form.querySelector('#char-bulk-edit-error').hidden = true;
   }
 
   async function saveBulkRoleEdit(event) {
@@ -33483,23 +33491,23 @@ See you soon!
     const errorMessage = dialog.querySelector('#char-bulk-edit-error');
     const values = new FormData(form);
     const fields = {};
-    for (const field of ['role_type', 'dancing_strength', 'vocal_type', 'vocal_usage']) {
-      const value = values.get(field);
-      if (value) fields[field] = value === '__clear__' ? null : value;
+    for (const field of values.getAll('change')) {
+      const value = field === 'performance_disciplines' ? values.getAll('skill') : values.get(field);
+      if (!value?.length) {
+        errorMessage.textContent = 'Choose a value for each field you want to change.';
+        errorMessage.hidden = false;
+        return;
+      }
+      fields[field] = value === '__clear__' ? null : value;
     }
-    if (form.querySelector('#char-bulk-skills').value === 'replace') {
-      fields.performance_disciplines = values.getAll('skill');
-    }
-    if (!Object.keys(fields).length) {
-      errorMessage.textContent = 'Choose a change to apply.';
-      errorMessage.hidden = false;
-      return;
-    }
+    if (!Object.keys(fields).length) return;
     const ids = new Set(charSelected);
     errorMessage.hidden = true;
     submit.disabled = true;
     const cancel = form.querySelector('[type="button"]');
     cancel.disabled = true;
+    const controls = [...form.querySelectorAll('input, select')].filter(control => !control.disabled);
+    controls.forEach(control => { control.disabled = true; });
     dialog.oncancel = closeEvent => closeEvent.preventDefault();
     try {
       const { error } = await sb.from('production_characters').update(fields).in('id', [...ids]);
@@ -33515,6 +33523,7 @@ See you soon!
     } finally {
       submit.disabled = false;
       cancel.disabled = false;
+      controls.forEach(control => { control.disabled = false; });
       dialog.oncancel = null;
     }
   }
