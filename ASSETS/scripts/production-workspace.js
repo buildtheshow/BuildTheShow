@@ -33334,7 +33334,7 @@ See you soon!
     const button = document.getElementById('char-collapse-all');
     const collapsed = list.classList.toggle('role-headers-only');
     button.setAttribute('aria-expanded', String(!collapsed));
-    button.textContent = collapsed ? 'Expand all' : 'Collapse all';
+    document.getElementById('char-collapse-label').textContent = collapsed ? 'Expand all' : 'Collapse all';
   }
 
   function selectAllFilteredRoles() {
