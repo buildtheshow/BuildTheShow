@@ -33319,10 +33319,14 @@ See you soon!
     return Boolean(role?.vocal_type || role?.vocal_range || role?.vocal_usage);
   }
 
+  function roleVoiceType(role) {
+    return role.vocal_type || suggestRoleVocalType(role.vocal_range);
+  }
+
   function rolesMatchingVoiceFilter() {
     if (!charFilterVocal) return characters;
     if (charFilterVocal === 'Non-Singing') return characters.filter(role => !roleRequiresSinging(role));
-    return characters.filter(role => role.vocal_type === charFilterVocal);
+    return characters.filter(role => roleVoiceType(role) === charFilterVocal);
   }
 
   function rolesMatchingFilters(voiceMatches = rolesMatchingVoiceFilter()) {
@@ -33397,7 +33401,7 @@ See you soon!
       else if (c.casting_eligibility === 'character_gender') fact('Performer requirements', 'Performers who match the character requirements', 'skills');
       else if (c.casting_eligibility === 'specific') fact('Performer requirements', c.casting_notes || 'See the production’s casting requirements', 'skills');
       if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.map(displayRoleSkill).join(' · '), 'skills');
-      const voiceType = c.vocal_type || suggestRoleVocalType(c.vocal_range);
+      const voiceType = roleVoiceType(c);
       const voiceDetails = [voiceType ? `<span><b>Voice Type:</b> ${esc(voiceType)}</span>` : '', c.vocal_range ? `<span><b>Vocal Range:</b> ${esc(c.vocal_range)}</span>` : '', effectiveUsage ? `<span><b>Vocal Usage:</b> ${esc(effectiveUsage)}</span>` : ''].filter(Boolean);
       if (voiceDetails.length) facts.push(`<div class="char-card-fact char-card-fact--voice" style="--fact-icon-url:url('${esc(roleIcons.voice)}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span class="char-card-fact-voice">${voiceDetails.join(' <span aria-hidden="true">|</span> ')}</span></div>`);
       if (c.dancing_strength && c.dancing_strength !== 'None' && c.dancing_strength !== 'Non-Dancing') fact('Movement', c.dancing_strength, 'movement', movementDescriptions[c.dancing_strength] || '');
