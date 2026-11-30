@@ -4,6 +4,8 @@
 
 - Use the exact assigned brand colour for enabled visibility switch tracks. Do not tint or darken the track.
 - Use the existing Build The Show palette and assigned role colours for branded UI.
+- When a card, key, or other surface represents a role type, use that role type’s current assigned colour. Use the role card’s colour mapping as the source of truth. Changing an assignment or substituting another palette colour requires an explicit request.
+- When asked to put a role and its definition in a coloured box, fill the entire box with the assigned colour and use white text for both the heading and the definition.
 - Use white text on solid brand-colour fills, including card headers. Use a darker shade of the assigned colour when the original shade needs more contrast.
 
 ## Production page headers
