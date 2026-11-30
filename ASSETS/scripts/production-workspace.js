@@ -35457,14 +35457,6 @@ See you soon!
     if (arrow) arrow.textContent = open ? '▼' : '▶';
   }
 
-  function toggleCharRoleKey() {
-    const panel = document.getElementById('char-role-key');
-    const btn = document.getElementById('char-role-key-btn');
-    if (!panel) return;
-    const isOpen = panel.classList.toggle('open');
-    if (btn) btn.textContent = isOpen ? 'Hide Role Type Key' : 'Role Type Key';
-  }
-
   async function saveCharDisplaySettings() {
     const fields = ['role_type','written_as','casting_eligibility','age_range','description','vocal_range','vocal_type','vocal_usage','dancing_strength','performance_disciplines'];
     const vals = {};
