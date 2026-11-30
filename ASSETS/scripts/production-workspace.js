@@ -33285,7 +33285,6 @@ See you soon!
   function selectAllFilteredRoles() {
     if (!charBulkMode) return;
     rolesMatchingFilters().forEach(role => charSelected.add(role.id));
-    updateBulkBar();
     renderCharacters();
   }
 
@@ -33293,9 +33292,9 @@ See you soon!
     const el = document.getElementById('characters-list');
     if (!el) return;
     const filtered = rolesMatchingFilters();
+    updateBulkBar();
     const selectAll = document.getElementById('char-select-all');
     if (selectAll) {
-      selectAll.hidden = !charBulkMode;
       selectAll.disabled = filtered.every(role => charSelected.has(role.id));
     }
     if (!characters.length) {
@@ -33438,20 +33437,16 @@ See you soon!
   function toggleBulkMode() {
     charBulkMode = !charBulkMode;
     charSelected.clear();
-    const btn = document.getElementById('char-bulk-toggle-btn');
-    if (btn) {
-      btn.textContent = charBulkMode ? 'Cancel Select' : 'Select';
-      btn.style.background = charBulkMode ? 'rgba(87,46,136,0.12)' : '';
-    }
-    const bar = document.getElementById('char-bulk-bar');
-    if (bar) bar.classList.remove('visible');
     renderCharacters();
+    const target = charBulkMode
+      ? document.querySelector('#char-bulk-bar button:not(:disabled)')
+      : document.getElementById('char-bulk-toggle-btn');
+    target?.focus({ preventScroll: true });
   }
 
   function toggleSelectChar(id, checked, restoreFocus = false) {
     if (checked) charSelected.add(id);
     else charSelected.delete(id);
-    updateBulkBar();
     renderCharacters();
     if (restoreFocus) document.querySelector(`[data-bulk-role-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   }
@@ -33525,16 +33520,14 @@ See you soon!
   }
 
   function updateBulkBar() {
-    const bar   = document.getElementById('char-bulk-bar');
-    const count = document.getElementById('char-bulk-count');
+    const bar = document.getElementById('char-bulk-bar');
     if (!bar) return;
-    const n = charSelected.size;
-    if (n > 0) {
-      bar.classList.add('visible');
-      if (count) count.textContent = n + ' selected';
-    } else {
-      bar.classList.remove('visible');
-    }
+    bar.classList.toggle('visible', charBulkMode);
+    document.getElementById('char-bulk-toggle-btn').hidden = charBulkMode;
+    document.getElementById('char-bulk-count').textContent = `${charSelected.size} selected`;
+    bar.querySelectorAll('[data-requires-role-selection]').forEach(button => {
+      button.disabled = !charSelected.size;
+    });
   }
 
   async function bulkDeleteChars() {
@@ -33545,10 +33538,6 @@ See you soon!
     characters = characters.filter(c => !charSelected.has(c.id));
     charSelected.clear();
     charBulkMode = false;
-    const btn = document.getElementById('char-bulk-toggle-btn');
-    if (btn) { btn.textContent = 'Select'; btn.style.background = ''; }
-    const bar = document.getElementById('char-bulk-bar');
-    if (bar) bar.classList.remove('visible');
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
   }
 
