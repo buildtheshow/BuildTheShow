@@ -33275,11 +33275,18 @@ See you soon!
 
   const savingCharacterRoleTypes = new Set();
 
+  function roleRequiresSinging(role) {
+    if (Array.isArray(role?.performance_disciplines)) return role.performance_disciplines.includes('Singing');
+    if (role?.vocal_type === 'Non-Singing' || role?.vocal_usage === 'Non-Singing') return false;
+    return Boolean(role?.vocal_type || role?.vocal_range || role?.vocal_usage);
+  }
+
   function rolesMatchingFilters() {
-    return characters.filter(role =>
-      (!charFilterRole || role.role_type === charFilterRole) &&
-      (!charFilterVocal || role.vocal_type === charFilterVocal)
-    );
+    return characters.filter(role => {
+      if (charFilterRole && role.role_type !== charFilterRole) return false;
+      if (charFilterVocal === 'Non-Singing') return !roleRequiresSinging(role);
+      return !charFilterVocal || role.vocal_type === charFilterVocal;
+    });
   }
 
   function selectAllFilteredRoles() {
@@ -34652,7 +34659,7 @@ See you soon!
     document.getElementById('char-casting-notes').value = c?.casting_notes || '';
     toggleCharacterEligibilityNote(savedEligibility);
     const savedSkills = Array.isArray(c?.performance_disciplines) ? [...c.performance_disciplines] : ['Acting'];
-    if (!c?.performance_disciplines?.length && (c?.vocal_type || c?.vocal_range || c?.vocal_usage)) savedSkills.push('Singing');
+    if (!Array.isArray(c?.performance_disciplines) && roleRequiresSinging(c)) savedSkills.push('Singing');
     if (!c?.performance_disciplines?.length && c?.dancing_strength) savedSkills.push('Dance / movement');
     document.querySelectorAll('input[name="char-performance-skill"]').forEach(input => { input.checked = savedSkills.includes(input.value); });
     const agePreset = document.getElementById('char-age-preset');
