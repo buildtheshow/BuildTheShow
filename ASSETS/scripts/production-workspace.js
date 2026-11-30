@@ -33457,6 +33457,13 @@ See you soon!
     const dialog = document.getElementById('char-bulk-edit-dialog');
     const form = dialog.querySelector('form');
     form.reset();
+    const selectedRoles = characters.filter(role => charSelected.has(role.id));
+    const showCurrentValues = (group, values) => {
+      const unique = [...new Set(values)];
+      group.querySelector('.char-bulk-current').textContent = unique.length > 1
+        ? `Varies: ${unique.join(' · ')}`
+        : `Current: ${unique[0] || 'Not set'}`;
+    };
     for (const [field, sourceId] of [
       ['role_type', 'char-role-type'],
       ['dancing_strength', 'char-dancing-strength'],
@@ -33467,19 +33474,32 @@ See you soon!
       const options = [...document.getElementById(sourceId).options]
         .filter(option => option.value && !option.hidden)
         .map(option => new Option(option.text, option.value));
-      select.replaceChildren(new Option('Choose a value', ''), new Option('Clear for selected roles', '__clear__'), ...options);
+      select.replaceChildren(new Option('Leave unchanged', ''), new Option('Clear for selected roles', '__clear__'), ...options);
+      showCurrentValues(select.parentElement, selectedRoles.map(role =>
+        options.find(option => option.value === role[field])?.text || role[field] || 'Not set'
+      ));
     }
+    const skills = form.querySelector('[data-bulk-field="performance_disciplines"]');
+    const choices = skills.querySelector('.char-skill-options');
+    delete choices.dataset.edited;
+    for (const input of choices.querySelectorAll('input')) {
+      const count = selectedRoles.filter(role => role.performance_disciplines?.includes(input.value)).length;
+      input.checked = count === selectedRoles.length;
+      input.indeterminate = count > 0 && count < selectedRoles.length;
+    }
+    showCurrentValues(skills, selectedRoles.map(role => {
+      const names = [...(role.performance_disciplines || [])].sort();
+      return names.length ? names.join(', ').replaceAll(' / ', '/') : 'None';
+    }));
     syncBulkRoleEditFields(form);
     dialog.querySelector('h2').textContent = `Edit ${charSelected.size} selected ${charSelected.size === 1 ? 'role' : 'roles'}`;
     dialog.showModal();
   }
 
   function syncBulkRoleEditFields(form) {
-    const chosen = new Set(new FormData(form).getAll('change'));
-    form.querySelectorAll('[data-bulk-field]').forEach(group => {
-      group.hidden = !chosen.has(group.dataset.bulkField);
-    });
-    form.querySelector('[type="submit"]').disabled = !chosen.size;
+    const changingValue = [...form.querySelectorAll('select')].some(select => select.value);
+    const changingSkills = form.querySelector('.char-skill-options').dataset.edited === 'true';
+    form.querySelector('[type="submit"]').disabled = !changingValue && !changingSkills;
     form.querySelector('#char-bulk-edit-error').hidden = true;
   }
 
@@ -33492,14 +33512,19 @@ See you soon!
     const errorMessage = dialog.querySelector('#char-bulk-edit-error');
     const values = new FormData(form);
     const fields = {};
-    for (const field of values.getAll('change')) {
-      const value = field === 'performance_disciplines' ? values.getAll('skill') : values.get(field);
-      if (!value?.length) {
-        errorMessage.textContent = 'Choose a value for each field you want to change.';
+    for (const field of ['role_type', 'dancing_strength', 'vocal_type', 'vocal_usage']) {
+      const value = values.get(field);
+      if (value) fields[field] = value === '__clear__' ? null : value;
+    }
+    const skills = form.querySelector('.char-skill-options');
+    if (skills.dataset.edited === 'true') {
+      const mixed = [...skills.querySelectorAll('input')].some(input => input.indeterminate);
+      if (mixed) {
+        errorMessage.textContent = 'Choose which mixed skills to include before applying changes.';
         errorMessage.hidden = false;
         return;
       }
-      fields[field] = value === '__clear__' ? null : value;
+      fields.performance_disciplines = values.getAll('skill');
     }
     if (!Object.keys(fields).length) return;
     const ids = new Set(charSelected);
