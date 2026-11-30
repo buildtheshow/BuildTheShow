@@ -33285,12 +33285,22 @@ See you soon!
     return Boolean(role?.vocal_type || role?.vocal_range || role?.vocal_usage);
   }
 
-  function rolesMatchingFilters() {
-    return characters.filter(role => {
-      if (charFilterRole && role.role_type !== charFilterRole) return false;
-      if (charFilterVocal === 'Non-Singing') return !roleRequiresSinging(role);
-      return !charFilterVocal || role.vocal_type === charFilterVocal;
-    });
+  function rolesMatchingVoiceFilter() {
+    if (!charFilterVocal) return characters;
+    if (charFilterVocal === 'Non-Singing') return characters.filter(role => !roleRequiresSinging(role));
+    return characters.filter(role => role.vocal_type === charFilterVocal);
+  }
+
+  function rolesMatchingFilters(voiceMatches = rolesMatchingVoiceFilter()) {
+    return voiceMatches.filter(role => !charFilterRole || role.role_type === charFilterRole);
+  }
+
+  function toggleRoleCardDetails() {
+    const list = document.getElementById('characters-list');
+    const button = document.getElementById('char-collapse-all');
+    const collapsed = list.classList.toggle('role-headers-only');
+    button.setAttribute('aria-expanded', String(!collapsed));
+    button.textContent = collapsed ? 'Expand all' : 'Collapse all';
   }
 
   function selectAllFilteredRoles() {
@@ -33302,7 +33312,15 @@ See you soon!
   function renderCharacters() {
     const el = document.getElementById('characters-list');
     if (!el) return;
-    const filtered = rolesMatchingFilters();
+    const voiceMatches = rolesMatchingVoiceFilter();
+    const counts = new Map();
+    for (const role of voiceMatches) counts.set(role.role_type, (counts.get(role.role_type) || 0) + 1);
+    document.querySelectorAll('#char-filter-row [data-role-count]').forEach(count => {
+      const type = count.dataset.roleCount;
+      count.textContent = type ? (counts.get(type) || 0) : voiceMatches.length;
+    });
+    const filtered = rolesMatchingFilters(voiceMatches);
+    document.getElementById('char-collapse-all').disabled = !filtered.length;
     updateBulkBar();
     const selectAll = document.getElementById('char-select-all');
     if (selectAll) {
@@ -33432,7 +33450,7 @@ See you soon!
 
   function setCharFilterRole(role) {
     charFilterRole = role;
-    ['all','principal','supporting','featured','ensemble','group'].forEach(k => {
+    ['all','principal','supporting','featured','cameo','ensemble','group'].forEach(k => {
       const el = document.getElementById('cfr-' + k);
       if (el) el.classList.toggle('active', (k === 'all' && !role) || k === role.toLowerCase());
     });
