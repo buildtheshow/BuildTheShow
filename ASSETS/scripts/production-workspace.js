@@ -33400,11 +33400,11 @@ See you soon!
         ${factsHTML}
         ${desc}
         <div class="char-card-footer">
-          ${charBulkMode ? '' : `<label class="aud-toggle-wrap" title="Show this role on the public audition page">
+          <label class="aud-toggle-wrap" title="Show this role on the public audition page" onclick="event.stopPropagation()">
             <input type="checkbox" ${showPublic ? 'checked' : ''} onchange="toggleCharPublic('${c.id}', this.checked)" />
             <div class="aud-toggle-track"><div class="aud-toggle-thumb"></div></div>
             <span class="aud-toggle-label">${showPublic ? 'Visible' : 'Hidden'}</span>
-          </label>`}
+          </label>
           ${charBulkMode ? `<span class="char-card-selection-status">${isSelected ? 'Selected' : 'Click to select'}</span>` : ''}
           <div class="char-card-footer-actions">
             ${charBulkMode ? '' : `<button class="char-card-btn" onclick="openEditCharacterModal('${c.id}')" title="Edit">Edit</button>`}
@@ -33641,6 +33641,17 @@ See you soon!
     bar.querySelectorAll('[data-requires-role-selection]').forEach(button => {
       button.disabled = !charSelected.size;
     });
+    const visibility = document.getElementById('char-bulk-visibility');
+    if (visibility) {
+      const selected = characters.filter(role => charSelected.has(role.id));
+      const visibleCount = selected.filter(role => role.show_on_public_page !== false).length;
+      visibility.disabled = !selected.length || savingBulkVisibility;
+      visibility.checked = selected.length > 0 && visibleCount === selected.length;
+      visibility.indeterminate = visibleCount > 0 && !visibility.checked;
+      document.getElementById('char-bulk-visibility-label').textContent = savingBulkVisibility
+        ? 'Saving…'
+        : !selected.length ? 'Visibility' : visibility.indeterminate ? 'Mixed visibility' : visibility.checked ? 'Visible' : 'Hidden';
+    }
   }
 
   async function bulkDeleteChars() {
@@ -33654,22 +33665,23 @@ See you soon!
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
   }
 
-  async function bulkTogglePublicChars() {
-    if (!charSelected.size) return;
+  let savingBulkVisibility = false;
+
+  async function bulkTogglePublicChars(visible) {
+    if (!charSelected.size || savingBulkVisibility) return;
     const ids = [...charSelected];
-    // Determine: if any are private, make all public; if all are public, make all private
-    const allPublic = ids.every(id => {
-      const c = characters.find(x => x.id === id);
-      return c && c.show_on_public_page !== false;
-    });
-    const newVal = !allPublic;
-    const { fields, error } = await persistRoleVisibility(ids, newVal);
-    if (error) {
+    savingBulkVisibility = true;
+    updateBulkBar();
+    try {
+      const { error } = await persistRoleVisibility(ids, visible);
+      if (error) throw error;
+      showToast(visible ? 'Selected roles are visible.' : 'Selected roles are hidden.');
+    } catch (error) {
       showToast('Could not update role visibility.', true);
-      return;
+    } finally {
+      savingBulkVisibility = false;
+      renderCharacters();
     }
-    characters.forEach(c => { if (charSelected.has(c.id)) Object.assign(c, fields); });
-    renderCharacters();
   }
 
   async function duplicateCharacter(id) {
@@ -34617,19 +34629,21 @@ See you soon!
 
   async function persistRoleVisibility(ids, visible) {
     let fields = { show_on_public_page: visible, cast_later: !visible };
-    let { error } = await sb.from('production_characters').update(fields).in('id', ids);
-    if (error?.code === 'PGRST204' && /'cast_later'/i.test(error.message || '')) {
+    const save = () => sb.from('production_characters').update(fields).in('id', ids).select('id');
+    let { data, error } = await save();
+    if ((error?.code === 'PGRST204' || error?.code === '42703') && /\bcast_later\b/i.test(error.message || '')) {
       fields = { show_on_public_page: visible };
-      ({ error } = await sb.from('production_characters').update(fields).in('id', ids));
+      ({ data, error } = await save());
     }
-    return { fields, error };
+    if (error) return { error };
+    const updated = new Set((data || []).map(role => role.id));
+    characters.forEach(role => { if (updated.has(role.id)) Object.assign(role, fields); });
+    return { error: ids.every(id => updated.has(id)) ? null : new Error('Some roles could not be updated.') };
   }
 
   async function toggleCharPublic(id, checked) {
-    const c = characters.find(x => x.id === id);
-    const { fields, error } = await persistRoleVisibility([id], checked);
+    const { error } = await persistRoleVisibility([id], checked);
     if (error) showToast('Could not update role visibility.', true);
-    else if (c) Object.assign(c, fields);
     renderCharacters();
   }
 
