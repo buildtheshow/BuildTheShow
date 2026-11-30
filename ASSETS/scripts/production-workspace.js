@@ -33330,7 +33330,7 @@ See you soon!
       const pronouns = characterPronounLabel(pronounRaw);
       const isSelected = charSelected.has(c.id);
       const bulkCheck  = charBulkMode
-        ? `<input type="checkbox" class="char-card-bulk-check" ${isSelected ? 'checked' : ''} onchange="toggleSelectChar('${c.id}', this.checked)" onclick="event.stopPropagation()" />`
+        ? `<input type="checkbox" class="char-card-bulk-check" data-bulk-role-id="${esc(c.id)}" aria-label="Select ${esc(c.name)}" ${isSelected ? 'checked' : ''} onchange="toggleSelectChar('${c.id}', this.checked, true)" onclick="event.stopPropagation()" />`
         : '';
       const cardClass  = `char-card${isSelected ? ' bulk-selected' : ''}`;
       const cardClick  = charBulkMode ? `onclick="toggleSelectChar('${c.id}', !charSelected.has('${c.id}'))"` : '';
@@ -33349,10 +33349,9 @@ See you soon!
           </select></span>`;
       return `<div class="${cardClass} char-card--public-preview" ${cardClick}
         style="--role-card-color:${roleTypeColor};${charBulkMode ? 'cursor:pointer;' : ''}">
-        ${bulkCheck}
         <div class="char-card-head">
           <div class="char-card-title"><div class="char-card-name">${esc(c.name)}</div>${pronouns ? `<span class="char-card-pronouns">${esc(pronouns)}</span>` : ''}</div>
-          ${roleType}
+          ${charBulkMode ? `<div class="char-card-bulk-controls">${roleType}${bulkCheck}</div>` : roleType}
         </div>
         ${factsHTML}
         ${desc}
@@ -33432,11 +33431,80 @@ See you soon!
     renderCharacters();
   }
 
-  function toggleSelectChar(id, checked) {
+  function toggleSelectChar(id, checked, restoreFocus = false) {
     if (checked) charSelected.add(id);
     else charSelected.delete(id);
     updateBulkBar();
     renderCharacters();
+    if (restoreFocus) document.querySelector(`[data-bulk-role-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+  }
+
+  function openBulkRoleEdit() {
+    if (!charSelected.size) return;
+    const dialog = document.getElementById('char-bulk-edit-dialog');
+    const form = dialog.querySelector('form');
+    form.reset();
+    for (const [field, sourceId] of [
+      ['role_type', 'char-role-type'],
+      ['dancing_strength', 'char-dancing-strength'],
+      ['vocal_type', 'char-vocal'],
+      ['vocal_usage', 'char-vocal-usage'],
+    ]) {
+      const select = form.elements.namedItem(field);
+      const options = [...document.getElementById(sourceId).options]
+        .filter(option => option.value && !option.hidden)
+        .map(option => new Option(option.text, option.value));
+      select.replaceChildren(new Option('Keep existing', ''), new Option('Clear', '__clear__'), ...options);
+    }
+    dialog.querySelector('#char-bulk-skill-options').hidden = true;
+    dialog.querySelector('#char-bulk-edit-error').hidden = true;
+    dialog.querySelector('h2').textContent = `Edit ${charSelected.size} selected ${charSelected.size === 1 ? 'role' : 'roles'}`;
+    dialog.showModal();
+  }
+
+  async function saveBulkRoleEdit(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const submit = form.querySelector('[type="submit"]');
+    if (submit.disabled || !charSelected.size) return;
+    const dialog = form.closest('dialog');
+    const errorMessage = dialog.querySelector('#char-bulk-edit-error');
+    const values = new FormData(form);
+    const fields = {};
+    for (const field of ['role_type', 'dancing_strength', 'vocal_type', 'vocal_usage']) {
+      const value = values.get(field);
+      if (value) fields[field] = value === '__clear__' ? null : value;
+    }
+    if (form.querySelector('#char-bulk-skills').value === 'replace') {
+      fields.performance_disciplines = values.getAll('skill');
+    }
+    if (!Object.keys(fields).length) {
+      errorMessage.textContent = 'Choose a change to apply.';
+      errorMessage.hidden = false;
+      return;
+    }
+    const ids = new Set(charSelected);
+    errorMessage.hidden = true;
+    submit.disabled = true;
+    const cancel = form.querySelector('[type="button"]');
+    cancel.disabled = true;
+    dialog.oncancel = closeEvent => closeEvent.preventDefault();
+    try {
+      const { error } = await sb.from('production_characters').update(fields).in('id', [...ids]);
+      if (error) throw error;
+      characters.forEach(role => { if (ids.has(role.id)) Object.assign(role, fields); });
+      dialog.close();
+      renderCharacters();
+      renderMaterialsList();
+      showToast(`Updated ${ids.size} ${ids.size === 1 ? 'role' : 'roles'}.`);
+    } catch (error) {
+      errorMessage.textContent = 'Could not update selected roles. ' + (error.message || 'Please try again.');
+      errorMessage.hidden = false;
+    } finally {
+      submit.disabled = false;
+      cancel.disabled = false;
+      dialog.oncancel = null;
+    }
   }
 
   function updateBulkBar() {

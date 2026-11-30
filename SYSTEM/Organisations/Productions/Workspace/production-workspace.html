@@ -22129,9 +22129,50 @@
     .char-card--public-preview .aud-toggle-track { background: color-mix(in srgb, var(--role-card-color) 30%, white); }
     .char-card--public-preview .aud-toggle-label { color: #000; }
     .char-card--public-preview.bulk-selected { outline-color: var(--role-card-color); box-shadow: 0 0 0 4px color-mix(in srgb, var(--role-card-color) 20%, transparent); }
-    .char-card--public-preview .char-card-bulk-check { accent-color: var(--role-card-color); }
     .char-card.bulk-selected { outline: 2.5px solid #572e88; box-shadow: 0 0 0 4px rgba(87,46,136,0.15); }
-    .char-card-bulk-check { position: absolute; top: 0.65rem; right: 0.65rem; width: 18px; height: 18px; accent-color: #572e88; cursor: pointer; z-index: 2; }
+    .char-card-bulk-check {
+      appearance: none;
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 22px;
+      height: 22px;
+      margin: 0;
+      border: 2px solid #000;
+      border-radius: 5px;
+      background: #fff;
+      cursor: pointer;
+    }
+    .char-card-bulk-check:checked::before {
+      content: "";
+      width: 5px;
+      height: 10px;
+      border: solid #000;
+      border-width: 0 2px 2px 0;
+      transform: translateY(-1px) rotate(45deg);
+    }
+    .char-card-bulk-check:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    @media (forced-colors: active) {
+      .char-card-bulk-check { appearance: auto; }
+      .char-card-bulk-check::before { display: none; }
+    }
+    .char-card-bulk-controls { display: flex; align-items: center; gap: 0.55rem; flex: none; }
+    .char-bulk-bar { flex-wrap: wrap; }
+    #char-bulk-edit-dialog {
+      width: min(90vw, 510px);
+      max-height: 90vh;
+      padding: 1.15rem;
+      border: 1px solid #572e88;
+      border-radius: 14px;
+      color: #000;
+      background: #fff;
+    }
+    #char-bulk-edit-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+    #char-bulk-edit-dialog form { display: grid; gap: 0.75rem; }
+    #char-bulk-edit-dialog h2 { margin: 0; color: #572e88; font-size: 1.25rem; }
+    #char-bulk-edit-dialog p { margin: 0; font-size: 0.82rem; }
+    .char-bulk-edit-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 0.65rem; }
+    .char-bulk-edit-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
     .char-card-head {
       text-align: center;
       padding-bottom: 0.7rem;
@@ -25765,6 +25806,7 @@
           <!-- Bulk action bar -->
           <div id="char-bulk-bar" class="char-bulk-bar">
             <span class="char-bulk-bar-count" id="char-bulk-count">0 selected</span>
+            <button type="button" class="char-bulk-btn char-bulk-btn-cancel" onclick="openBulkRoleEdit()">Edit selected</button>
             <button class="char-bulk-btn char-bulk-btn-public" onclick="bulkTogglePublicChars()">Toggle Public</button>
             <button class="char-bulk-btn char-bulk-btn-delete" onclick="bulkDeleteChars()">Delete Selected</button>
             <button class="char-bulk-btn char-bulk-btn-cancel" onclick="toggleBulkMode()">Cancel</button>
@@ -27596,6 +27638,48 @@
     </div>
   </div>
 
+<dialog id="char-bulk-edit-dialog" aria-labelledby="char-bulk-edit-title">
+  <form onsubmit="saveBulkRoleEdit(event)">
+    <h2 id="char-bulk-edit-title">Edit selected roles</h2>
+    <p>Fields set to Keep existing stay as they are on each role.</p>
+    <div class="char-bulk-edit-fields">
+      <div>
+        <label class="form-label" for="char-bulk-role-type">Role type</label>
+        <select class="form-select" id="char-bulk-role-type" name="role_type"></select>
+      </div>
+      <div>
+        <label class="form-label" for="char-bulk-movement">Movement requirement</label>
+        <select class="form-select" id="char-bulk-movement" name="dancing_strength"></select>
+      </div>
+      <div>
+        <label class="form-label" for="char-bulk-voice-type">Voice type</label>
+        <select class="form-select" id="char-bulk-voice-type" name="vocal_type"></select>
+      </div>
+      <div>
+        <label class="form-label" for="char-bulk-vocal-usage">Vocal usage</label>
+        <select class="form-select" id="char-bulk-vocal-usage" name="vocal_usage"></select>
+      </div>
+    </div>
+    <div>
+      <label class="form-label" for="char-bulk-skills">Performance skills</label>
+      <select class="form-select" id="char-bulk-skills" onchange="document.getElementById('char-bulk-skill-options').hidden = this.value !== 'replace'">
+        <option value="keep">Keep existing</option>
+        <option value="replace">Set the same skills for all</option>
+      </select>
+      <div id="char-bulk-skill-options" hidden>
+        <label><input type="checkbox" name="skill" value="Acting" /> Acting</label>
+        <label><input type="checkbox" name="skill" value="Singing" /> Singing</label>
+        <label><input type="checkbox" name="skill" value="Dance / movement" /> Dance/movement</label>
+      </div>
+    </div>
+    <p id="char-bulk-edit-error" role="alert" hidden></p>
+    <div class="char-bulk-edit-actions">
+      <button type="button" class="btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+      <button type="submit" class="btn-primary">Save changes</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="add-role-chooser" aria-labelledby="add-role-chooser-title">
   <div class="modal-header">
     <div class="modal-title" id="add-role-chooser-title">Add Role</div>
@@ -28060,7 +28144,7 @@
       }
     };
     window.addEventListener('error', handleWorkspaceError);
-    app.src = '/ASSETS/scripts/production-workspace.js?v=20261130-role-visibility-compatibility';
+    app.src = '/ASSETS/scripts/production-workspace.js?v=20261130-bulk-role-edit';
     app.onload = function () { window.removeEventListener('error', handleWorkspaceError); };
     app.onerror = function () {
       window.removeEventListener('error', handleWorkspaceError);
