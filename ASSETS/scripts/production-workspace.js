@@ -34804,6 +34804,9 @@ See you soon!
     const colonRole = /^\*\*(.+?)(?::\*\*|\*\*\s*:)\s*(.+)$/;
     const listMarker = /^(?:[-*•+]\s+|\d+[.)]\s+)/;
     const isEnsemble = name => /\b(?:ensemble|chorus)(?:\s*\(optional\))?$/i.test(name);
+    const roleTypeFor = label => types.find(type => type.toLowerCase() === label.toLowerCase());
+    const skillFor = label => /^(?:danc(?:e|ing)(?:\s*\/\s*movement)?|movement)$/i.test(label)
+      ? 'Dance / movement' : ['Acting', 'Singing'].find(skill => skill.toLowerCase() === label.toLowerCase());
     const hasSections = lines.some(line => sectionType(line) && (/^\s*(?:\*\*|#)|:\s*$/.test(line)
       || /^(?:principals|satb chorus|chorus|.+ characters?)$/i.test(cleanLine(line))));
     const hasInlineDescriptions = !lines.some(line => line.includes('|'))
@@ -34814,7 +34817,7 @@ See you soon!
     if (hasSections || hasInlineDescriptions || hasColonRoles || hasGroupedList) {
       const roles = [];
       let roleType = null;
-      for (const rawLine of lines) {
+      for (const [lineIndex, rawLine] of lines.entries()) {
         const line = cleanLine(rawLine);
         if (!line || /^\([^)]*\)$/.test(line) || /^\*+\s*non[- ]singing\b/i.test(line)) continue;
         if (/^(?:authors?[’']?\s+notes?|production\s+notes?|casting\s+notes?)\s*:/i.test(plainText(line))) break;
@@ -34839,22 +34842,25 @@ See you soon!
         let index = 1;
         for (; !colon && index < segments.length; index++) {
           const segment = segments[index];
-          const type = types.find(value => value.toLowerCase() === segment.toLowerCase());
+          const type = roleTypeFor(segment);
           if (type && !matchedType) {
             matchedType = type;
             continue;
           }
-          const skills = segment.split(/\s*(?:,|&|\band\b|\+)\s*/i).map(skill => {
-            if (/^(?:danc(?:e|ing)(?:\s*\/\s*movement)?|movement)$/i.test(skill)) return 'Dance / movement';
-            return ['Acting', 'Singing'].find(value => value.toLowerCase() === skill.toLowerCase());
-          });
+          const skills = segment.split(/\s*(?:,|&|\band\b|\+)\s*/i).map(skillFor);
           if (!skills.every(Boolean)) break;
           skills.forEach(skill => disciplines.add(skill));
         }
+        const remaining = segments.slice(index);
+        const needsReview = !colon && (remaining.some(segment => roleTypeFor(segment) || skillFor(segment))
+          || (segments.length > 2 && remaining.length > 1
+            && /^[\p{L}\p{N} /&+,]+$/u.test(remaining[0]) && remaining[0].split(' ').length <= 3));
+        const reviewLine = needsReview ? { reviewLine: lineIndex + 1 } : {};
         if (matchedType || disciplines.size) {
           // Keep the description's punctuation by slicing from the first prose segment.
           const start = separators[index - 1];
           roles.push({
+            ...reviewLine,
             name: segments[0], role_type: matchedType || roleType,
             performance_disciplines: [...disciplines],
             description: start ? cleanEntry.slice(start.index + start[0].length) : null,
@@ -34883,6 +34889,7 @@ See you soon!
           const numberedPair = entry.match(/\b(\d+)\s*&\s*(\d+)$/);
           roles.push({
             name: prefix ? prefix[2] : entry,
+            ...reviewLine,
             role_type: isEnsemble(entry) ? 'Ensemble' : roleType,
             description,
             performer_count: Math.max(1, prefix ? Number(prefix[1]) : numberedPair ? 2 : 1),
@@ -35046,7 +35053,14 @@ See you soon!
         fields.append(label);
       }
       disclosure.append(summary, fields);
-      body.append(facts, pronounField, disclosure);
+      body.append(facts);
+      if (role.reviewLine) {
+        const warning = document.createElement('p');
+        warning.className = 'role-import-warning';
+        warning.textContent = `Check line ${role.reviewLine}. Part of the description may be a role type or skill.`;
+        body.append(warning);
+      }
+      body.append(pronounField, disclosure);
       item.append(header, body);
       refreshRow();
       preview.append(item);
@@ -35072,7 +35086,7 @@ See you soon!
       return;
     }
     const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
-    const rows = roles.map((role, index) => ({
+    const rows = roles.map(({ reviewLine, ...role }, index) => ({
       performer_count: 1, ...role, production_id: prodId, show_on_form: true,
       performance_disciplines: [...new Set(['Acting', ...(role.performance_disciplines || [])])],
       show_on_public_page: true, sort_order: firstOrder + index,
