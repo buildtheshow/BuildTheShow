@@ -33333,6 +33333,15 @@ See you soon!
     return voiceMatches.filter(role => !charFilterRole || role.role_type === charFilterRole);
   }
 
+  function toggleRoleTypeKey(event) {
+    event.preventDefault();
+    const card = event.currentTarget.closest('details');
+    const open = !card.open;
+    card.closest('.char-role-key-grid').querySelectorAll('.char-role-key-card').forEach(tile => {
+      tile.open = open;
+    });
+  }
+
   function toggleRoleCardDetails() {
     const list = document.getElementById('characters-list');
     const button = document.getElementById('char-collapse-all');
