@@ -34495,7 +34495,6 @@ See you soon!
     toggleCharAgeRange();
     document.getElementById('char-description').value      = c?.description || '';
     document.getElementById('char-vocal').value            = c?.vocal_type || '';
-    delete document.getElementById('char-vocal').dataset.rangeSuggestion;
     document.getElementById('char-vocal-suggestion').textContent = '';
     document.getElementById('char-vocal-range').value      = c?.vocal_range || '';
     if (savedSkills.includes('Singing')) suggestCharacterVocalType();
@@ -34728,12 +34727,9 @@ See you soon!
     const select = document.getElementById('char-vocal');
     const hint = document.getElementById('char-vocal-suggestion');
     hint.textContent = '';
-    if (select.value && select.value !== select.dataset.rangeSuggestion) return;
+    if (select.value) return;
     const type = suggestRoleVocalType(document.getElementById('char-vocal-range').value);
-    select.value = type || '';
-    delete select.dataset.rangeSuggestion;
     if (!type) return;
-    select.dataset.rangeSuggestion = type;
     hint.textContent = `Suggested ${type} · Reference range ${ROLE_VOCAL_TESSITURAS[type]}`;
   }
 
