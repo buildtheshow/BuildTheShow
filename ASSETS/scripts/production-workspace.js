@@ -33340,7 +33340,7 @@ See you soon!
       const roleMarker = c.role_type
         ? `<span class="char-card-role-marker" style="--role-marker-color:${roleTypeColor}" aria-hidden="true"></span>` : '';
       const roleType = charBulkMode
-        ? (c.role_type ? `<span class="char-card-role-badge is-assigned">${roleMarker}${esc(c.role_type)}</span>` : '')
+        ? (c.role_type ? `<span class="char-card-role-badge is-assigned">${roleMarker}<span class="char-card-bulk-role-label">${esc(c.role_type)}</span></span>` : '')
         : `<span class="char-card-role-badge${c.role_type ? ' is-assigned' : ''}">${roleMarker}
           <select class="char-card-role-select" data-character-role-type="${esc(c.id)}"
             aria-label="Role type for ${esc(c.name)}" onchange="setCharacterRoleType(this)"${savingCharacterRoleTypes.has(c.id) ? ' disabled' : ''}>
