@@ -33459,10 +33459,11 @@ See you soon!
     form.reset();
     const selectedRoles = characters.filter(role => charSelected.has(role.id));
     const showCurrentValues = (group, values) => {
-      const unique = [...new Set(values)];
-      group.querySelector('.char-bulk-current').textContent = unique.length > 1
-        ? `Varies: ${unique.join(' · ')}`
-        : `Current: ${unique[0] || 'Not set'}`;
+      const counts = new Map();
+      for (const value of values) counts.set(value, (counts.get(value) || 0) + 1);
+      group.querySelector('.char-bulk-current').textContent = counts.size > 1
+        ? `Varies: ${[...counts].map(([value, count]) => `${value} (${count})`).join(' · ')}`
+        : `Current: ${counts.keys().next().value || 'Not set'}`;
     };
     for (const [field, sourceId] of [
       ['role_type', 'char-role-type'],
@@ -33470,12 +33471,27 @@ See you soon!
       ['vocal_type', 'char-vocal'],
       ['vocal_usage', 'char-vocal-usage'],
     ]) {
-      const select = form.elements.namedItem(field);
+      const group = form.querySelector(`[data-bulk-field="${field}"]`);
+      const choices = group.querySelector('.char-bulk-value-options');
       const options = [...document.getElementById(sourceId).options]
-        .filter(option => option.value && !option.hidden)
-        .map(option => new Option(option.text, option.value));
-      select.replaceChildren(new Option('Leave unchanged', ''), new Option('Clear for selected roles', '__clear__'), ...options);
-      showCurrentValues(select.parentElement, selectedRoles.map(role =>
+        .filter(option => option.value && !option.hidden);
+      choices.replaceChildren();
+      for (const [text, value] of [
+        ['Leave unchanged', ''],
+        ...options.map(option => [option.text, option.value]),
+        ['Clear', '__clear__'],
+      ]) {
+        const label = document.createElement('label');
+        label.className = 'char-disp-check';
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = field;
+        input.value = value;
+        input.checked = value === '';
+        label.append(input, text);
+        choices.append(label);
+      }
+      showCurrentValues(group, selectedRoles.map(role =>
         options.find(option => option.value === role[field])?.text || role[field] || 'Not set'
       ));
     }
@@ -33497,7 +33513,7 @@ See you soon!
   }
 
   function syncBulkRoleEditFields(form) {
-    const changingValue = [...form.querySelectorAll('select')].some(select => select.value);
+    const changingValue = [...form.querySelectorAll('input[type="radio"]:checked')].some(input => input.value);
     const changingSkills = form.querySelector('.char-skill-options').dataset.edited === 'true';
     form.querySelector('[type="submit"]').disabled = !changingValue && !changingSkills;
     form.querySelector('#char-bulk-edit-error').hidden = true;
