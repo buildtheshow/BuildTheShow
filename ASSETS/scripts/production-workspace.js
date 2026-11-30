@@ -33137,13 +33137,12 @@ See you soon!
     'Supporting': '#476aaa',
     'Cameo':      '#ca7ea7',
     'Group':      '#74a2b4',
-    'Featured':   '#efab45',
+    'Featured':   '#d1523d',
     'Ensemble':   '#769e7b',
   };
 
   function characterRoleHeaderColor(type) {
-    if (type === 'Featured') return ROLE_TYPE_CLASSES.Principal;
-    const strength = ({ Cameo: 67, Group: 67, Ensemble: 67 })[type];
+    const strength = ({ Featured: 90, Cameo: 67, Group: 67, Ensemble: 67 })[type];
     return strength ? `color-mix(in srgb, var(--role-card-color) ${strength}%, black)` : 'var(--role-card-color)';
   }
 
@@ -33347,7 +33346,7 @@ See you soon!
             ${roleTypes.map(type => `<option value="${esc(type)}"${type === c.role_type ? ' selected' : ''}>${esc(type)}</option>`).join('')}
           </select></span>`;
       return `<div class="${cardClass} char-card--public-preview" ${cardClick}
-        style="--role-card-color:${roleTypeColor};--role-card-header-color:${roleHeaderColor};${c.role_type === 'Featured' ? `--role-card-accent-ink:${roleHeaderColor};` : ''}${charBulkMode ? 'cursor:pointer;' : ''}">
+        style="--role-card-color:${roleTypeColor};--role-card-header-color:${roleHeaderColor};${charBulkMode ? 'cursor:pointer;' : ''}">
         ${bulkCheck}
         <div class="char-card-head">
           <div class="char-card-title"><div class="char-card-name">${esc(c.name)}</div>${pronouns ? `<span class="char-card-pronouns">${esc(pronouns)}</span>` : ''}</div>
