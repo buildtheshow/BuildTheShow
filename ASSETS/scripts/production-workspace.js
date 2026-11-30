@@ -33691,6 +33691,15 @@ See you soon!
         ? 'Saving…'
         : !selected.length ? 'Visibility' : visibility.indeterminate ? 'Mixed visibility' : visibility.checked ? 'Visible' : 'Hidden';
     }
+    const ensemble = document.getElementById('char-bulk-ensemble');
+    const eligible = selectedRolesForEnsembleCasting();
+    const enabled = eligible.filter(role => role.also_cast_in_ensemble).length;
+    ensemble.checked = eligible.length > 0 && enabled === eligible.length;
+    ensemble.indeterminate = enabled > 0 && !ensemble.checked;
+    ensemble.disabled = !eligible.length || savingBulkEnsemble;
+    document.getElementById('char-bulk-ensemble-label').textContent = savingBulkEnsemble
+      ? 'Saving Ensemble…'
+      : ensemble.indeterminate ? 'Also cast in Ensemble (mixed)' : 'Also cast in Ensemble';
   }
 
   async function bulkDeleteChars() {
@@ -33702,6 +33711,34 @@ See you soon!
     charSelected.clear();
     charBulkMode = false;
     renderCharacters(); renderMaterialsList(); updateCharInnerCount();
+  }
+
+  let savingBulkEnsemble = false;
+
+  function selectedRolesForEnsembleCasting() {
+    return characters.filter(role => charSelected.has(role.id) && !characterLooksLikeEnsemble(role));
+  }
+
+  async function bulkSetEnsembleCasting(enabled) {
+    const roles = selectedRolesForEnsembleCasting();
+    if (!roles.length || savingBulkEnsemble) return;
+    savingBulkEnsemble = true;
+    updateBulkBar();
+    try {
+      const { data, error } = await sb.from('production_characters')
+        .update({ also_cast_in_ensemble: enabled })
+        .eq('production_id', prodId).in('id', roles.map(role => role.id)).select('id');
+      if (error) throw error;
+      const updated = new Set((data || []).map(role => role.id));
+      roles.forEach(role => { if (updated.has(role.id)) role.also_cast_in_ensemble = enabled; });
+      if (updated.size !== roles.length) throw new Error('Some roles could not be updated.');
+      showToast(enabled ? 'Selected roles will also be cast in Ensemble.' : 'Removed additional Ensemble casting from selected roles.');
+    } catch (error) {
+      showToast('Could not update Ensemble casting for all selected roles.', true);
+    } finally {
+      savingBulkEnsemble = false;
+      renderCharacters();
+    }
   }
 
   let savingBulkVisibility = false;
