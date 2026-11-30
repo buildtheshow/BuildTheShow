@@ -35449,14 +35449,6 @@ See you soon!
     showToast(`Added ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}.`);
   }
 
-  function toggleCharDisplaySettings() {
-    const panel = document.getElementById('char-display-settings');
-    const arrow = document.getElementById('char-display-arrow');
-    const open = panel.style.display === 'none';
-    panel.style.display = open ? 'block' : 'none';
-    if (arrow) arrow.textContent = open ? '▼' : '▶';
-  }
-
   async function saveCharDisplaySettings() {
     const fields = ['role_type','written_as','casting_eligibility','age_range','description','vocal_range','vocal_type','vocal_usage','dancing_strength','performance_disciplines'];
     const vals = {};
