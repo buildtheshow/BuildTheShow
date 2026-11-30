@@ -33295,6 +33295,7 @@ See you soon!
     updateBulkBar();
     const selectAll = document.getElementById('char-select-all');
     if (selectAll) {
+      selectAll.textContent = charFilterRole || charFilterVocal ? 'Select all shown' : 'Select all';
       selectAll.disabled = filtered.every(role => charSelected.has(role.id));
     }
     if (!characters.length) {
@@ -33532,7 +33533,7 @@ See you soon!
     const bar = document.getElementById('char-bulk-bar');
     if (!bar) return;
     bar.classList.toggle('visible', charBulkMode);
-    document.getElementById('char-bulk-toggle-btn').hidden = charBulkMode;
+    document.getElementById('char-standard-controls').hidden = charBulkMode;
     document.getElementById('char-bulk-count').textContent = `${charSelected.size} selected`;
     bar.querySelectorAll('[data-requires-role-selection]').forEach(button => {
       button.disabled = !charSelected.size;

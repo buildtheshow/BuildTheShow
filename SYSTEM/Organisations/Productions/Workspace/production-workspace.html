@@ -22455,7 +22455,7 @@
     .char-toolbar { display: grid; gap: 0.55rem; margin-bottom: 0.85rem; }
     .char-toolbar-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.55rem 0.85rem; }
     .char-toolbar-actions, #char-filter-row, .char-toolbar-selects { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
-    #char-bulk-toggle-btn[hidden] { display: none; }
+    #char-standard-controls[hidden] { display: none; }
     .char-toolbar-actions button { font-size: 0.78rem; padding: 0.4rem 0.75rem; }
     .char-toolbar-ensemble, .char-toolbar-selects label { font-size: 0.76rem; font-weight: 700; color: #4a3d6b; }
     .char-toolbar-ensemble { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
@@ -22524,13 +22524,18 @@
     }
     .char-bulk-bar {
       display: none;
-      position: sticky;
+      position: fixed;
       top: max(0.5rem, env(safe-area-inset-top, 0px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100vw - 1rem);
+      box-sizing: border-box;
+      justify-content: center;
       z-index: 50;
       align-items: center;
       flex-wrap: wrap;
       gap: 0.5rem;
-      margin-bottom: 0.75rem;
       padding: 0.65rem 1rem;
       border: 1px solid rgba(87,46,136,0.24);
       border-radius: 12px;
@@ -22539,7 +22544,7 @@
       box-shadow: 0 4px 20px rgba(87,46,136,0.15);
     }
     .char-bulk-bar.visible { display: flex; }
-    .char-bulk-bar-count { flex: 1; font-size: 0.84rem; font-weight: 700; }
+    .char-bulk-bar-count { flex: none; margin-inline-end: 0.25rem; font-size: 0.84rem; font-weight: 700; }
     .char-bulk-btn {
       padding: 0.35rem 0.85rem;
       border: 1.5px solid rgba(87,46,136,0.24);
@@ -25723,110 +25728,112 @@
         <!-- Characters inner -->
         <div id="aud-inner-characters" class="aud-inner" style="display:none;">
 
-          <p class="char-toolbar-help">Use Visible on each role to control what appears on the public audition page.</p>
+          <div id="char-standard-controls">
+            <p class="char-toolbar-help">Use Visible on each role to control what appears on the public audition page.</p>
 
-          <div class="char-toolbar">
-            <div class="char-toolbar-row">
-              <div class="char-toolbar-actions">
-                <button class="btn-primary" onclick="openAddCharacterModal()">+ Add Character</button>
-                <button id="char-bulk-toggle-btn" class="btn-secondary" onclick="toggleBulkMode()">Select</button>
-                <button class="btn-secondary" id="char-role-key-btn" onclick="toggleCharRoleKey()">Role Type Key</button>
+            <div class="char-toolbar">
+              <div class="char-toolbar-row">
+                <div class="char-toolbar-actions">
+                  <button class="btn-primary" onclick="openAddCharacterModal()">+ Add Character</button>
+                  <button id="char-bulk-toggle-btn" class="btn-secondary" onclick="toggleBulkMode()">Select</button>
+                  <button class="btn-secondary" id="char-role-key-btn" onclick="toggleCharRoleKey()">Role Type Key</button>
+                </div>
+                <label class="char-toolbar-ensemble" title="Roles with blank or Non-Singing Vocal Usage inherit the Ensemble role’s Vocal Usage when set">
+                  <input type="checkbox" id="ensemble-override-cb" onchange="toggleEnsembleOverride(this.checked)" />
+                  Everyone in Ensemble
+                </label>
               </div>
-              <label class="char-toolbar-ensemble" title="Roles with blank or Non-Singing Vocal Usage inherit the Ensemble role’s Vocal Usage when set">
-                <input type="checkbox" id="ensemble-override-cb" onchange="toggleEnsembleOverride(this.checked)" />
-                Everyone in Ensemble
-              </label>
-            </div>
 
-            <div class="char-toolbar-row char-toolbar-filters">
-              <div id="char-filter-row" role="group" aria-label="Filter by role type">
-                <button class="char-filter-pill active" id="cfr-all" onclick="setCharFilterRole('')">All</button>
-                <button class="char-filter-pill" id="cfr-principal" onclick="setCharFilterRole('Principal')">Principal</button>
-                <button class="char-filter-pill" id="cfr-supporting" onclick="setCharFilterRole('Supporting')">Supporting</button>
-                <button class="char-filter-pill" id="cfr-featured" onclick="setCharFilterRole('Featured')">Featured</button>
-                <button class="char-filter-pill" id="cfr-cameo" onclick="setCharFilterRole('Cameo')">Cameo</button>
-                <button class="char-filter-pill" id="cfr-ensemble" onclick="setCharFilterRole('Ensemble')">Ensemble</button>
-                <button class="char-filter-pill" id="cfr-group" onclick="setCharFilterRole('Group')">Group</button>
-              </div>
-              <div class="char-toolbar-selects">
-                <select id="char-filter-vocal" aria-label="Filter by voice type" onchange="setCharFilterVocal(this.value)">
-                  <option value="">All Voices</option>
-                  <option value="Soprano">Soprano</option>
-                  <option value="Mezzo-Soprano">Mezzo-Soprano</option>
-                  <option value="Alto">Alto</option>
-                  <option value="Tenor">Tenor</option>
-                  <option value="Baritone">Baritone</option>
-                  <option value="Bass">Bass</option>
-                  <option value="Non-Singing">Non-Singing</option>
-                </select>
-                <label for="char-sort">Sort</label>
-                <select id="char-sort" onchange="renderCharacters()">
-                  <option value="manual">Manual</option>
-                  <option value="name">Name</option>
-                  <option value="role_type">Role Type</option>
-                  <option value="vocal_type">Vocal Type</option>
-                  <option value="vocal_usage">Vocal Usage</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div class="char-role-key" id="char-role-key">
-            <div class="char-role-key-grid">
-              <div class="char-role-key-card" style="--role-key-color:#572e88;">
-                <div class="char-role-key-title"><span class="char-role-key-dot"></span>Principal</div>
-                <div class="char-role-key-body">
-                  A main character who the story is about or whose actions drive the story.
+              <div class="char-toolbar-row char-toolbar-filters">
+                <div id="char-filter-row" role="group" aria-label="Filter by role type">
+                  <button class="char-filter-pill active" id="cfr-all" onclick="setCharFilterRole('')">All</button>
+                  <button class="char-filter-pill" id="cfr-principal" onclick="setCharFilterRole('Principal')">Principal</button>
+                  <button class="char-filter-pill" id="cfr-supporting" onclick="setCharFilterRole('Supporting')">Supporting</button>
+                  <button class="char-filter-pill" id="cfr-featured" onclick="setCharFilterRole('Featured')">Featured</button>
+                  <button class="char-filter-pill" id="cfr-cameo" onclick="setCharFilterRole('Cameo')">Cameo</button>
+                  <button class="char-filter-pill" id="cfr-ensemble" onclick="setCharFilterRole('Ensemble')">Ensemble</button>
+                  <button class="char-filter-pill" id="cfr-group" onclick="setCharFilterRole('Group')">Group</button>
                 </div>
-              </div>
-              <div class="char-role-key-card" style="--role-key-color:#476aaa;">
-                <div class="char-role-key-title"><span class="char-role-key-dot"></span>Supporting</div>
-                <div class="char-role-key-body">
-                  A character who plays a significant part in the story but isn't one of the main characters.
-                </div>
-              </div>
-              <div class="char-role-key-card" style="--role-key-color:#d1523d;">
-                <div class="char-role-key-title"><span class="char-role-key-dot"></span>Featured</div>
-                <div class="char-role-key-body">
-                  A smaller role with individual performance responsibilities beyond the general ensemble, often appearing in multiple scenes or musical numbers.
-                </div>
-              </div>
-              <div class="char-role-key-card" style="--role-key-color:#dd8233;">
-                <div class="char-role-key-title"><span class="char-role-key-dot"></span>Cameo</div>
-                <div class="char-role-key-body">
-                  A brief, self-contained role that appears for a specific purpose, which may include dialogue, solo singing, dancing or comedy.
-                </div>
-              </div>
-              <div class="char-role-key-card" style="--role-key-color:#769e7b;">
-                <div class="char-role-key-title"><span class="char-role-key-dot"></span>Ensemble</div>
-                <div class="char-role-key-body">
-                  A performer who takes part in group scenes, songs or dances and may play several different characters.
+                <div class="char-toolbar-selects">
+                  <select id="char-filter-vocal" aria-label="Filter by voice type" onchange="setCharFilterVocal(this.value)">
+                    <option value="">All Voices</option>
+                    <option value="Soprano">Soprano</option>
+                    <option value="Mezzo-Soprano">Mezzo-Soprano</option>
+                    <option value="Alto">Alto</option>
+                    <option value="Tenor">Tenor</option>
+                    <option value="Baritone">Baritone</option>
+                    <option value="Bass">Bass</option>
+                    <option value="Non-Singing">Non-Singing</option>
+                  </select>
+                  <label for="char-sort">Sort</label>
+                  <select id="char-sort" onchange="renderCharacters()">
+                    <option value="manual">Manual</option>
+                    <option value="name">Name</option>
+                    <option value="role_type">Role Type</option>
+                    <option value="vocal_type">Vocal Type</option>
+                    <option value="vocal_usage">Vocal Usage</option>
+                  </select>
                 </div>
               </div>
             </div>
-          </div>
 
-          <!-- Display Settings -->
-          <div style="margin-bottom:1.1rem;">
-            <button onclick="toggleCharDisplaySettings()" id="char-display-toggle-btn" style="background:none;border:none;cursor:pointer;font-family: var(--bts-font);font-size:0.8rem;font-weight:700;color:#572e88;padding:0;display:flex;align-items:center;gap:0.4rem;">
-              <span id="char-display-arrow">▶</span> Display Settings <span style="font-size:0.72rem;font-weight:400;color:rgba(87,46,136,0.5);">(what shows on the public page)</span>
-            </button>
-            <div id="char-display-settings" style="display:none;margin-top:0.75rem;background:rgba(87,46,136,0.03);border:1.5px solid rgba(87,46,136,0.12);border-radius:10px;padding:1rem 1.25rem;">
-              <h3 class="char-display-heading" id="char-display-heading">Details on the public audition page</h3>
-              <div class="char-display-options" role="group" aria-labelledby="char-display-heading">
-                <label class="char-disp-check"><input type="checkbox" id="cd-name" checked disabled /><span>Name</span> <small>Always shown</small></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-role_type" checked /><span>Role Type</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-written_as" checked /><span>Character pronouns</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-casting_eligibility" checked /><span>Performer requirements</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-performance_disciplines" checked /><span>Performance skills</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-age_range" checked /><span>Age Range</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-description" checked /><span>Description</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-vocal_range" /><span>Vocal Range</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-vocal_type" checked /><span>Vocal Type</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-vocal_usage" checked /><span>Vocal Usage</span></label>
-                <label class="char-disp-check"><input type="checkbox" id="cd-dancing_strength" /><span>Movement Requirement</span></label>
+            <div class="char-role-key" id="char-role-key">
+              <div class="char-role-key-grid">
+                <div class="char-role-key-card" style="--role-key-color:#572e88;">
+                  <div class="char-role-key-title"><span class="char-role-key-dot"></span>Principal</div>
+                  <div class="char-role-key-body">
+                    A main character who the story is about or whose actions drive the story.
+                  </div>
+                </div>
+                <div class="char-role-key-card" style="--role-key-color:#476aaa;">
+                  <div class="char-role-key-title"><span class="char-role-key-dot"></span>Supporting</div>
+                  <div class="char-role-key-body">
+                    A character who plays a significant part in the story but isn't one of the main characters.
+                  </div>
+                </div>
+                <div class="char-role-key-card" style="--role-key-color:#d1523d;">
+                  <div class="char-role-key-title"><span class="char-role-key-dot"></span>Featured</div>
+                  <div class="char-role-key-body">
+                    A smaller role with individual performance responsibilities beyond the general ensemble, often appearing in multiple scenes or musical numbers.
+                  </div>
+                </div>
+                <div class="char-role-key-card" style="--role-key-color:#dd8233;">
+                  <div class="char-role-key-title"><span class="char-role-key-dot"></span>Cameo</div>
+                  <div class="char-role-key-body">
+                    A brief, self-contained role that appears for a specific purpose, which may include dialogue, solo singing, dancing or comedy.
+                  </div>
+                </div>
+                <div class="char-role-key-card" style="--role-key-color:#769e7b;">
+                  <div class="char-role-key-title"><span class="char-role-key-dot"></span>Ensemble</div>
+                  <div class="char-role-key-body">
+                    A performer who takes part in group scenes, songs or dances and may play several different characters.
+                  </div>
+                </div>
               </div>
-              <button class="btn-secondary" onclick="saveCharDisplaySettings()" style="margin-top:0.85rem;font-size:0.78rem;padding:0.35rem 0.85rem;">Save Display Settings</button>
+            </div>
+
+            <!-- Display Settings -->
+            <div style="margin-bottom:1.1rem;">
+              <button onclick="toggleCharDisplaySettings()" id="char-display-toggle-btn" style="background:none;border:none;cursor:pointer;font-family: var(--bts-font);font-size:0.8rem;font-weight:700;color:#572e88;padding:0;display:flex;align-items:center;gap:0.4rem;">
+                <span id="char-display-arrow">▶</span> Display Settings <span style="font-size:0.72rem;font-weight:400;color:rgba(87,46,136,0.5);">(what shows on the public page)</span>
+              </button>
+              <div id="char-display-settings" style="display:none;margin-top:0.75rem;background:rgba(87,46,136,0.03);border:1.5px solid rgba(87,46,136,0.12);border-radius:10px;padding:1rem 1.25rem;">
+                <h3 class="char-display-heading" id="char-display-heading">Details on the public audition page</h3>
+                <div class="char-display-options" role="group" aria-labelledby="char-display-heading">
+                  <label class="char-disp-check"><input type="checkbox" id="cd-name" checked disabled /><span>Name</span> <small>Always shown</small></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-role_type" checked /><span>Role Type</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-written_as" checked /><span>Character pronouns</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-casting_eligibility" checked /><span>Performer requirements</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-performance_disciplines" checked /><span>Performance skills</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-age_range" checked /><span>Age Range</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-description" checked /><span>Description</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-vocal_range" /><span>Vocal Range</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-vocal_type" checked /><span>Vocal Type</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-vocal_usage" checked /><span>Vocal Usage</span></label>
+                  <label class="char-disp-check"><input type="checkbox" id="cd-dancing_strength" /><span>Movement Requirement</span></label>
+                </div>
+                <button class="btn-secondary" onclick="saveCharDisplaySettings()" style="margin-top:0.85rem;font-size:0.78rem;padding:0.35rem 0.85rem;">Save Display Settings</button>
+              </div>
             </div>
           </div>
 
@@ -28182,7 +28189,7 @@
       }
     };
     window.addEventListener('error', handleWorkspaceError);
-    app.src = '/ASSETS/scripts/production-workspace.js?v=20261130-bulk-edit-field-picker';
+    app.src = '/ASSETS/scripts/production-workspace.js?v=20261130-floating-role-selection';
     app.onload = function () { window.removeEventListener('error', handleWorkspaceError); };
     app.onerror = function () {
       window.removeEventListener('error', handleWorkspaceError);
