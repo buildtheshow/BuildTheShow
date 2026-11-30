@@ -33351,7 +33351,7 @@ See you soon!
     for (const role of voiceMatches) counts.set(role.role_type, (counts.get(role.role_type) || 0) + 1);
     document.querySelectorAll('#char-filter-row [data-role-count]').forEach(count => {
       const type = count.dataset.roleCount;
-      count.textContent = type ? (counts.get(type) || 0) : voiceMatches.length;
+      count.textContent = `(${type ? (counts.get(type) || 0) : voiceMatches.length})`;
     });
     const filtered = rolesMatchingFilters(voiceMatches);
     document.getElementById('char-collapse-all').disabled = !filtered.length;
