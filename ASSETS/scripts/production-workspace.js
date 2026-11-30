@@ -33308,18 +33308,18 @@ See you soon!
       const roleIcons = { person: iconPath('Performer.svg'), voice: iconPath('script-music-songs.svg'), movement: iconPath('Choreography.svg'), skills: iconPath('Auditions.svg') };
       const movementDescriptions = { 'No Movement': 'No planned dance or movement beyond everyday stage directions.', 'Light Movement': 'Simple, occasional movement.', 'Moderate Movement': 'Regular movement or simple choreography.', 'Strong Movement': 'Frequent or physically demanding movement.', 'Dance Required': 'Choreography is a core part of the role.', 'No Dance': 'No planned choreography.', 'Beginner Friendly': 'Simple, guided movement.', 'Performer Level': 'Regular choreography.', 'Dance-Focused': 'Frequent choreography requiring strong dance ability.' };
       const facts = [];
-      const fact = (label, value, icon, color, note = '') => {
+      const fact = (label, value, icon, note = '') => {
         if (!value) return;
-        facts.push(`<div class="char-card-fact" style="--fact-bg:${esc(color)};--fact-icon-url:url('${esc(roleIcons[icon])}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span><span class="char-card-fact-label">${esc(label)}:</span> ${esc(value)}${note ? `<span class="char-card-fact-note">${esc(note)}</span>` : ''}</span></div>`);
+        facts.push(`<div class="char-card-fact" style="--fact-icon-url:url('${esc(roleIcons[icon])}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span><span class="char-card-fact-label">${esc(label)}:</span> ${esc(value)}${note ? `<span class="char-card-fact-note">${esc(note)}</span>` : ''}</span></div>`);
       };
-      if (c.age_range) fact('Playable age', c.age_range, 'person', '#efab45');
-      if (c.casting_eligibility === 'open') fact('Who can audition', 'Open to any performer', 'skills', '#769e7b');
-      else if (c.casting_eligibility === 'character_gender') fact('Who can audition', 'Performers who match the character requirements', 'skills', '#769e7b');
-      else if (c.casting_eligibility === 'specific') fact('Who can audition', c.casting_notes || 'See the production’s casting requirements', 'skills', '#769e7b');
-      if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.join(' · '), 'skills', '#769e7b');
+      if (c.age_range) fact('Playable age', c.age_range, 'person');
+      if (c.casting_eligibility === 'open') fact('Who can audition', 'Open to any performer', 'skills');
+      else if (c.casting_eligibility === 'character_gender') fact('Who can audition', 'Performers who match the character requirements', 'skills');
+      else if (c.casting_eligibility === 'specific') fact('Who can audition', c.casting_notes || 'See the production’s casting requirements', 'skills');
+      if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.join(' · '), 'skills');
       const voiceDetails = [c.vocal_type ? `<span><b>Vocal Type:</b> ${esc(c.vocal_type)}</span>` : '', c.vocal_range ? `<span><b>Vocal Range:</b> ${esc(c.vocal_range)}</span>` : '', effectiveUsage ? `<span><b>Vocal Usage:</b> ${esc(effectiveUsage)}</span>` : ''].filter(Boolean);
-      if (voiceDetails.length) facts.push(`<div class="char-card-fact char-card-fact--voice" style="--fact-bg:#74a2b4;--fact-icon-url:url('${esc(roleIcons.voice)}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span class="char-card-fact-voice">${voiceDetails.join(' <span aria-hidden="true">|</span> ')}</span></div>`);
-      if (c.dancing_strength && c.dancing_strength !== 'None' && c.dancing_strength !== 'Non-Dancing') fact('Movement', c.dancing_strength, 'movement', '#dd8233', movementDescriptions[c.dancing_strength] || '');
+      if (voiceDetails.length) facts.push(`<div class="char-card-fact char-card-fact--voice" style="--fact-icon-url:url('${esc(roleIcons.voice)}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span class="char-card-fact-voice">${voiceDetails.join(' <span aria-hidden="true">|</span> ')}</span></div>`);
+      if (c.dancing_strength && c.dancing_strength !== 'None' && c.dancing_strength !== 'Non-Dancing') fact('Movement', c.dancing_strength, 'movement', movementDescriptions[c.dancing_strength] || '');
       const factsHTML = facts.length ? `<div class="char-card-facts">${facts.join('')}</div>` : '';
       const desc = c.description ? `<div class="char-card-desc">${esc(c.description)}</div>` : '';
       const showPublic = c.show_on_public_page !== false;
@@ -33334,7 +33334,6 @@ See you soon!
       const roleTypes = Object.keys(ROLE_TYPE_CLASSES);
       if (c.role_type && !roleTypes.includes(c.role_type)) roleTypes.push(c.role_type);
       const roleTypeColor = Object.hasOwn(ROLE_TYPE_CLASSES, c.role_type) ? ROLE_TYPE_CLASSES[c.role_type] : '#625b6c';
-      const roleHeaderColor = characterRoleHeaderColor(c.role_type);
       const roleMarker = c.role_type
         ? `<span class="char-card-role-marker" style="--role-marker-color:${roleTypeColor}" aria-hidden="true"></span>` : '';
       const roleType = charBulkMode
@@ -33346,7 +33345,7 @@ See you soon!
             ${roleTypes.map(type => `<option value="${esc(type)}"${type === c.role_type ? ' selected' : ''}>${esc(type)}</option>`).join('')}
           </select></span>`;
       return `<div class="${cardClass} char-card--public-preview" ${cardClick}
-        style="--role-card-color:${roleTypeColor};--role-card-header-color:${roleHeaderColor};${c.role_type === 'Cameo' ? '--role-card-accent-ink:#000;' : ''}${charBulkMode ? 'cursor:pointer;' : ''}">
+        style="--role-card-color:${roleTypeColor};${charBulkMode ? 'cursor:pointer;' : ''}">
         ${bulkCheck}
         <div class="char-card-head">
           <div class="char-card-title"><div class="char-card-name">${esc(c.name)}</div>${pronouns ? `<span class="char-card-pronouns">${esc(pronouns)}</span>` : ''}</div>
