@@ -33584,10 +33584,15 @@ See you soon!
         const gap = controls.getBoundingClientRect();
         if (!gap.width) return;
         bar.style.setProperty('--char-bulk-left', `${gap.left}px`);
-        bar.style.setProperty('--char-bulk-width', `${gap.width}px`);
         const top = gap.top + Math.max(0, (gap.height - bar.offsetHeight) / 2);
-        const badgeBottom = status?.getBoundingClientRect().bottom || 0;
-        bar.style.setProperty('--char-bulk-natural-top', `${Math.max(top, badgeBottom ? badgeBottom + 8 : 0)}px`);
+        const badge = status?.getBoundingClientRect();
+        const badgeVisible = badge?.width > 0 && badge.height > 0;
+        const sideWidth = badgeVisible ? Math.min(gap.width, badge.left - gap.left - 12) : gap.width;
+        const fitsBesideBadge = window.innerWidth > 900 && sideWidth >= 650;
+        const dockBesideBadge = badgeVisible && fitsBesideBadge && top < badge.bottom + 8;
+        const pinTop = badgeVisible ? (fitsBesideBadge ? badge.top : badge.bottom + 8) : 0;
+        bar.style.setProperty('--char-bulk-width', `${dockBesideBadge ? sideWidth : gap.width}px`);
+        bar.style.setProperty('--char-bulk-natural-top', `${Math.max(top, pinTop)}px`);
       };
       positionBar();
       const observer = new ResizeObserver(positionBar);
