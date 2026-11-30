@@ -33345,10 +33345,8 @@ See you soon!
       else if (c.casting_eligibility === 'character_gender') fact('Performer requirements', 'Performers who match the character requirements', 'skills');
       else if (c.casting_eligibility === 'specific') fact('Performer requirements', c.casting_notes || 'See the production’s casting requirements', 'skills');
       if (Array.isArray(c.performance_disciplines) && c.performance_disciplines.length) fact('Performance skills', c.performance_disciplines.map(displayRoleSkill).join(' · '), 'skills');
-      const suggestedVoiceType = c.vocal_type ? null : suggestRoleVocalType(c.vocal_range);
-      const voiceType = c.vocal_type || suggestedVoiceType;
-      const voiceTypeLabel = suggestedVoiceType ? 'Suggested Voice Type' : 'Voice Type';
-      const voiceDetails = [voiceType ? `<span><b>${voiceTypeLabel}:</b> ${esc(voiceType)}</span>` : '', c.vocal_range ? `<span><b>Vocal Range:</b> ${esc(c.vocal_range)}</span>` : '', effectiveUsage ? `<span><b>Vocal Usage:</b> ${esc(effectiveUsage)}</span>` : ''].filter(Boolean);
+      const voiceType = c.vocal_type || suggestRoleVocalType(c.vocal_range);
+      const voiceDetails = [voiceType ? `<span><b>Voice Type:</b> ${esc(voiceType)}</span>` : '', c.vocal_range ? `<span><b>Vocal Range:</b> ${esc(c.vocal_range)}</span>` : '', effectiveUsage ? `<span><b>Vocal Usage:</b> ${esc(effectiveUsage)}</span>` : ''].filter(Boolean);
       if (voiceDetails.length) facts.push(`<div class="char-card-fact char-card-fact--voice" style="--fact-icon-url:url('${esc(roleIcons.voice)}');"><span class="char-card-fact-icon" aria-hidden="true"></span><span class="char-card-fact-voice">${voiceDetails.join(' <span aria-hidden="true">|</span> ')}</span></div>`);
       if (c.dancing_strength && c.dancing_strength !== 'None' && c.dancing_strength !== 'Non-Dancing') fact('Movement', c.dancing_strength, 'movement', movementDescriptions[c.dancing_strength] || '');
       const factsHTML = facts.length ? `<div class="char-card-facts">${facts.join('')}</div>` : '';
@@ -34909,7 +34907,7 @@ See you soon!
     if (select.value) return;
     const type = suggestRoleVocalType(document.getElementById('char-vocal-range').value);
     if (!type) return;
-    hint.textContent = `Suggested ${type} · Reference range ${ROLE_VOCAL_TESSITURAS[type]}`;
+    hint.textContent = `${type} · Reference range ${ROLE_VOCAL_TESSITURAS[type]}`;
   }
 
   function parseImportedRoles(text) {
