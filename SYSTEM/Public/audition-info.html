@@ -3451,12 +3451,13 @@
           || _allCQ.length > 0;
     }
     function _bkStep5Needed() {
-      return true;
+      return ['rehearsals', 'performances', 'events'].some(group => bkQuestionShown('conflicts', 'availability_' + group));
     }
     function _bkGetSteps() {
       const steps = [];
       if (_bkSessionHasHybridFormat()) steps.push(0);
-      steps.push(1, 2, 3);
+      steps.push(1, 2);
+      if (['role_gender', 'role_specific', 'role_any', 'role_ensemble'].some(key => bkQuestionShown('roles', key))) steps.push(3);
       if (_bkStep4Needed()) steps.push(4);
       if (_bkStep5Needed()) steps.push(5);
       steps.push(6);
@@ -3530,6 +3531,13 @@
       } else {
         _bkResetState(sessionId, preSlotId);
       }
+      if (!_bkGetSteps().includes(3)) {
+        _bkState.cast_pref = '';
+        _bkState.selected_chars = [];
+        _bkState.gender_girls = _bkState.gender_boys = _bkState.gender_nonbinary = false;
+        _bkState.decline_other_roles = false;
+      }
+      if (!_bkStep5Needed()) _bkState.date_conflicts = {};
       // Populate extra_sessions from the Fates slot picker selections (all sessions except the primary)
       _bkState.extra_sessions = Object.entries(selectedSlots)
         .filter(([sid]) => sid !== sessionId)
@@ -3853,16 +3861,39 @@
       else _bkRenderCharTiles();
     }
 
+    function bkQuestionShown(section, key) {
+      return _bkAudConfig?.['section_' + section] !== false && _bkAudConfig?.question_visibility?.[key] !== false;
+    }
+
     function _bkRenderStep3() {
+      const genderShown = bkQuestionShown('roles', 'role_gender');
+      const choiceShown = ['specific', 'any', 'ensemble'].some(choice => bkQuestionShown('roles', 'role_' + choice));
+      document.getElementById('bk-role-gender').style.display = genderShown ? '' : 'none';
+      document.getElementById('bk-role-choices').style.display = choiceShown ? '' : 'none';
+      document.getElementById('bk-role-gender-hint').style.display = genderShown ? '' : 'none';
+      document.getElementById('bk-role-gender-options').style.display = genderShown ? '' : 'none';
+      document.getElementById('bk-role-choice-options').style.display = choiceShown ? '' : 'none';
+      for (const choice of ['specific', 'any', 'ensemble']) {
+        const input = document.getElementById('bk-cast-' + choice);
+        const shown = bkQuestionShown('roles', 'role_' + choice);
+        input.closest('label').style.display = shown ? '' : 'none';
+        input.checked = shown && _bkState.cast_pref === choice;
+      }
+      if (!bkQuestionShown('roles', 'role_' + _bkState.cast_pref)) {
+        _bkState.cast_pref = '';
+        _bkState.selected_chars = [];
+      }
+      if (!genderShown) {
+        _bkState.gender_girls = _bkState.gender_boys = _bkState.gender_nonbinary = false;
+      }
+      const declineShown = bkQuestionShown('roles', 'role_decline_other');
+      document.getElementById('bk-decline-other-roles').closest('label').style.display = declineShown ? '' : 'none';
+      if (!declineShown) _bkState.decline_other_roles = false;
       const gEl = document.getElementById('bk-cast-girls');    if (gEl) gEl.checked = _bkState.gender_girls||false;
       const bEl = document.getElementById('bk-cast-boys');     if (bEl) bEl.checked = _bkState.gender_boys||false;
       const nEl = document.getElementById('bk-cast-nonbinary');if (nEl) nEl.checked = _bkState.gender_nonbinary||false;
       const declineEl = document.getElementById('bk-decline-other-roles');
       if (declineEl) declineEl.checked = _bkState.decline_other_roles||false;
-      if (_bkState.cast_pref) {
-        const radio = document.querySelector(`input[name="bk-cast-pref"][value="${_bkState.cast_pref}"]`);
-        if (radio) radio.checked = true;
-      }
       const area = document.getElementById('bk-char-area');
       if (area) area.style.display = _bkState.cast_pref === 'specific' ? '' : 'none';
       _bkSetVal('bk-char-sort', _bkState.char_sort);
@@ -4115,6 +4146,7 @@
       let groupCount = 0;
 
       for (const group of GROUPS) {
+        if (!bkQuestionShown('conflicts', 'availability_' + group.key)) continue;
         const events = eventsList.filter(ev => ev && group.types.includes(ev.event_type));
         if (!events.length) continue;
         groupCount++;
@@ -4415,7 +4447,7 @@
     function _bkValidateStep4() {
       _bkAutoSave(4);
       const cfg = _bkAudConfig || {};
-      if (!_bkHasValidHeadshotFile() && !_bkState.headshot_url) { _bkErr('A headshot is required. Please upload a JPG, PNG, or WEBP photo before continuing.'); return false; }
+      if (cfg.section_headshot !== false && !_bkHasValidHeadshotFile() && !_bkState.headshot_url) { _bkErr('A headshot is required. Please upload a JPG, PNG, or WEBP photo before continuing.'); return false; }
       if ((cfg.section_acting ?? true) && cfg.question_visibility?.acting_level !== false && !_bkState.acting_level) { _bkErr('Please select the performer\'s acting experience level.'); return false; }
       if ((cfg.section_vocal ?? true) && cfg.question_visibility?.vocal_level !== false && !_bkState.vocal_level) { _bkErr('Please select the performer\'s vocal experience level.'); return false; }
       if ((cfg.section_dance ?? true) && cfg.question_visibility?.dance_level !== false && !_bkState.dance_level) { _bkErr('Please select the performer\'s dance / movement experience level.'); return false; }
@@ -4786,7 +4818,7 @@
             return;
           }
         }
-        if (!headshotUrl) {
+        if (_bkAudConfig?.section_headshot !== false && !headshotUrl) {
           if (next) { next.disabled = false; next.textContent = 'Confirm Booking'; }
           _bkErr('A headshot is required. Please upload a JPG, PNG, or WEBP photo before confirming.');
           return;
@@ -4942,7 +4974,7 @@
           ...(genderPreference ? { 'Role Gender Preferences': genderPreference } : {}),
           ...(rolePreferenceValue ? { 'Casting Preference': rolePreferenceValue } : {}),
           ...(_bkState.selected_chars.length ? { 'Requested Roles': _bkState.selected_chars.join(', ') } : {}),
-          ...(_bkState.cast_pref === 'specific' ? {
+          ...(_bkState.cast_pref === 'specific' && bkQuestionShown('roles', 'role_decline_other') ? {
             'Other Roles': _bkState.decline_other_roles ? 'No' : 'Yes'
           } : {}),
           ...(_bkState.acting_level ? { 'Acting Experience Level': _bkState.acting_level } : {}),
@@ -5973,9 +6005,9 @@
           <div class="bk-step-title">Roles and preferences</div>
           <div class="bk-step-sub">Tell us about the performer's casting preference.</div>
 
-          <div class="bk-pref-section-title">Role Gender Preferences</div>
-          <div class="bk-pref-section-sub">Click all that apply.</div>
-          <div class="bk-pref-group">
+          <div id="bk-role-gender" class="bk-pref-section-title">Role Gender Preferences</div>
+          <div id="bk-role-gender-hint" class="bk-pref-section-sub">Click all that apply.</div>
+          <div id="bk-role-gender-options" class="bk-pref-group">
             <label class="bk-pref-check">
               <input type="checkbox" id="bk-cast-girls" onchange="_bkAutoSave(3)" />
               Roles written as girls / women
@@ -5990,8 +6022,8 @@
             </label>
           </div>
 
-          <div class="bk-pref-section-title" style="margin-top:1rem;">Casting Preference</div>
-          <div class="bk-pref-group">
+          <div id="bk-role-choices" class="bk-pref-section-title" style="margin-top:1rem;">Casting Preference</div>
+          <div id="bk-role-choice-options" class="bk-pref-group">
             <label class="bk-pref-check">
               <input type="radio" name="bk-cast-pref" value="specific" id="bk-cast-specific" onchange="_bkCastPrefChange();" />
               I have a specific role I would like to audition for

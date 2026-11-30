@@ -543,7 +543,7 @@
           <div class="st-panel" id="st-panel-3">
             <div class="st-step-title">Roles and preferences</div>
             <div class="st-step-sub">Tell us about the performer's casting preference.</div>
-            <div class="st-s4-section" style="--s4-head:#769e7b;--s4-bg:#ecf3ee;">
+            <div class="st-s4-section" id="st-role-gender" style="--s4-head:#769e7b;--s4-bg:#ecf3ee;">
               <div class="st-s4-section-head">Role Gender Preferences</div>
               <div class="st-s4-section-body">
                 <div class="st-pref-group">
@@ -553,7 +553,7 @@
                 </div>
               </div>
             </div>
-            <div class="st-s4-section" style="--s4-head:#dd8233;--s4-bg:#fbeee6;">
+            <div class="st-s4-section" id="st-role-choices" style="--s4-head:#dd8233;--s4-bg:#fbeee6;">
               <div class="st-s4-section-head">Casting Preference</div>
               <div class="st-s4-section-body">
                 <div class="st-pref-group">
@@ -938,7 +938,11 @@
   }
 
   function stGetSteps() {
-    return [0, 1, 2, 3, 4, 5, 6];
+    const steps = [0, 1, 2];
+    if (['role_gender', 'role_specific', 'role_any', 'role_ensemble'].some(key => stQuestionShown('roles', key))) steps.push(3);
+    steps.push(4);
+    if (['rehearsals', 'performances', 'events'].some(group => stQuestionShown('conflicts', 'availability_' + group))) steps.push(5);
+    return [...steps, 6];
   }
 
   function stRenderSteps() {
@@ -1047,15 +1051,35 @@
     stUpdateContactFields();
   }
 
+  function stQuestionShown(section, key) {
+    return _audConfig?.['section_' + section] !== false && _audConfig?.question_visibility?.[key] !== false;
+  }
+
   function stRenderStep3() {
+    const genderShown = stQuestionShown('roles', 'role_gender');
+    const choiceShown = ['specific', 'any', 'ensemble'].some(choice => stQuestionShown('roles', 'role_' + choice));
+    document.getElementById('st-role-gender').style.display = genderShown ? '' : 'none';
+    document.getElementById('st-role-choices').style.display = choiceShown ? '' : 'none';
+    for (const choice of ['specific', 'any', 'ensemble']) {
+      const input = document.getElementById('st-cast-' + choice);
+      const shown = stQuestionShown('roles', 'role_' + choice);
+      input.closest('label').style.display = shown ? '' : 'none';
+      input.checked = shown && _stState.cast_pref === choice;
+    }
+    if (!stQuestionShown('roles', 'role_' + _stState.cast_pref)) {
+      _stState.cast_pref = '';
+      _stState.selected_chars = [];
+    }
+    if (!genderShown) {
+      _stState.gender_girls = _stState.gender_boys = _stState.gender_nonbinary = false;
+    }
+    const declineShown = stQuestionShown('roles', 'role_decline_other');
+    document.getElementById('st-decline-other-roles').closest('label').style.display = declineShown ? '' : 'none';
+    if (!declineShown) _stState.decline_other_roles = false;
     const girls = document.getElementById('st-cast-girls'); if (girls) girls.checked = _stState.gender_girls || false;
     const boys = document.getElementById('st-cast-boys'); if (boys) boys.checked = _stState.gender_boys || false;
     const nb = document.getElementById('st-cast-nonbinary'); if (nb) nb.checked = _stState.gender_nonbinary || false;
     const decline = document.getElementById('st-decline-other-roles'); if (decline) decline.checked = _stState.decline_other_roles || false;
-    if (_stState.cast_pref) {
-      const radio = document.querySelector(`input[name="st-cast-pref"][value="${_stState.cast_pref}"]`);
-      if (radio) radio.checked = true;
-    }
     const area = document.getElementById('st-char-area');
     if (area) area.style.display = _stState.cast_pref === 'specific' ? '' : 'none';
     stSetVal('st-char-sort', _stState.char_sort || 'manual');
@@ -1177,6 +1201,7 @@
     let html = '<div class="st-step-title">Conflicts &amp; Availability</div><div class="st-step-sub">Tap any date the performer can\'t make. It\'ll turn red.</div>';
     let groupCount = 0;
     groups.forEach(group => {
+      if (!stQuestionShown('conflicts', 'availability_' + group.key)) return;
       const events = (_prodEvents || []).filter(ev => ev && group.types.includes(ev.event_type));
       if (!events.length) return;
       groupCount++;
@@ -1265,13 +1290,13 @@
       </div>
       <div class="st-review-bottom">
         ${section('--sec-head:#572e88;--sec-bg:#ebe6f1;--sec-ink:#ffffff', 'Audition Type', 0, selfTapeRows)}
-        ${section('--sec-head:#dd8233;--sec-bg:#fbeee6;--sec-ink:#ffffff', 'Casting Preferences', 3, roleRows)}
+        ${stGetSteps().includes(3) ? section('--sec-head:#dd8233;--sec-bg:#fbeee6;--sec-ink:#ffffff', 'Casting Preferences', 3, roleRows) : ''}
         ${actingRows.trim() ? section('--sec-head:#476aaa;--sec-bg:#e8ecf4;--sec-ink:#ffffff', 'Acting', 4, actingRows) : ''}
         ${vocalRows.trim() ? section('--sec-head:#769e7b;--sec-bg:#ecf3ee;--sec-ink:#ffffff', 'Vocals', 4, vocalRows) : ''}
         ${danceRows.trim() ? section('--sec-head:#d1523d;--sec-bg:#f9e9e7;--sec-ink:#ffffff', 'Dance', 4, danceRows) : ''}
         ${skillsRows.trim() ? section('--sec-head:#efab45;--sec-bg:#fef5e8;--sec-ink:#000000', 'Skills & Notes', 4, skillsRows) : ''}
         ${customRows.trim() ? section('--sec-head:#74a2b4;--sec-bg:#eef7fb;--sec-ink:#000000', 'Additional', 4, customRows) : ''}
-        ${section('--sec-head:#ca7ea7;--sec-bg:#f8eff4;--sec-ink:#ffffff', 'Availability', 5, availRows)}
+        ${stGetSteps().includes(5) ? section('--sec-head:#ca7ea7;--sec-bg:#f8eff4;--sec-ink:#ffffff', 'Availability', 5, availRows) : ''}
       </div>`;
   }
 
@@ -1530,7 +1555,7 @@
         const { data: urlData } = sb.storage.from('profile-headshots').getPublicUrl(upData.path);
         headshotUrl = urlData?.publicUrl || null;
       }
-      if (!headshotUrl) {
+      if (_audConfig?.section_headshot !== false && !headshotUrl) {
         stShowError(6, 'A headshot is required. Please upload it again before confirming.');
         stStopDotsAnim(btn, 'Confirm'); if (btn) btn.disabled = false;
         return;
@@ -1555,7 +1580,7 @@
         ...(genderPreference ? { 'Role Gender Preferences': genderPreference } : {}),
         ...(rolePreferenceValue ? { 'Casting Preference': rolePreferenceValue } : {}),
         ...(_stState.selected_chars.length ? { 'Requested Roles': _stState.selected_chars.join(', ') } : {}),
-        ...(_stState.cast_pref === 'specific' ? { 'Other Roles': _stState.decline_other_roles ? 'No' : 'Yes' } : {}),
+        ...(_stState.cast_pref === 'specific' && stQuestionShown('roles', 'role_decline_other') ? { 'Other Roles': _stState.decline_other_roles ? 'No' : 'Yes' } : {}),
         ...(_stState.acting_level ? { 'Acting Experience Level': _stState.acting_level } : {}),
         ...(_stState.acting_details ? { 'Acting Experience Details': _stState.acting_details } : {}),
         ...(_stState.vocal_level ? { 'Vocal Experience Level': _stState.vocal_level } : {}),
