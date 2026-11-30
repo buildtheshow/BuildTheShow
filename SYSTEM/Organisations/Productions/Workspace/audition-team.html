@@ -22427,7 +22427,7 @@
 
             <div style="width:1px;height:20px;background:rgba(87,46,136,0.15);margin:0 0.1rem;flex-shrink:0;"></div>
 
-            <label style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;font-size:0.78rem;font-weight:700;color:#4a3d6b;user-select:none;" title="Non-Singing roles will show as Ensemble Vocals">
+            <label style="display:inline-flex;align-items:center;gap:0.4rem;cursor:pointer;font-size:0.78rem;font-weight:700;color:#4a3d6b;user-select:none;" title="Roles with blank or Non-Singing Vocal Usage inherit the Ensemble role’s Vocal Usage when set">
               <input type="checkbox" id="ensemble-override-cb" style="accent-color:#572e88;width:14px;height:14px;margin:0;cursor:pointer;" onchange="toggleEnsembleOverride(this.checked)" />
               Everyone in Ensemble
             </label>
@@ -48944,7 +48944,7 @@ See you soon!
     syncEnsembleOverrideUI();
     renderCharacters();
     renderMaterialsList();
-    showToast(checked ? 'Non-singing roles display as Ensemble Vocals.' : 'Ensemble override removed.');
+    showToast(checked ? 'Applicable roles inherit Vocal Usage from Ensemble.' : 'Ensemble override removed.');
   }
 
   function renderCharacters() {
@@ -61787,7 +61787,11 @@ See you soon!
 
   function effectiveCharacterVocalUsage(char) {
     const usage = displayVocalUsage(char?.vocal_usage);
-    if (isEnsembleOverrideOn() && usage === 'Non-Singing') return 'Ensemble Vocals';
+    if (!(isEnsembleOverrideOn()) || (usage && usage !== 'Non-Singing')) return usage;
+    const ensemble = characters.find(role => String(role.name || '').trim().toLowerCase() === 'ensemble');
+    if (!ensemble || ensemble.id === char?.id) return usage;
+    const ensembleUsage = displayVocalUsage(ensemble.vocal_usage);
+    if (ensembleUsage && ensembleUsage !== 'Non-Singing') return ensembleUsage;
     return usage;
   }
 
