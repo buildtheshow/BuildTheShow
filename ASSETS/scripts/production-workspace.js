@@ -34976,6 +34976,7 @@ See you soon!
       nameOccurrences.set(name, occurrence);
       const key = JSON.stringify([name, occurrence]);
       const edits = importRoleEdits.get(key) || { fields: {}, removed: false };
+      role.performance_disciplines = [...new Set(['Acting', ...(role.performance_disciplines || [])])];
       Object.assign(role, edits.fields);
       const useVocalSuggestion = !Object.hasOwn(edits.fields, 'vocal_type') && !role.vocal_type;
       if (useVocalSuggestion && role.vocal_range) role.vocal_type = suggestRoleVocalType(role.vocal_range);
@@ -35074,6 +35075,27 @@ See you soon!
         label.append(caption, control);
         fields.append(label);
       }
+      const skills = document.createElement('fieldset');
+      skills.className = 'role-import-skills';
+      const legend = document.createElement('legend');
+      legend.textContent = 'Performance skills';
+      skills.append(legend);
+      for (const skill of ['Acting', 'Singing', 'Dance / movement']) {
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = role.performance_disciplines.includes(skill);
+        checkbox.onchange = () => {
+          const selected = new Set(role.performance_disciplines);
+          if (checkbox.checked) selected.add(skill);
+          else selected.delete(skill);
+          updateField('performance_disciplines', [...selected]);
+          refreshRow();
+        };
+        label.append(checkbox, skill.replace(' / ', '/'));
+        skills.append(label);
+      }
+      fields.append(skills);
       disclosure.append(summary, fields);
       body.append(facts);
       if (role.reviewLine) {
@@ -35110,7 +35132,6 @@ See you soon!
     const firstOrder = characters.reduce((next, role) => Math.max(next, Number(role.sort_order ?? -1) + 1), 0);
     const rows = roles.map(({ reviewLine, ...role }, index) => ({
       performer_count: 1, ...role, production_id: prodId, show_on_form: true,
-      performance_disciplines: [...new Set(['Acting', ...(role.performance_disciplines || [])])],
       show_on_public_page: true, sort_order: firstOrder + index,
     }));
     errorMessage.textContent = '';
