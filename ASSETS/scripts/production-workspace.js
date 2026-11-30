@@ -33533,7 +33533,7 @@ See you soon!
     const bar = document.getElementById('char-bulk-bar');
     if (!bar) return;
     bar.classList.toggle('visible', charBulkMode);
-    document.getElementById('char-standard-controls').hidden = charBulkMode;
+    document.getElementById('char-standard-controls').inert = charBulkMode;
     document.getElementById('char-bulk-count').textContent = `${charSelected.size} selected`;
     bar.querySelectorAll('[data-requires-role-selection]').forEach(button => {
       button.disabled = !charSelected.size;

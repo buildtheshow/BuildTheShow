@@ -22455,7 +22455,7 @@
     .char-toolbar { display: grid; gap: 0.55rem; margin-bottom: 0.85rem; }
     .char-toolbar-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.55rem 0.85rem; }
     .char-toolbar-actions, #char-filter-row, .char-toolbar-selects { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
-    #char-standard-controls[hidden] { display: none; }
+    #char-standard-controls[inert] { visibility: hidden; }
     .char-toolbar-actions button { font-size: 0.78rem; padding: 0.4rem 0.75rem; }
     .char-toolbar-ensemble, .char-toolbar-selects label { font-size: 0.76rem; font-weight: 700; color: #4a3d6b; }
     .char-toolbar-ensemble { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
@@ -22522,14 +22522,20 @@
     @media (max-width: 760px) {
       .char-role-key-grid { grid-template-columns: 1fr; }
     }
+    .char-bulk-anchor {
+      position: sticky;
+      top: max(0.5rem, env(safe-area-inset-top, 0px));
+      height: 0;
+      z-index: 50;
+    }
     .char-bulk-bar {
       display: none;
-      position: fixed;
-      top: max(0.5rem, env(safe-area-inset-top, 0px));
+      position: absolute;
+      top: 0;
       left: 50%;
       transform: translateX(-50%);
       width: max-content;
-      max-width: calc(100vw - 1rem);
+      max-width: 100%;
       box-sizing: border-box;
       justify-content: center;
       z-index: 50;
@@ -25728,6 +25734,18 @@
         <!-- Characters inner -->
         <div id="aud-inner-characters" class="aud-inner" style="display:none;">
 
+          <!-- Bulk action bar -->
+          <div class="char-bulk-anchor">
+            <div id="char-bulk-bar" class="char-bulk-bar">
+              <span class="char-bulk-bar-count" id="char-bulk-count">0 selected</span>
+              <button type="button" id="char-select-all" class="char-bulk-btn" onclick="selectAllFilteredRoles()" title="Select all roles matching the current filters">Select all</button>
+              <button type="button" class="char-bulk-btn char-bulk-btn-edit" data-requires-role-selection disabled onclick="openBulkRoleEdit()">Edit selected</button>
+              <button class="char-bulk-btn" data-requires-role-selection disabled onclick="bulkTogglePublicChars()">Toggle visibility</button>
+              <button class="char-bulk-btn char-bulk-btn-delete" data-requires-role-selection disabled onclick="bulkDeleteChars()">Delete selected</button>
+              <button type="button" class="char-bulk-btn" onclick="toggleBulkMode()">Done</button>
+            </div>
+          </div>
+
           <div id="char-standard-controls">
             <p class="char-toolbar-help">Use Visible on each role to control what appears on the public audition page.</p>
 
@@ -25835,16 +25853,6 @@
                 <button class="btn-secondary" onclick="saveCharDisplaySettings()" style="margin-top:0.85rem;font-size:0.78rem;padding:0.35rem 0.85rem;">Save Display Settings</button>
               </div>
             </div>
-          </div>
-
-          <!-- Bulk action bar -->
-          <div id="char-bulk-bar" class="char-bulk-bar">
-            <span class="char-bulk-bar-count" id="char-bulk-count">0 selected</span>
-            <button type="button" id="char-select-all" class="char-bulk-btn" onclick="selectAllFilteredRoles()" title="Select all roles matching the current filters">Select all</button>
-            <button type="button" class="char-bulk-btn char-bulk-btn-edit" data-requires-role-selection disabled onclick="openBulkRoleEdit()">Edit selected</button>
-            <button class="char-bulk-btn" data-requires-role-selection disabled onclick="bulkTogglePublicChars()">Toggle visibility</button>
-            <button class="char-bulk-btn char-bulk-btn-delete" data-requires-role-selection disabled onclick="bulkDeleteChars()">Delete selected</button>
-            <button type="button" class="char-bulk-btn" onclick="toggleBulkMode()">Done</button>
           </div>
 
           <!-- Character grid -->
@@ -28189,7 +28197,7 @@
       }
     };
     window.addEventListener('error', handleWorkspaceError);
-    app.src = '/ASSETS/scripts/production-workspace.js?v=20261130-floating-role-selection';
+    app.src = '/ASSETS/scripts/production-workspace.js?v=20261130-anchored-role-selection';
     app.onload = function () { window.removeEventListener('error', handleWorkspaceError); };
     app.onerror = function () {
       window.removeEventListener('error', handleWorkspaceError);
