@@ -33270,7 +33270,7 @@ See you soon!
     syncEnsembleOverrideUI();
     renderCharacters();
     renderMaterialsList();
-    showToast(checked ? 'Everyone set to Ensemble Vocals.' : 'Ensemble override removed.');
+    showToast(checked ? 'Non-singing roles display as Ensemble Vocals.' : 'Ensemble override removed.');
   }
 
   const savingCharacterRoleTypes = new Set();
@@ -47823,7 +47823,7 @@ See you soon!
 
   function effectiveCharacterVocalUsage(char) {
     const usage = displayVocalUsage(char?.vocal_usage);
-    if (isEnsembleOverrideOn() && (!usage || usage === 'Non-Singing')) return 'Ensemble Vocals';
+    if (isEnsembleOverrideOn() && usage === 'Non-Singing') return 'Ensemble Vocals';
     return usage;
   }
 
