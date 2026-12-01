@@ -27661,39 +27661,48 @@ See you soon!
       </span>`;
     }
 
-    function dayplannerGuide() {
+    function dayplannerSlotNote() {
       return `
-        <details class="ap-setup-dayplanner-guide"${state.plannerGuideOpen ? ' open' : ''}>
-          <summary>Dayplanner help</summary>
           <div class="ap-setup-dayplanner-slot-note">
             <span class="ap-setup-dayplanner-slot-icon" aria-hidden="true"></span>
             <div>
               <strong>Your audition slots are automatically generated.</strong>
-              <p>Use Dayplanner to adjust your schedule, move slots and add breaks.</p>
-              <p>Need to change audition hours or slot lengths? Head back to <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
+              <p>To change audition hours or slot lengths, head back to <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
             </div>
-          </div>
+          </div>`;
+    }
+
+    function dayplannerGuide() {
+      return `
+        <details class="ap-setup-dayplanner-guide"${state.plannerGuideOpen ? ' open' : ''}>
+          <summary><span class="ap-setup-dayplanner-help-icon" aria-hidden="true"></span>How to use Dayplanner</summary>
           <div class="ap-setup-schedule-guide">
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
               <div>
-                <h4>Block a time slot</h4>
-                <p>Click or tap a time slot to block it from public booking. Click or tap it again to reopen it. Great for catch-up time or keeping slots in reserve.</p>
+                <h4>Block a slot</h4>
+                <p>Click a slot to close it for public booking. Click again to reopen it.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
               <div>
-                <h4>Add a scheduled break</h4>
-                <p>Choose a start and end time and we’ll adjust your audition slots around it. Ideal for lunch and longer breaks.</p>
+                <h4>Schedule a break</h4>
+                <p>Choose a start and end time, and we'll adjust your slots around it.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <span class="ap-setup-schedule-drag-icon" aria-hidden="true">⠿</span>
               <div>
-                <h4>Drag slots and breaks</h4>
-                <p>Use the dotted grip to move a slot or break in five-minute steps, or press Shift + ↑/↓.</p>
-                <p>Drop a 5-min break on a column for one audition, or on the time labels for all auditions.</p>
+                <h4>Move slots and breaks</h4>
+                <p>Drag the dotted grip to move a slot or break in 5-minute increments.</p>
+              </div>
+            </div>
+            <div class="ap-setup-schedule-guide-card">
+              <span class="ap-setup-guide-quick-break" aria-hidden="true">⠿ 5 min</span>
+              <div>
+                <h4>Add a quick break</h4>
+                <p>Drag a 5-minute break onto an audition column, or onto the time labels for all auditions.</p>
               </div>
             </div>
           </div>
@@ -28358,20 +28367,20 @@ See you soon!
       const timelineMarkup = dayplannerTimeline(scheduled, displayColumns, shared, sharedGaps, canUndo);
       heading.innerHTML = `<div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-intro">
-            <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
-              ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
-            </div>
             ${lanes.some(lane => usesTimeSlots(lane.record)) && !scheduled.some(lane => lane.slots.length)
               ? `<div class="ap-setup-dayplanner-empty">
                   <strong>No time slots for this day yet.</strong>
                   <p>Open <button type="button" data-planner-audition-cards>Audition Cards</button> and check the date, audition hours and slot length.</p>
                 </div>`
-              : ''}
+              : scheduled.some(lane => lane.slots.length) ? dayplannerSlotNote() : ''}
             ${dayplannerGuide()}
             <aside class="ap-setup-schedule-reminder">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
-              <p><strong>Don't forget about yourself!</strong> Audition days can be long. Make time for coffee, lunch, bathroom breaks, catching up and chatting with your team.</p>
+              <p><strong>Don't forget about yourself!</strong> Make time for coffee, lunch, bathroom breaks and catching up with your team.</p>
             </aside>
+            <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
+              ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
+            </div>
           </div>
         </div>`;
       const guide = heading.querySelector('.ap-setup-dayplanner-guide');
