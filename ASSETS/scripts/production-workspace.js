@@ -30841,9 +30841,9 @@ See you soon!
   async function persistAuditionSections(updateCustomSections) {
     const sec = key => { const el = document.getElementById('aud-sec-'+key); return el ? el.checked : true; };
     const details = { ...auditionConfig?.question_visibility?._details };
-    document.querySelectorAll('[data-aud-required]').forEach(select => {
-      const key = select.dataset.audRequired;
-      if (select.value) details[key] = { ...details[key], required: select.value === 'required' };
+    document.querySelectorAll('[data-aud-required]').forEach(input => {
+      const key = input.dataset.audRequired;
+      if (input.dataset.requiredOverride) details[key] = { ...details[key], required: input.checked };
       else if (details[key]) {
         const { required, ...retained } = details[key];
         if (Object.keys(retained).length) details[key] = retained;
@@ -30985,7 +30985,7 @@ See you soon!
       helper.textContent = form.elements.body.value;
       helper.hidden = !helper.textContent;
       answerType.textContent = type;
-      requirement.textContent = (form.elements.required.value === 'yes') ? 'Required' : 'Optional';
+      requirement.textContent = (form.elements.required.checked) ? 'Required' : 'Optional';
     };
     sync();
     form.addEventListener('input', sync);
@@ -31046,8 +31046,7 @@ See you soon!
     const override = auditionConfig?.question_visibility?._details?.[key]?.required;
     const defaultRequired = BTSAuditionQuestions.get(null, key).required;
     const tapeRequired = BTSAuditionQuestions.get(null, key, true).required;
-    const defaultLabel = defaultRequired !== tapeRequired ? 'Required for booking, optional for self-tape'
-      : defaultRequired ? 'Required (default)' : 'Optional (default)';
+    const differentDefaults = defaultRequired !== tapeRequired;
     const possibleAnswers = BTSAuditionQuestions.choices(auditionConfig, key) || {
       vocal_type: BTSAuditionQuestions.vocalTypes,
       dance_styles: BTSAuditionQuestions.danceStyles,
@@ -31070,14 +31069,32 @@ See you soon!
         <p>${possibleAnswers ? possibleAnswers.map(esc).join(' · ') : esc(answerType)}</p>
         ${key.startsWith('availability_') ? `<div class="aud-inline-dates" data-aud-availability="${key}"></div>` : ''}
       </div>
-      <select class="aud-built-in-requirement" aria-label="Answer requirement for ${esc(question.title)}" data-aud-required="${key}">
-        <option value="">${esc(defaultLabel)}</option>
-        <option value="required" ${override === true ? 'selected' : ''}>Required</option>
-        <option value="optional" ${override === false ? 'selected' : ''}>Optional</option>
-      </select>`;
+      <div class="aud-built-in-requirement">
+        <label class="aud-form-include">
+          <span class="aud-toggle"><input type="checkbox" role="switch" aria-label="Require an answer to ${esc(question.title)}" data-aud-required="${key}" data-required-override="${typeof override === 'boolean' ? 'yes' : ''}" ${question.required ? 'checked' : ''}><span class="aud-toggle-track"></span></span>
+          Required
+        </label>
+        ${differentDefaults ? `<small data-aud-required-default ${typeof override === 'boolean' ? 'hidden' : ''}>Optional for self-tapes</small>
+          <button type="button" class="btn-secondary" data-aud-reset-required ${typeof override === 'boolean' ? '' : 'hidden'}>Use defaults</button>` : ''}
+      </div>`;
     const availability = container.querySelector('[data-aud-availability]');
     if (availability) renderAuditionAvailability(availability);
-    container.querySelector('[data-aud-required]').addEventListener('change', autoSaveAudSections);
+    const toggle = container.querySelector('[data-aud-required]');
+    const defaultNote = container.querySelector('[data-aud-required-default]');
+    const reset = container.querySelector('[data-aud-reset-required]');
+    toggle.addEventListener('change', () => {
+      toggle.dataset.requiredOverride = differentDefaults || toggle.checked !== defaultRequired ? 'yes' : '';
+      if (reset) { reset.hidden = false; defaultNote.hidden = true; }
+      autoSaveAudSections();
+    });
+    if (reset) reset.onclick = () => {
+      toggle.checked = defaultRequired;
+      toggle.dataset.requiredOverride = '';
+      reset.hidden = true;
+      defaultNote.hidden = false;
+      toggle.focus();
+      autoSaveAudSections();
+    };
   }
 
   function autoSaveSelfTapeInstructions() {
@@ -36305,10 +36322,10 @@ See you soon!
         <div class="aud-inline-title">
           <input name="title" aria-label="Question title" value="${esc(q.question_text)}" maxlength="200" required>
           <span data-required-marker aria-hidden="true">${q.required ? '*' : '(optional)'}</span>
-          <select name="required" aria-label="Answer requirement">
-            <option value="yes" ${q.required ? 'selected' : ''}>Required</option>
-            <option value="no" ${q.required ? '' : 'selected'}>Optional</option>
-          </select>
+          <label class="aud-form-include">
+            <span class="aud-toggle"><input type="checkbox" name="required" role="switch" ${q.required ? 'checked' : ''}><span class="aud-toggle-track"></span></span>
+            Required
+          </label>
         </div>
         <textarea name="body" aria-label="Helper text" placeholder="Add a note for performers" rows="1" maxlength="1000">${esc(q.question_body || '')}</textarea>
         ${BTSAuditionQuestions.renderCustom([q], {}, 'aud-inline', { hidePrompt: true })}
@@ -36353,7 +36370,7 @@ See you soon!
       };
       form.oninput = event => {
         if (![form.elements.title, form.elements.body, form.elements.required].includes(event.target)) return;
-        form.querySelector('[data-required-marker]').textContent = form.elements.required.value === 'yes' ? '*' : '(optional)';
+        form.querySelector('[data-required-marker]').textContent = form.elements.required.checked ? '*' : '(optional)';
         save.querySelector('[role="status"]').textContent = '';
         save.hidden = false;
       };
@@ -36362,7 +36379,7 @@ See you soon!
         const title = form.elements.title.value.trim();
         const status = save.querySelector('[role="status"]');
         if (!title) { status.textContent = 'Enter the question you want to ask.'; return; }
-        const fields = { question_text: title, question_body: form.elements.body.value.trim() || null, required: form.elements.required.value === 'yes' };
+        const fields = { question_text: title, question_body: form.elements.body.value.trim() || null, required: form.elements.required.checked };
         const submit = event.submitter;
         submit.disabled = true;
         try {
