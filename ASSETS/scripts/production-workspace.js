@@ -35528,7 +35528,6 @@ See you soon!
 
   function renderCharDisplayPreview(event) {
     if (event) charDisplayDraftDirty = true;
-    updatePublicPagePreview();
     const preview = document.getElementById('char-display-preview');
     const visibleRoles = characters.filter(character => character.show_on_public_page === true);
     const character = visibleRoles.find(role => role.description && role.vocal_type && role.performance_disciplines?.length)
@@ -35596,7 +35595,6 @@ See you soon!
       renderCharDisplayPreview();
       if (groups.inert) save.disabled = false;
       groups.inert = false;
-      updatePublicPagePreview();
     } catch {
       preview.textContent = 'Could not load the character preview. Reopen Public Page to try again.';
     }
@@ -35700,84 +35698,12 @@ See you soon!
 
   let publicPageDraft = null;
   let publicPageDraftProduction = null;
-  let publicPagePreviewReady = false;
   let publicPageSaving = false;
   const openPublicPageSections = new Set();
-
-  function switchPublicPageBuilder(tab) {
-    for (const name of ['content', 'appearance']) {
-      const active = tab === name;
-      const button = document.getElementById(`pi-${name}-tab`);
-      button.setAttribute('aria-selected', String(active));
-      button.tabIndex = active ? 0 : -1;
-      document.getElementById(`pi-${name}`).hidden = !active;
-    }
-    if (tab === 'appearance') startPublicPagePreview();
-  }
-
-  function setPublicPagePreviewSize(size) {
-    document.getElementById('pi-builder-frame').dataset.viewport = size;
-    document.querySelectorAll('[data-pi-viewport]').forEach(button => {
-      button.setAttribute('aria-pressed', String(button.dataset.piViewport === size));
-    });
-  }
-
-  function startPublicPagePreview() {
-    const frame = document.getElementById('pi-builder-frame');
-    if (!publicPageDraft || frame.hasAttribute('src')) return;
-    frame.src = withQueryParam(withQueryParam(getPageLink(), 'preview', '1'), 'builderPreview', '1');
-  }
-
-  function updatePublicPagePreview() {
-    const frame = document.getElementById('pi-builder-frame');
-    if (!publicPageDraft || !publicPagePreviewReady || !frame?.contentWindow) return;
-    const builder = structuredClone(publicPageDraft);
-    builder.sections = BTSAuditionPublicPage.publishedSections(builder);
-    frame.contentWindow.postMessage({
-      type: 'bts-audition-page-draft', productionId: prodId, builder,
-      characterFields: document.querySelector('#char-display-settings .char-display-groups').inert
-        ? auditionConfig?.char_display_fields : readCharDisplaySettings(),
-    }, window.location.origin);
-  }
-
-  window.addEventListener('message', event => {
-    const frame = document.getElementById('pi-builder-frame');
-    if (event.origin !== window.location.origin || !frame?.contentWindow || event.source !== frame.contentWindow
-      || event.data?.type !== 'bts-audition-page-ready' || event.data.productionId !== prodId) return;
-    publicPagePreviewReady = true;
-    updatePublicPagePreview();
-  });
 
   function publicPageChanged() {
     if (!publicPageSaving) document.getElementById('pi-builder-save').disabled = false;
     document.getElementById('prodinfo-status').textContent = 'Unsaved changes';
-    updatePublicPagePreview();
-  }
-
-  function renderPublicPageVisibility() {
-    document.getElementById('pi-appearance-visibility').innerHTML = publicPageDraft.sections.map(section =>
-      `<label><input type="checkbox" data-pi-visibility="${esc(section.id)}" ${section.visible !== false ? 'checked' : ''}> ${esc(section.title)}</label>`
-    ).join('') || '<p>Add a section in Content to choose its visibility here.</p>';
-  }
-
-  function updatePublicPageAppearance(event) {
-    const input = event.target;
-    if (input.dataset.piVisibility) {
-      const section = publicPageDraft.sections.find(item => item.id === input.dataset.piVisibility);
-      if (!section) return;
-      section.visible = input.checked;
-      const row = [...document.querySelectorAll('[data-pi-section]')].find(element => element.dataset.piSection === section.id);
-      const toggle = row?.querySelector('[data-pi-field="visible"]');
-      if (toggle) {
-        toggle.checked = input.checked;
-        toggle.labels[0].querySelector('.pi-visibility-label').textContent = input.checked ? 'Visible' : 'Hidden';
-      }
-    } else if (input.dataset.piAppearance) {
-      publicPageDraft.appearance[input.dataset.piAppearance] = input.type === 'checkbox' ? input.checked : input.value;
-    } else {
-      return;
-    }
-    publicPageChanged();
   }
 
   function renderPublicPageEditor(section, prompt) {
@@ -35857,7 +35783,6 @@ See you soon!
       else if (field === 'visible') {
         section.visible = input.checked;
         input.labels[0].querySelector('.pi-visibility-label').textContent = input.checked ? 'Visible' : 'Hidden';
-        renderPublicPageVisibility();
       } else return;
     }
     publicPageChanged();
@@ -35974,7 +35899,6 @@ See you soon!
       questions[questions.length - 1]?.focus();
     }
     if (!focusId) document.getElementById('pi-add-section').focus();
-    renderPublicPageVisibility();
     publicPageChanged();
   }
 
@@ -35991,7 +35915,6 @@ See you soon!
       openPublicPageSections.add(section.id);
       dialog.close();
       renderPublicPageSections(section.id);
-      renderPublicPageVisibility();
       publicPageChanged();
     };
     dialog.showModal();
@@ -36004,32 +35927,12 @@ See you soon!
       if (productionId !== prodId || publicPageDraftProduction === prodId) return;
       publicPageDraft = BTSAuditionPublicPage.load(auditionConfig);
       publicPageDraftProduction = prodId;
-      publicPagePreviewReady = false;
-      document.getElementById('pi-builder-frame').removeAttribute('src');
       openPublicPageSections.clear();
       const list = document.getElementById('pi-builder-sections');
       list.onclick = onPublicPageSectionClick;
       list.oninput = onPublicPageSectionInput;
       renderPublicPageSections();
-      renderPublicPageVisibility();
-      const appearance = document.querySelector('.pi-appearance-options');
-      for (const control of appearance.querySelectorAll('[data-pi-appearance]')) {
-        const value = publicPageDraft.appearance[control.dataset.piAppearance];
-        if (control.type === 'checkbox') control.checked = value !== false;
-        else control.value = value || control.options[0].value;
-      }
-      document.querySelector('.pi-builder-tabs').onkeydown = event => {
-        const tab = event.target.closest('[role="tab"]');
-        if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-        event.preventDefault();
-        const next = event.key === 'Home' ? 'content' : event.key === 'End' ? 'appearance'
-          : tab.id === 'pi-content-tab' ? 'appearance' : 'content';
-        switchPublicPageBuilder(next);
-        document.getElementById(`pi-${next}-tab`).focus();
-      };
-      appearance.inert = false;
       document.getElementById('pi-add-section').disabled = false;
-      if (!document.getElementById('pi-appearance').hidden) startPublicPagePreview();
     } catch {
       document.getElementById('prodinfo-status').textContent = 'Could not load Public Page settings. Reopen the tab to try again.';
     }

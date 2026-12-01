@@ -2353,7 +2353,6 @@
       content.innerHTML = html;
       content.style.display = 'block';
       document.getElementById('loading-state').style.display = 'none';
-      initialisePublicBuilderPreview(prod, audConfig, characters || []);
 
       // Auto-switch to booking tab if ?book=1 or ?tab=sessions in URL
       const autoTab = params.get('tab') || (params.get('book') === '1' ? 'sessions' : null);
@@ -2461,9 +2460,8 @@
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
     function buildPage(prod, org, audConfig, events, characters, sessions, slotsBySession, userBooking, venueCity, venueMap, venueLabel, venueNameMap) {
       const hasSessions = !!(sessions && sessions.length);
-      const builderPreview = preview && params.get('builderPreview') === '1' && window.parent !== window;
-      const builder = audConfig?.public_page_builder || (builderPreview ? BTSAuditionPublicPage.load(audConfig) : null);
-      const hasInfo = !builder || builderPreview || BTSAuditionPublicPage.publishedSections(builder).length > 0;
+      const builder = audConfig?.public_page_builder;
+      const hasInfo = !builder || BTSAuditionPublicPage.publishedSections(builder).length > 0;
       const defaultTab = hasInfo ? 'tab-fees' : 'tab-calendar';
       const requestedTab = builder && activePublicAuditionTab === 'tab-guide' ? defaultTab : activePublicAuditionTab;
       const activeTab = (requestedTab === 'tab-sessions' && !hasSessions) || (requestedTab === 'tab-fees' && !hasInfo)
@@ -2534,30 +2532,6 @@
           </section>`;
         }).join('')}
       </section>`;
-    }
-
-    let publicBuilderPreviewListener;
-    function initialisePublicBuilderPreview(prod, audConfig, characters) {
-      if (!preview || params.get('builderPreview') !== '1' || window.parent === window) return;
-      if (publicBuilderPreviewListener) window.removeEventListener('message', publicBuilderPreviewListener);
-      publicBuilderPreviewListener = event => {
-        if (event.origin !== window.location.origin || event.source !== window.parent
-          || event.data?.type !== 'bts-audition-page-draft' || event.data.productionId !== prod.id) return;
-        const { builder, characterFields } = event.data;
-        if (!Array.isArray(builder?.sections)) return;
-        const page = document.querySelector('.ai-page[data-builder-designer]');
-        const appearance = builder.appearance || {};
-        page.dataset.builderArtwork = appearance.artwork === false ? 'hidden' : 'shown';
-        page.dataset.builderLayout = appearance.layout === 'grid' ? 'grid' : 'list';
-        page.style.setProperty('--ai-builder-accent', Object.hasOwn(BTSAuditionPublicPage.colours, appearance.colour) ? BTSAuditionPublicPage.colours[appearance.colour] : BTSAuditionPublicPage.colours.purple);
-        page.style.setProperty('--ai-builder-heading-font', Object.hasOwn(BTSAuditionPublicPage.fonts, appearance.font) ? BTSAuditionPublicPage.fonts[appearance.font] || 'inherit' : 'inherit');
-        document.getElementById('tab-fees').innerHTML = buildPublicPageSections(builder);
-        document.getElementById('tab-characters').innerHTML = buildRolePreview(characters, {
-          ...audConfig, char_display_fields: characterFields || audConfig?.char_display_fields,
-        }, prod);
-      };
-      window.addEventListener('message', publicBuilderPreviewListener);
-      window.parent.postMessage({ type: 'bts-audition-page-ready', productionId: prod.id }, window.location.origin);
     }
 
     function getUserBookedItems(userBooking) {
