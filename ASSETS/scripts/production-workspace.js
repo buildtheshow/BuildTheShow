@@ -13466,7 +13466,10 @@ See you soon!
       }
       ensureWorkspaceData(['characters']).then(renderCharacters, renderCharacters);
     }
-    if (inner === 'questions') renderStandardAuditionQuestions();
+    if (inner === 'questions') {
+      renderStandardAuditionQuestions();
+      loadCustomQuestions();
+    }
     if (inner === 'prodinfo') {
       loadProdInfo();
       loadCharDisplaySettings();
@@ -30865,62 +30868,163 @@ See you soon!
     }
   }
 
+  function toggleAudQuestionSection(button) {
+    const expanded = button.getAttribute('aria-expanded') === 'true';
+    button.setAttribute('aria-expanded', String(!expanded));
+    document.getElementById(button.getAttribute('aria-controls')).hidden = expanded;
+  }
+
+  function addAudQuestionChoice(container, value = '', focus = true) {
+    const row = document.createElement('div');
+    row.className = 'aud-question-choice';
+    row.innerHTML = `<input class="form-input" aria-label="Answer choice" maxlength="200" placeholder="Enter a choice">
+      <button type="button" class="btn-secondary" aria-label="Remove choice">×</button>`;
+    const input = row.querySelector('input');
+    input.value = value;
+    row.querySelector('button').onclick = () => {
+      row.remove();
+      const inputs = container.querySelectorAll('input');
+      (inputs[inputs.length - 1] || container.nextElementSibling)?.focus();
+    };
+    container.append(row);
+    if (focus) input.focus();
+  }
+
+  function readAudQuestionChoices(container) {
+    return [...new Set([...container.querySelectorAll('input')].map(input => input.value.trim()).filter(Boolean))];
+  }
+
   function renderStandardAuditionQuestions() {
     document.querySelectorAll('[data-aud-question-summary]').forEach(container => {
-      const key = container.dataset.audQuestionSummary;
-      const question = BTSAuditionQuestions.get(auditionConfig, key);
-      const title = document.querySelector(`[data-aud-question-title="${key}"]`);
-      if (title) title.textContent = question.title;
-      const tapeRequired = BTSAuditionQuestions.get(auditionConfig, key, true).required;
-      const status = question.required === tapeRequired
-        ? (question.required ? 'Required' : 'Optional')
-        : 'Required in booking · Optional in self-tape';
-      container.innerHTML = `<div class="aud-question-summary">
-        ${title ? '' : `<strong>${esc(question.title)}</strong>`}
-        <span class="aud-question-status">${status}</span>
-        <button type="button" aria-label="Edit ${esc(question.title)}" onclick="openStandardAuditionQuestion('${key}', this)">Edit</button>
-        ${question.body ? `<span class="aud-question-help">${esc(question.body)}</span>` : ''}
-      </div>`;
+      if (container.querySelector('.aud-standard-inline')) return;
+      renderStandardAuditionQuestion(container);
     });
   }
 
-  function openStandardAuditionQuestion(key, trigger) {
-    const dialog = document.getElementById('aud-standard-question-editor');
+  function renderStandardAuditionQuestion(container) {
+    const key = container.dataset.audQuestionSummary;
     const question = BTSAuditionQuestions.get(auditionConfig, key);
-    dialog.dataset.key = key;
-    document.getElementById('aud-standard-question-title').value = question.title;
-    document.getElementById('aud-standard-question-body').value = question.body;
-    document.getElementById('aud-standard-question-required').checked = question.required;
-    document.getElementById('aud-standard-question-status').textContent = '';
-    dialog.onclose = () => {
-      const replacement = document.querySelector(`[data-aud-question-summary="${key}"] button`);
-      (replacement || trigger)?.focus();
-    };
-    dialog.showModal();
+    const title = document.querySelector(`[data-aud-question-title="${key}"]`);
+    if (title) title.textContent = question.title;
+    const tapeRequired = BTSAuditionQuestions.get(auditionConfig, key, true).required;
+    const status = question.required === tapeRequired
+      ? (question.required ? 'Required' : 'Optional')
+      : 'Required in booking · Optional in self-tape';
+    container.innerHTML = `<div class="aud-question-summary">
+      ${title ? '' : `<strong>${esc(question.title)}</strong>`}
+      <span class="aud-question-status">${status}</span>
+      <button type="button" aria-label="Edit ${esc(question.title)}" aria-expanded="false">Edit</button>
+      ${question.body ? `<span class="aud-question-help">${esc(question.body)}</span>` : ''}
+    </div>`;
+    container.querySelector('button').onclick = () => openStandardAuditionQuestion(container);
   }
 
-  async function saveStandardAuditionQuestion(event) {
+  function openStandardAuditionQuestion(container) {
+    const button = container.querySelector('button');
+    const current = container.querySelector('.aud-standard-inline');
+    if (current) {
+      current.remove();
+      button.setAttribute('aria-expanded', 'false');
+      button.focus();
+      return;
+    }
+    const key = container.dataset.audQuestionSummary;
+    const question = BTSAuditionQuestions.get(auditionConfig, key);
+    const choices = BTSAuditionQuestions.choices(auditionConfig, key);
+    const form = document.createElement('form');
+    form.className = 'aud-standard-inline';
+    form.innerHTML = `
+      <div class="aud-inline-fields">
+        <label>Question <input class="form-input" name="title" maxlength="200" required></label>
+        <label>Help text (optional) <textarea class="form-textarea" name="body" rows="2" maxlength="1000"></textarea></label>
+      </div>
+      <fieldset class="aud-inline-required">
+        <legend>Answer</legend>
+        <label><input type="radio" name="required" value="yes" ${question.required ? 'checked' : ''}> Required</label>
+        <label><input type="radio" name="required" value="no" ${question.required ? '' : 'checked'}> Optional</label>
+      </fieldset>
+      ${choices ? '<div><strong>Answer choices</strong><div data-aud-inline-choices></div><button type="button" class="btn-secondary" data-add-choice>+ Add choice</button></div>' : ''}
+      <p role="status"></p>
+      <div class="aud-question-editor-actions">
+        <button type="button" class="btn-secondary" data-cancel>Cancel</button>
+        <button type="submit" class="btn-primary">Save question</button>
+      </div>`;
+    form.elements.title.value = question.title;
+    form.elements.body.value = question.body;
+    form.querySelector('[data-cancel]').onclick = () => openStandardAuditionQuestion(container);
+    if (choices) {
+      const list = form.querySelector('[data-aud-inline-choices]');
+      choices.forEach(choice => addAudQuestionChoice(list, choice, false));
+      form.querySelector('[data-add-choice]').onclick = () => addAudQuestionChoice(list);
+    }
+    form.onsubmit = event => saveStandardAuditionQuestion(event, container);
+    container.append(form);
+    button.setAttribute('aria-expanded', 'true');
+    form.elements.title.focus();
+  }
+
+  async function saveStandardAuditionQuestion(event, container) {
     event.preventDefault();
-    const dialog = document.getElementById('aud-standard-question-editor');
-    const title = document.getElementById('aud-standard-question-title').value.trim();
-    const status = document.getElementById('aud-standard-question-status');
+    const form = event.currentTarget;
+    const key = container.dataset.audQuestionSummary;
     const submit = event.submitter;
-    if (!title) { status.textContent = 'Enter a question title.'; return; }
+    const status = form.querySelector('[role="status"]');
     const details = {
-      title,
-      body: document.getElementById('aud-standard-question-body').value.trim(),
-      required: document.getElementById('aud-standard-question-required').checked,
+      title: form.elements.title.value.trim(),
+      body: form.elements.body.value.trim(),
+      required: form.elements.required.value === 'yes',
     };
+    if (!details.title) { status.textContent = 'Enter a question title.'; return; }
+    const choices = form.querySelector('[data-aud-inline-choices]');
+    if (choices) {
+      details.choices = readAudQuestionChoices(choices);
+      if (!details.choices.length) { status.textContent = 'Add at least one answer choice.'; return; }
+    }
     submit.disabled = true;
     try {
-      if (!await saveAuditionSections({ key: dialog.dataset.key, details })) throw new Error();
-      renderStandardAuditionQuestions();
-      dialog.close();
+      if (!await saveAuditionSections({ key, details })) throw new Error();
+      renderStandardAuditionQuestion(container);
+      container.querySelector('button').focus();
     } catch {
       status.textContent = 'Could not save this question. Please try again.';
     } finally {
       submit.disabled = false;
     }
+  }
+
+  function openAudQuestionPreview() {
+    const target = document.getElementById('aud-question-preview-fields');
+    const { defaults, get, sections, choices, customInSection, renderCustom } = BTSAuditionQuestions;
+    const config = auditionConfig || {};
+    const show = key => {
+      if (key === 'casting_preference') {
+        return ['role_specific', 'role_any', 'role_ensemble'].some(option => config.question_visibility?.[option] !== false);
+      }
+      return config.question_visibility?.[key] !== false;
+    };
+    const system = [
+      ['Contact Information', 'First name, last name, phone number and email address'],
+      ['Actor Details', 'Preferred name, pronouns, birthday and calculated age'],
+      ['Minor/Guardian Details', 'Guardian contact information when the performer is a minor'],
+    ];
+    const fixed = system.map(([title, text]) => `<section><h4>${title}</h4><p>${text}</p></section>`).join('');
+    const groups = [...Object.entries(sections), [null, 'Additional Questions']];
+    target.innerHTML = fixed + groups.map(([section, heading]) => {
+      if (section && config['section_' + section] === false) return '';
+      const standard = Object.entries(defaults).filter(([key, setting]) => setting[0] === section && show(key));
+      const extras = customInSection(config, customQuestions, section);
+      const questions = standard.map(([key]) => {
+        const question = get(config, key);
+        const answers = choices(config, key);
+        return `<div class="aud-question-preview-item"><strong>${esc(question.title)}</strong>
+          <small> · ${question.required ? 'Required' : 'Optional'}</small>
+          ${question.body ? `<div class="aud-question-help">${esc(question.body)}</div>` : ''}
+          ${answers ? `<ul>${answers.map(answer => `<li>${esc(answer)}</li>`).join('')}</ul>` : ''}</div>`;
+      }).join('');
+      return questions || extras.length ? `<section><h4>${esc(heading)}</h4>${questions}
+        <fieldset disabled>${renderCustom(extras, {}, 'aud-preview')}</fieldset></section>` : '';
+    }).join('');
+    document.getElementById('aud-question-preview').showModal();
   }
 
   function autoSaveSelfTapeInstructions() {
@@ -36083,14 +36187,8 @@ See you soon!
   }
 
   function renderCustomQuestions() {
-    const el = document.getElementById('custom-questions-list');
-    if (!el) return;
-    if (!customQuestions.length) {
-      el.innerHTML = '<div style="text-align:center;padding:1.5rem;color:rgba(87,46,136,0.5);font-size:0.875rem;">No custom questions yet. Add one above.</div>';
-      return;
-    }
     const typeLabels = { text: 'Short answer', textarea: 'Long answer', select: 'Dropdown', checkbox: 'Checkboxes', radio: 'Multiple choice' };
-    el.innerHTML = customQuestions.map(q => `
+    const tiles = questions => questions.map(q => `
       <div class="cq-tile">
         <div class="cq-tile-text">${esc(q.question_text)}
           ${q.question_body ? `<div class="aud-question-help">${esc(q.question_body)}</div>` : ''}
@@ -36100,16 +36198,23 @@ See you soon!
         <button type="button" class="btn-secondary" onclick="openAddQuestionModal('${q.id}')">Edit</button>
         <button class="cq-tile-del" onclick="deleteCustomQuestion('${q.id}')" title="Delete">✕</button>
       </div>`).join('');
+    document.querySelectorAll('[data-aud-custom-section]').forEach(container => {
+      container.innerHTML = tiles(customQuestions.filter(q => q.question_section === container.dataset.audCustomSection));
+    });
+    const extras = customQuestions.filter(q => !q.question_section);
+    const el = document.getElementById('custom-questions-list');
+    if (el) el.innerHTML = extras.length ? tiles(extras) : '';
   }
 
   async function deleteCustomQuestion(id) {
     if (!confirm('Delete this question?')) return;
-    await sb.from('audition_custom_questions').delete().eq('id', id);
+    const { error } = await sb.from('audition_custom_questions').delete().eq('id', id);
+    if (error) { showToast('Could not delete the question.', true); return; }
     customQuestions = customQuestions.filter(q => q.id !== id);
     renderCustomQuestions();
   }
 
-  function openAddQuestionModal(id = null) {
+  function openAddQuestionModal(id = null, section = null) {
     editingCustomQuestion = customQuestions.find(question => question.id === id) || null;
     const question = editingCustomQuestion;
     document.getElementById('q-modal-title').textContent = question ? 'Edit Question' : 'Add Question';
@@ -36117,7 +36222,13 @@ See you soon!
     document.getElementById('q-text').value = question?.question_text || '';
     document.getElementById('q-body').value = question?.question_body || '';
     document.getElementById('q-type').value = question?.question_type || 'text';
-    document.getElementById('q-options').value = question?.options?.join('\n') || '';
+    const select = document.getElementById('q-section');
+    select.innerHTML = '<option value="">Additional Questions</option>' +
+      Object.entries(BTSAuditionQuestions.sections).map(([key, title]) => `<option value="${key}">${esc(title)}</option>`).join('');
+    select.value = question?.question_section || section || '';
+    const choices = document.getElementById('q-options');
+    choices.replaceChildren();
+    (Array.isArray(question?.options) && question.options.length ? question.options : ['', '']).forEach(choice => addAudQuestionChoice(choices, choice, false));
     document.getElementById('q-required').checked = question?.required === true;
     document.getElementById('q-options-wrap').style.display = ['select', 'checkbox', 'radio'].includes(question?.question_type) ? 'block' : 'none';
     document.getElementById('q-error').textContent = '';
@@ -36129,21 +36240,19 @@ See you soon!
   async function submitQuestion() {
     const text   = document.getElementById('q-text').value.trim();
     const type   = document.getElementById('q-type').value;
-    const optRaw = document.getElementById('q-options').value.trim();
+    const section = document.getElementById('q-section').value || null;
     const req    = document.getElementById('q-required').checked;
     const errEl  = document.getElementById('q-error');
     errEl.textContent = '';
     if (!text) { errEl.textContent = 'Question text is required.'; return; }
-    let options = null;
-    if (['select','checkbox','radio'].includes(type) && optRaw) {
-      options = optRaw.split('\n').map(o => o.trim()).filter(Boolean);
-    }
+    const options = ['select', 'checkbox', 'radio'].includes(type)
+      ? readAudQuestionChoices(document.getElementById('q-options')) : null;
     if (['select', 'checkbox', 'radio'].includes(type) && !options?.length) {
       errEl.textContent = 'Add at least one answer option.';
       return;
     }
     const payload = { question_text: text, question_body: document.getElementById('q-body').value.trim() || null,
-      question_type: type, options, required: req };
+      question_type: type, options, required: req, question_section: section };
     const current = editingCustomQuestion;
     const button = document.getElementById('q-submit');
     button.disabled = true;
@@ -36151,13 +36260,17 @@ See you soon!
       const table = sb.from('audition_custom_questions');
       const query = current
         ? table.update(payload).eq('id', current.id)
-        : table.insert({ ...payload, production_id: prodId, sort_order: customQuestions.length });
+        : table.insert({ ...payload, production_id: prodId, sort_order: customQuestions.reduce((next, question) => Math.max(next, (question.sort_order ?? -1) + 1), 0) });
       const { data, error } = await query.select().single();
       if (error) throw error;
       if (current) customQuestions = customQuestions.map(question => question.id === current.id ? data : question);
       else customQuestions.push(data);
       closeAddQuestionModal();
       renderCustomQuestions();
+      if (section) {
+        const toggle = document.querySelector(`[aria-controls="aud-question-panel-${section}"]`);
+        if (toggle?.getAttribute('aria-expanded') === 'false') toggleAudQuestionSection(toggle);
+      }
     } catch (error) {
       errEl.textContent = error.message || 'Could not save the question.';
     } finally {

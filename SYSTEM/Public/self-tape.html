@@ -311,8 +311,9 @@
       .st-review-key { min-width: 0; }
     }
   .aud-question-form-help { margin: 0.2rem 0 0.45rem; font-size: 0.78rem; line-height: 1.4; white-space: pre-line; }
+.aud-custom-choice-group { border:0; min-width:0; padding:0; }
 </style>
-<script src="/ASSETS/scripts/audition-question-details.js"></script>
+<script src="/ASSETS/scripts/audition-question-details.js?v=20261201-question-sections"></script>
 <script src="/SHARED/Components/household-booking.js?v=20261125-member-completion" defer></script>
 <script>window.addEventListener('bts:audition-profile-changed',()=>{try{const s=_stState;s.headshot_file=null;s.headshot_url=null;s.headshot_preview=null;const image=document.getElementById('st-headshot-preview');if(image)image.removeAttribute('src');const preview=document.getElementById('st-headshot-preview-wrap');if(preview)preview.style.display='none';const placeholder=document.getElementById('st-headshot-placeholder');if(placeholder)placeholder.style.display='';}catch{}});</script>
 <script src="/SHARED/Components/audition-access.js?v=20261117-canonical-urls"></script>
@@ -593,7 +594,8 @@
                 </div>
               </div>
             </div>
-            <div class="st-error" id="st-error-3"></div>
+            <div id="st-roles-extra-questions"></div>
+          <div class="st-error" id="st-error-3"></div>
           </div>
 
           <div class="st-panel" id="st-panel-4"></div>
@@ -859,13 +861,6 @@
       _stState.monologue = document.getElementById('st-s4-monologue')?.value || '';
       _stState.skills = document.getElementById('st-s4-skills')?.value || '';
       _stState.notes = document.getElementById('st-s4-notes')?.value || '';
-      _customQs.forEach(q => {
-        const fid = 'st-cq-' + q.id;
-        const qType = q.question_type || q.type || 'text';
-        if (qType === 'checkbox') _stState.custom_answers[q.id] = Array.from(document.querySelectorAll(`input[name="${fid}"]:checked`)).map(el => el.value).join(', ');
-        else if (qType === 'radio') _stState.custom_answers[q.id] = document.querySelector(`input[name="${fid}"]:checked`)?.value || '';
-        else _stState.custom_answers[q.id] = document.getElementById(fid)?.value || '';
-      });
     } else if (step === 5) {
       const nextConflicts = {};
       (_prodEvents || []).forEach(ev => {
@@ -881,6 +876,8 @@
         [...document.querySelectorAll('#st-panel-5 [data-avail-confirm]')].map(input => [input.dataset.availConfirm, input.checked])
       );
     }
+    if (step >= 3 && step <= 5) stSaveSectionQuestions(step);
+
   }
 
   function stCopySameAs(type) {
@@ -951,9 +948,9 @@
 
   function stGetSteps() {
     const steps = [0, 1, 2];
-    if (['role_gender', 'role_specific', 'role_any', 'role_ensemble'].some(key => stQuestionShown('roles', key))) steps.push(3);
+    if (['role_gender', 'role_specific', 'role_any', 'role_ensemble'].some(key => stQuestionShown('roles', key)) || _customQs.some(q => q.question_section === 'roles')) steps.push(3);
     steps.push(4);
-    if (['rehearsals', 'performances', 'events'].some(group => stQuestionShown('conflicts', 'availability_' + group))) steps.push(5);
+    if (['rehearsals', 'performances', 'events'].some(group => stQuestionShown('conflicts', 'availability_' + group)) || _customQs.some(q => q.question_section === 'conflicts')) steps.push(5);
     return [...steps, 6];
   }
 
@@ -1105,13 +1102,38 @@
     stSetVal('st-char-sort', _stState.char_sort || 'manual');
     stSetVal('st-char-filter-type', _stState.char_filter_type || '');
     if (_stState.cast_pref === 'specific') stRenderCharTiles();
+    document.getElementById('st-roles-extra-questions').innerHTML = stSectionQuestions('roles');
+    stWatchSectionQuestions(rolePanel, 3);
+  }
+
+  function stSectionQuestions(section) {
+    return BTSAuditionQuestions.renderCustom(BTSAuditionQuestions.customInSection(_audConfig, _customQs, section), _stState.custom_answers, 'st');
+  }
+
+  function stSaveSectionQuestions(step) {
+    const panel = document.getElementById('st-panel-' + step);
+    if (!panel) return;
+    const questions = _customQs.filter(question => BTSAuditionQuestions.customStep(question) === step);
+    BTSAuditionQuestions.saveCustom(panel, questions, _stState.custom_answers, 'st');
+  }
+
+  function stWatchSectionQuestions(panel, step) {
+    panel.oninput = event => {
+      if (!event.target.matches('[id^="st-custom-"], [name^="st-custom-"]')) return;
+      stSaveSectionQuestions(step);
+    };
+  }
+
+  function stMissingSectionQuestion(step) {
+    return _customQs.find(question => BTSAuditionQuestions.customStep(question) === step
+      && question.required && !String(_stState.custom_answers[question.id] || '').trim());
   }
 
   function stRenderStep4() {
     const panel = document.getElementById('st-panel-4');
     if (!panel) return;
     const cfg = _audConfig || {};
-    const confidenceOptions = ["I have no experience", "I'm starting out", "I feel comfortable", "I'm confident", "I've had professional experience"];
+
     const opt = () => ' <span style="font-size:0.65rem;color:#572e88;">(optional)</span>';
     const req = () => '<span style="color:#d1523d;margin-left:0.2rem;">*</span>';
     const question = key => BTSAuditionQuestions.get(cfg, key, true);
@@ -1143,30 +1165,30 @@
             </div>`}
         </div>
         <input id="st-headshot-file" type="file" accept="image/jpeg,image/png,image/webp" style="display:none;" onchange="stHeadshotSelected(this)" />
-        <div id="st-headshot-error" style="font-size:0.75rem;color:#d1523d;margin-top:0.35rem;min-height:1rem;"></div>`);
+        <div id="st-headshot-error" style="font-size:0.75rem;color:#d1523d;margin-top:0.35rem;min-height:1rem;"></div>${stSectionQuestions('headshot')}`);
     }
-    if ((cfg.section_acting ?? true) && ['acting_level', 'acting_details'].some(key => cfg.question_visibility?.[key] !== false)) {
+    if ((cfg.section_acting ?? true) && ['acting_level', 'acting_details'].some(key => cfg.question_visibility?.[key] !== false) || stSectionQuestions('acting')) {
       html += s4Section('--s4-head:#476aaa;--s4-bg:#e8ecf4', `Acting`, `
         ${cfg.question_visibility?.acting_level !== false ? `<label class="st-label">${label('acting_level')}</label>${help('acting_level')}
-        <select class="st-input" id="st-s4-acting-level" onchange="stAutoSave(4)"><option value="">Select...</option>${confidenceOptions.map(s => `<option value="${esc(s)}"${_stState.acting_level === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
+        <select class="st-input" id="st-s4-acting-level" onchange="stAutoSave(4)"><option value="">Select...</option>${BTSAuditionQuestions.choices(cfg, 'acting_level').map(s => `<option value="${esc(s).replace(/"/g, '&quot;')}"${_stState.acting_level === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
         ${cfg.question_visibility?.acting_details !== false ? `<label class="st-label" style="margin-top:0.75rem;">${label('acting_details')}</label>${help('acting_details')}
-        <textarea class="st-input" id="st-s4-acting-details" rows="3" oninput="stAutoSave(4)">${esc(_stState.acting_details)}</textarea>` : ''}
+        <textarea class="st-input" id="st-s4-acting-details" rows="3" oninput="stAutoSave(4)">${esc(_stState.acting_details)}</textarea>` : ''}${stSectionQuestions('acting')}
       `);
     }
-    if ((cfg.section_vocal ?? true) && ['vocal_level', 'vocal_type', 'vocal_details'].some(key => cfg.question_visibility?.[key] !== false)) {
+    if ((cfg.section_vocal ?? true) && ['vocal_level', 'vocal_type', 'vocal_details'].some(key => cfg.question_visibility?.[key] !== false) || stSectionQuestions('vocal')) {
       html += s4Section('--s4-head:#769e7b;--s4-bg:#ecf3ee', `Vocals`, `
         ${cfg.question_visibility?.vocal_level !== false ? `<label class="st-label">${label('vocal_level')}</label>${help('vocal_level')}
-        <select class="st-input" id="st-s4-vocal-level" onchange="stAutoSave(4)"><option value="">Select...</option>${confidenceOptions.map(s => `<option value="${esc(s)}"${_stState.vocal_level === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
+        <select class="st-input" id="st-s4-vocal-level" onchange="stAutoSave(4)"><option value="">Select...</option>${BTSAuditionQuestions.choices(cfg, 'vocal_level').map(s => `<option value="${esc(s).replace(/"/g, '&quot;')}"${_stState.vocal_level === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
         ${cfg.question_visibility?.vocal_type !== false ? `<label class="st-label" style="margin-top:0.75rem;">${label('vocal_type')}</label>${help('vocal_type')}
-        <select class="st-input" id="st-s4-vocal-type" onchange="stAutoSave(4)"><option value="">Select...</option>${['Not sure','Soprano','Mezzo-Soprano','Alto','Tenor','Baritone','Bass'].map(s => `<option value="${esc(s)}"${_stState.vocal_type === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
+        <select class="st-input" id="st-s4-vocal-type" onchange="stAutoSave(4)"><option value="">Select...</option>${['Not sure','Soprano','Mezzo-Soprano','Alto','Tenor','Baritone','Bass'].map(s => `<option value="${esc(s).replace(/"/g, '&quot;')}"${_stState.vocal_type === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
         ${cfg.question_visibility?.vocal_details !== false ? `<label class="st-label" style="margin-top:0.75rem;">${label('vocal_details')}</label>${help('vocal_details')}
-        <textarea class="st-input" id="st-s4-vocal-details" rows="3" oninput="stAutoSave(4)">${esc(_stState.vocal_details)}</textarea>` : ''}
+        <textarea class="st-input" id="st-s4-vocal-details" rows="3" oninput="stAutoSave(4)">${esc(_stState.vocal_details)}</textarea>` : ''}${stSectionQuestions('vocal')}
       `);
     }
-    if ((cfg.section_dance ?? true) && ['dance_level', 'dance_styles', 'dance_details'].some(key => cfg.question_visibility?.[key] !== false)) {
+    if ((cfg.section_dance ?? true) && ['dance_level', 'dance_styles', 'dance_details'].some(key => cfg.question_visibility?.[key] !== false) || stSectionQuestions('dance')) {
       html += s4Section('--s4-head:#d1523d;--s4-bg:#f9e9e7', `Dance`, `
         ${cfg.question_visibility?.dance_level !== false ? `<label class="st-label">${label('dance_level')}</label>${help('dance_level')}
-        <select class="st-input" id="st-s4-dance-level" onchange="stAutoSave(4)"><option value="">Select...</option>${confidenceOptions.map(s => `<option value="${esc(s)}"${_stState.dance_level === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
+        <select class="st-input" id="st-s4-dance-level" onchange="stAutoSave(4)"><option value="">Select...</option>${BTSAuditionQuestions.choices(cfg, 'dance_level').map(s => `<option value="${esc(s).replace(/"/g, '&quot;')}"${_stState.dance_level === s ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
         ${cfg.question_visibility?.dance_styles !== false ? `<label class="st-label" style="margin-top:0.75rem;">${label('dance_styles')}</label>${help('dance_styles')}
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem 0.75rem;">
           ${['Ballet','Jazz','Tap','Hip Hop','Contemporary','Musical Theatre','Acrobatics / Tumbling','Other'].map(style => `
@@ -1176,42 +1198,24 @@
             </label>`).join('')}
         </div>` : ''}
         ${cfg.question_visibility?.dance_details !== false ? `<label class="st-label" style="margin-top:0.75rem;">${label('dance_details')}</label>${help('dance_details')}
-        <textarea class="st-input" id="st-s4-dance-details" rows="3" oninput="stAutoSave(4)">${esc(_stState.dance_details)}</textarea>` : ''}
+        <textarea class="st-input" id="st-s4-dance-details" rows="3" oninput="stAutoSave(4)">${esc(_stState.dance_details)}</textarea>` : ''}${stSectionQuestions('dance')}
       `);
     }
     if ((cfg.section_special_skills ?? true) || (cfg.section_previous_experience ?? true) || cfg.collect_song || cfg.collect_monologue || cfg.collect_skills || cfg.collect_notes) {
       let skillsBody = '';
-      if (cfg.section_special_skills ?? true) skillsBody += `<label class="st-label">${label('special_skills')}</label>${help('special_skills')}<textarea class="st-input" id="st-s4-special-skills" rows="3" oninput="stAutoSave(4)">${esc(_stState.special_skills)}</textarea>`;
-      if (cfg.section_previous_experience ?? true) skillsBody += `<label class="st-label" style="margin-top:0.75rem;">${label('previous_experience')}</label>${help('previous_experience')}<textarea class="st-input" id="st-s4-previous-experience" rows="3" oninput="stAutoSave(4)">${esc(_stState.previous_experience)}</textarea>`;
+      if (cfg.section_special_skills ?? true) skillsBody += `<label class="st-label">${label('special_skills')}</label>${help('special_skills')}<textarea class="st-input" id="st-s4-special-skills" rows="3" oninput="stAutoSave(4)">${esc(_stState.special_skills)}</textarea>${stSectionQuestions('special_skills')}`;
+      if (cfg.section_previous_experience ?? true) skillsBody += `<label class="st-label" style="margin-top:0.75rem;">${label('previous_experience')}</label>${help('previous_experience')}<textarea class="st-input" id="st-s4-previous-experience" rows="3" oninput="stAutoSave(4)">${esc(_stState.previous_experience)}</textarea>${stSectionQuestions('previous_experience')}`;
       if (cfg.collect_song) skillsBody += `<label class="st-label" style="margin-top:0.75rem;">Song / Piece${opt()}</label><input class="st-input" id="st-s4-song" type="text" placeholder="Title and composer" value="${esc(_stState.song)}" oninput="stAutoSave(4)" />`;
       if (cfg.collect_monologue) skillsBody += `<label class="st-label" style="margin-top:0.75rem;">Monologue${opt()}</label><input class="st-input" id="st-s4-monologue" type="text" placeholder="Title, playwright, character" value="${esc(_stState.monologue)}" oninput="stAutoSave(4)" />`;
       if (cfg.collect_skills) skillsBody += `<label class="st-label" style="margin-top:0.75rem;">Skills${opt()}</label><input class="st-input" id="st-s4-skills" type="text" placeholder="e.g. singing, dancing, piano, stage combat, dialects" value="${esc(_stState.skills)}" oninput="stAutoSave(4)" />`;
       if (cfg.collect_notes) skillsBody += `<label class="st-label" style="margin-top:0.75rem;">Additional Notes${opt()}</label><textarea class="st-input" id="st-s4-notes" rows="3" placeholder="Anything else the production team should know about the performer" oninput="stAutoSave(4)">${esc(_stState.notes)}</textarea>`;
       html += s4Section('--s4-head:#efab45;--s4-bg:#fef5e8;--s4-ink:#000000', 'Skills &amp; Experience', skillsBody);
     }
-    html += stRenderCustomQuestionFields();
+    const additional = stSectionQuestions(null);
+    if (additional) html += s4Section('--s4-head:#74a2b4;--s4-bg:#eef4f7', 'Additional Questions', additional);
     html += '<div class="st-error" id="st-error-4"></div>';
     panel.innerHTML = html;
-  }
-
-  function stRenderCustomQuestionFields() {
-    if (!_customQs.length) return '';
-    return `<div class="st-s4-section" style="--s4-head:#74a2b4;--s4-bg:#eef7fb;--s4-ink:#000000;">
-      <div class="st-s4-section-head">Additional Questions</div>
-      <div class="st-s4-section-body">
-      ${_customQs.map(q => {
-        const fid = 'st-cq-' + q.id;
-        const qType = q.question_type || q.type || 'text';
-        const qreq = q.required ? '<span style="color:#d1523d;margin-left:0.2rem;">*</span>' : '';
-        const saved = _stState.custom_answers[q.id] || '';
-        if (qType === 'textarea') return `<div class="st-form-group"><label class="st-label">${esc(q.question_text || q.question || '')}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<textarea class="st-input" id="${fid}" rows="3" oninput="stAutoSave(4)">${esc(saved)}</textarea></div>`;
-        if (qType === 'select' && Array.isArray(q.options)) return `<div class="st-form-group"><label class="st-label">${esc(q.question_text || q.question || '')}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<select class="st-input" id="${fid}" onchange="stAutoSave(4)"><option value="">Select...</option>${q.options.map(o => `<option value="${esc(o)}"${saved === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
-        if (qType === 'checkbox' && Array.isArray(q.options)) return `<div class="st-form-group"><label class="st-label">${esc(q.question_text || q.question || '')}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<div class="st-pref-group">${q.options.map(o => `<label class="st-pref-check"><input type="checkbox" name="${fid}" value="${esc(o)}"${String(saved).split(', ').includes(o) ? ' checked' : ''} onchange="stAutoSave(4)" /> ${esc(o)}</label>`).join('')}</div></div>`;
-        if (qType === 'radio' && Array.isArray(q.options)) return `<div class="st-form-group"><label class="st-label">${esc(q.question_text || q.question || '')}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<div class="st-pref-group">${q.options.map(o => `<label class="st-pref-check"><input type="radio" name="${fid}" value="${esc(o)}"${saved === o ? ' checked' : ''} onchange="stAutoSave(4)" /> ${esc(o)}</label>`).join('')}</div></div>`;
-        return `<div class="st-form-group"><label class="st-label">${esc(q.question_text || q.question || '')}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<input class="st-input" id="${fid}" type="text" value="${esc(saved)}" oninput="stAutoSave(4)" /></div>`;
-      }).join('')}
-      </div>
-    </div>`;
+    stWatchSectionQuestions(panel, 4);
   }
 
   function stRenderStep5() {
@@ -1249,8 +1253,10 @@
       html += `</div>${confirmation}</div></div>`;
     });
     if (!groupCount) html += '<div class="st-empty-note">No production dates have been added yet.</div>';
+    html += stSectionQuestions('conflicts');
     html += '<div class="st-error" id="st-error-5"></div>';
     panel.innerHTML = html;
+    stWatchSectionQuestions(panel, 5);
   }
 
   function stToggleConflictMark(rowId) {
@@ -1358,6 +1364,8 @@
     }
     if (step === 3) {
       stAutoSave(3);
+      const missing = stMissingSectionQuestion(3);
+      if (missing) { stShowError(3, 'Please answer: ' + missing.question_text); return false; }
       const requiredRole = BTSAuditionQuestions.missing(_audConfig, {
         role_gender: _stState.gender_girls || _stState.gender_boys || _stState.gender_nonbinary ? 'selected' : '',
         casting_preference: _stState.cast_pref,
@@ -1384,12 +1392,14 @@
         stShowError(4, 'Please answer: ' + BTSAuditionQuestions.get(cfg, missingStandard, true).title);
         return false;
       }
-      const missing = _customQs.filter(q => q.required).find(q => !String(_stState.custom_answers[q.id] || '').trim());
+      const missing = stMissingSectionQuestion(4);
       if (missing) { stShowError(4, 'Please answer: ' + (missing.question_text || missing.question || 'this question')); return false; }
       return true;
     }
     if (step === 5) {
       stAutoSave(5);
+      const missing = stMissingSectionQuestion(5);
+      if (missing) { stShowError(5, 'Please answer: ' + missing.question_text); return false; }
       if (document.querySelector('#st-panel-5 [data-avail-confirm]:not(:checked)')) {
         stShowError(5, 'Please confirm that you checked all required dates.');
         return false;
@@ -1784,7 +1794,7 @@
       _audConfig = cfgRes.data || {};
       _prodEvents = eventsRes.data || [];
       _characters = charRes.data || [];
-      _customQs = qRes.data || [];
+      _customQs = (qRes.data || []).filter(question => !question.question_section || _audConfig?.['section_' + question.question_section] !== false);
 
       // Check if self-tape is enabled and not past deadline
       const stEnabled = _prod.wizard_data?.self_tape_enabled !== false;

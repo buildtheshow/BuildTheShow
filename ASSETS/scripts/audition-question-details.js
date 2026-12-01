@@ -47,5 +47,70 @@
       (Array.isArray(answers[key]) ? !answers[key].length : !String(answers[key] ?? '').trim()));
   }
 
-  window.BTSAuditionQuestions = { defaults, get, required, missing };
+  const sections = {
+    headshot: 'Headshot Upload', conflicts: 'Conflicts & Availability', acting: 'Acting Experience',
+    vocal: 'Vocal Experience', dance: 'Dance/Movement Experience', special_skills: 'Special Skills',
+    previous_experience: 'Previous Experience', roles: 'Casting Preference',
+  };
+
+  const experienceChoices = [
+    'I have no experience', "I'm starting out", 'I feel comfortable', "I'm confident", "I've had professional experience",
+  ];
+
+  function choices(config, key) {
+    if (!['acting_level', 'vocal_level', 'dance_level'].includes(key)) return null;
+    const saved = config?.question_visibility?._details?.[key]?.choices;
+    return Array.isArray(saved) && saved.length ? saved : experienceChoices;
+  }
+
+  function customInSection(config, questions, section) {
+    if (section && config?.['section_' + section] === false) return [];
+    return questions.filter(question => question.enabled !== false && (question.question_section || null) === section);
+  }
+
+  function customStep(question) {
+    if (question.question_section === 'roles') return 3;
+    if (question.question_section === 'conflicts') return 5;
+    return 4;
+  }
+
+  function renderCustom(questions, answers, prefix) {
+    const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+    return questions.map(question => {
+      const id = `${prefix}-custom-${escape(question.id)}`;
+      const type = question.question_type || 'text';
+      const answersForQuestion = answers[question.id] || '';
+      const options = Array.isArray(question.options) ? question.options : [];
+      const title = `${escape(question.question_text || question.question)} ${question.required ? '<span aria-hidden="true">*</span>' : '<small>(optional)</small>'}`;
+      const help = question.question_body ? `<div class="aud-question-form-help" id="${id}-help">${escape(question.question_body)}</div>` : '';
+      const description = help ? ` aria-describedby="${id}-help"` : '';
+      if ((type === 'checkbox' || type === 'radio') && options.length) {
+        return `<fieldset class="${prefix}-form-group aud-custom-choice-group"${description}>
+          <legend class="${prefix}-label">${title}</legend>${help}
+          <div class="${prefix}-pref-group">${options.map(option => {
+            const checked = type === 'checkbox' ? String(answersForQuestion).split(', ').includes(option) : answersForQuestion === option;
+            return `<label class="${prefix}-pref-check"><input type="${type}" name="${id}" value="${escape(option)}" ${checked ? 'checked' : ''}>${escape(option)}</label>`;
+          }).join('')}</div>
+        </fieldset>`;
+      }
+      let input;
+      if (type === 'textarea') input = `<textarea class="${prefix}-input" id="${id}" rows="3"${description}>${escape(answersForQuestion)}</textarea>`;
+      else if (type === 'select' && options.length) input = `<select class="${prefix}-input" id="${id}"${description}><option value="">Select...</option>${options.map(option => `<option value="${escape(option)}"${answersForQuestion === option ? ' selected' : ''}>${escape(option)}</option>`).join('')}</select>`;
+      else input = `<input type="text" class="${prefix}-input" id="${id}" value="${escape(answersForQuestion)}"${description}>`;
+      return `<div class="${prefix}-form-group"><label for="${id}" class="${prefix}-label">${title}</label>${help}${input}</div>`;
+    }).join('');
+  }
+
+  function saveCustom(panel, questions, answers, prefix) {
+    for (const question of questions) {
+      const id = `${prefix}-custom-${question.id}`;
+      const inputs = [...panel.querySelectorAll(`[name="${CSS.escape(id)}"]`)];
+      const field = panel.querySelector(`#${CSS.escape(id)}`);
+      if (inputs.length) answers[question.id] = inputs.filter(input => input.checked).map(input => input.value).join(', ');
+      else if (field) answers[question.id] = field.value;
+    }
+  }
+
+  window.BTSAuditionQuestions = { defaults, get, required, missing, sections, choices, customInSection, customStep, renderCustom, saveCustom };
 })();
