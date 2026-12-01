@@ -27677,29 +27677,29 @@ See you soon!
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
               <div>
-                <h4>Block a slot</h4>
-                <p>Click a slot to close it for public booking. Click again to reopen it.</p>
+                <h4>Keep a slot in reserve</h4>
+                <p>Click a slot to close it for public booking, and click again to reopen it. Handy for catching up or keeping spaces available for later.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-break.svg?v=85346cadea33')"></span></div>
               <div>
-                <h4>Schedule a break</h4>
-                <p>Choose a start and end time, and we'll adjust your slots around it.</p>
+                <h4>Make time for a break</h4>
+                <p>Choose when your break starts and ends, and we'll adjust your audition slots around it. Perfect for lunch or a team catch-up.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <span class="ap-setup-schedule-drag-icon" aria-hidden="true">⠿</span>
               <div>
-                <h4>Move slots and breaks</h4>
-                <p>Drag the dotted grip to move a slot or break in 5-minute increments.</p>
+                <h4>Move things around</h4>
+                <p>Use the dotted grip to move slots and breaks in 5-minute increments, or use Shift + ↑/↓.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
               <span class="ap-setup-guide-quick-break" aria-hidden="true">⠿ 5 min</span>
               <div>
                 <h4>Add a quick break</h4>
-                <p>Drag a 5-minute break onto an audition column, or onto the time labels for all auditions.</p>
+                <p>Drag a 5-minute break onto an audition column or onto the time labels to give everyone a break at once.</p>
               </div>
             </div>
           </div>
