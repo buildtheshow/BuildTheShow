@@ -27664,12 +27664,15 @@ See you soon!
     function dayplannerGuide() {
       return `
         <details class="ap-setup-dayplanner-guide"${state.plannerGuideOpen ? ' open' : ''}>
-          <summary>Audition setup steps and Dayplanner help</summary>
-          <ol class="ap-setup-dayplanner-steps">
-            <li><strong>Audition Cards.</strong> Set up each audition using the tabs inside its card.</li>
-            <li><strong>Dayplanner.</strong> Choose a date, then organise slots and breaks using the controls below.</li>
-            <li><strong>Roles, Questions and Materials.</strong> Set these up in any order. Check the Public Page before making auditions live.</li>
-          </ol>
+          <summary>Dayplanner help</summary>
+          <div class="ap-setup-dayplanner-slot-note">
+            <span class="ap-setup-dayplanner-slot-icon" aria-hidden="true"></span>
+            <div>
+              <strong>Your audition slots are automatically generated.</strong>
+              <p>Use Dayplanner to adjust your schedule, move slots and add breaks.</p>
+              <p>Need to change audition hours or slot lengths? Head back to <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
+            </div>
+          </div>
           <div class="ap-setup-schedule-guide">
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
@@ -28395,11 +28398,13 @@ See you soon!
         </div>
       </section>`;
       const focus = selector => panel.querySelector(selector)?.focus({ preventScroll: true });
-      host.querySelector('[data-planner-audition-cards]').onclick = () => {
+      const openAuditionCards = () => {
         switchAudInner('settings');
         window.scrollTo({ top: 0, behavior: 'instant' });
         focus('.aud-inner-btn[data-inner="settings"]');
       };
+      heading.querySelector('[data-planner-audition-cards]').onclick = openAuditionCards;
+      host.querySelector('[data-planner-audition-cards]').onclick = openAuditionCards;
       const timeline = host.querySelector('.ap-setup-timeline-scroll');
       const stickyHeader = host.querySelector('.ap-setup-dayplanner-sticky');
       const headerTrack = stickyHeader.querySelector('.ap-setup-timeline-header-scroll');
