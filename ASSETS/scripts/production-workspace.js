@@ -30876,7 +30876,11 @@ See you soon!
     const panel = document.getElementById(button.getAttribute('aria-controls'));
     panel.hidden = expanded;
     if (expanded && panel.contains(activeAudQuestion?.button)) closeAudQuestionInspector(false);
-    if (!expanded && panel.querySelector('[data-aud-availability]')) loadAuditionQuestionEvents();
+    if (!expanded) {
+      if (panel.querySelector('[data-aud-availability]')) loadAuditionQuestionEvents();
+      const picker = panel.querySelector('.aud-question-picker');
+      if (picker) openAudQuestionInspector(picker.nextElementSibling, picker, false);
+    }
   }
 
   function addAudQuestionChoice(container, value = '', focus = true) {
@@ -30907,8 +30911,11 @@ See you soon!
     button.after(form);
     form.hidden = true;
     button.setAttribute('aria-expanded', 'false');
-    document.getElementById('aud-question-inspector').hidden = true;
-    document.getElementById('aud-question-layout').classList.remove('has-question');
+    const panel = document.getElementById('aud-question-inspector');
+    const layout = document.getElementById('aud-question-layout');
+    panel.hidden = true;
+    layout.append(panel);
+    layout.classList.remove('has-question');
     activeAudQuestion = null;
     if (restoreFocus) button.focus();
   }
@@ -30922,7 +30929,9 @@ See you soon!
     const panel = document.getElementById('aud-question-inspector');
     document.getElementById('aud-question-inspector-body').append(form);
     activeAudQuestion = { form, button };
-    document.getElementById('aud-question-layout').classList.add('has-question');
+    const layout = document.getElementById('aud-question-layout');
+    layout.classList.add('has-question');
+    if (matchMedia('(max-width: 1050px)').matches) button.after(panel);
     button.setAttribute('aria-expanded', 'true');
     panel.hidden = false;
     form.hidden = false;
