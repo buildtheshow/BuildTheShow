@@ -154,6 +154,7 @@
     .legal-footer-copy { font-size: 0.78rem; color: #c8bad7; }
     .legal-footer-tagline { font-size: 0.72rem; color: #b8b0cc; }
   </style>
+<script src="/ASSETS/scripts/audition-question-details.js"></script>
 <script src="/SHARED/Components/account-security.js?v=20261117-canonical-urls"></script>
 <script src="/SHARED/Components/audition-access.js?v=20261117-canonical-urls"></script>
 <script src="/SHARED/Components/household-booking.js?v=20261125-member-completion" defer></script>
@@ -312,6 +313,7 @@
 
         <div class="form-group" id="field-file" style="display:none;">
           <label class="form-label">Audition Materials <span style="font-size:0.7rem;font-weight:400;text-transform:none;">(optional)</span></label>
+          <div id="app-headshot-help" style="white-space:pre-line;"></div>
           <div class="photo-area" onclick="document.getElementById('app-file').click()">
             <input type="file" id="app-file" accept=".pdf,.doc,.docx,.mp3,.mp4,.mov" />
             <div id="app-file-label" style="font-size:0.8375rem;color:#c8bad7;">Click to upload a file (PDF, Word, audio or video, max 20 MB)</div>
@@ -325,7 +327,7 @@
         </div>
 
         <div id="field-headshot" style="display:none;" class="form-group">
-          <label class="form-label">Headshot / Photo <span style="font-size:0.7rem;font-weight:400;text-transform:none;">(optional)</span></label>
+          <label class="form-label" id="app-headshot-question">Headshot / Photo <span style="font-size:0.7rem;font-weight:400;text-transform:none;">(optional)</span></label>
           <div class="photo-area" onclick="document.getElementById('app-photo').click()">
             <img class="photo-preview" id="photo-preview" src="" alt="Preview" />
             <input type="file" id="app-photo" accept="image/*" />
@@ -552,7 +554,7 @@
       if (!prod || !canAccessPublicPage(prod) || !canAcceptPublicBookings(prod, cfg)) { show('screen-closed'); return false; }
       config = cfg;
       characters = chars || [];
-      customQuestions = cqs || [];
+      customQuestions = (cqs || []).filter(question => question.enabled !== false);
 
       // Build available slots (not full)
       if (slots && slots.length) {
@@ -657,7 +659,14 @@
       // Section-based toggles
       if (cfg.section_experience ?? true) document.getElementById('field-experience').style.display = 'block';
       if (cfg.section_conflicts  ?? true) document.getElementById('field-conflicts').style.display  = 'block';
-      if (cfg.section_headshot   ?? true) document.getElementById('field-headshot').style.display   = 'block';
+      if (cfg.section_headshot ?? true) {
+        document.getElementById('field-headshot').style.display = 'block';
+        if (cfg.question_visibility?._details?.headshot) {
+          const question = BTSAuditionQuestions.get(cfg, 'headshot');
+          document.getElementById('app-headshot-question').textContent = question.title + (question.required ? ' *' : ' (optional)');
+          document.getElementById('app-headshot-help').textContent = question.body;
+        }
+      }
 
       // Legacy collect_* fields
       if (cfg.collect_song)        document.getElementById('field-song').style.display        = 'block';
@@ -669,19 +678,22 @@
       // Custom questions
       if (customQuestions.length) {
         const container = document.getElementById('custom-questions-fields');
+        const escQuestion = value => String(value ?? '').replace(/[&<>"']/g, character =>
+          ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
         container.innerHTML = customQuestions.map(q => {
           const req = q.required ? '<span style="color:#b91c1c;margin-left:0.2rem;">*</span>' : ' <span style="font-size:0.7rem;font-weight:400;text-transform:none;">(optional)</span>';
           const fid = 'cq-' + q.id;
+          const help = q.question_body ? `<p style="white-space:pre-line;">${escQuestion(q.question_body)}</p>` : '';
           if (q.question_type === 'textarea') {
-            return `<div class="form-group"><label class="form-label">${q.question_text}${req}</label><textarea class="form-input form-textarea" id="${fid}" rows="3"></textarea></div>`;
+            return `<div class="form-group"><label class="form-label">${escQuestion(q.question_text)}${req}</label>${help}<textarea class="form-input form-textarea" id="${fid}" rows="3"></textarea></div>`;
           } else if (q.question_type === 'select' && q.options?.length) {
-            return `<div class="form-group"><label class="form-label">${q.question_text}${req}</label><select class="form-input" id="${fid}"><option value="">Select...</option>${q.options.map(o=>`<option value="${o}">${o}</option>`).join('')}</select></div>`;
+            return `<div class="form-group"><label class="form-label">${escQuestion(q.question_text)}${req}</label>${help}<select class="form-input" id="${fid}"><option value="">Select...</option>${q.options.map(o=>`<option value="${escQuestion(o)}">${escQuestion(o)}</option>`).join('')}</select></div>`;
           } else if (q.question_type === 'checkbox' && q.options?.length) {
-            return `<div class="form-group"><label class="form-label">${q.question_text}${req}</label><div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:0.35rem;">${q.options.map(o=>`<label style="display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:#4a3d6b;cursor:pointer;"><input type="checkbox" name="${fid}" value="${o}" style="width:16px;height:16px;accent-color:#572e88;" /> ${o}</label>`).join('')}</div></div>`;
+            return `<div class="form-group"><label class="form-label">${escQuestion(q.question_text)}${req}</label>${help}<div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:0.35rem;">${q.options.map(o=>`<label style="display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:#4a3d6b;cursor:pointer;"><input type="checkbox" name="${fid}" value="${escQuestion(o)}" style="width:16px;height:16px;accent-color:#572e88;" /> ${escQuestion(o)}</label>`).join('')}</div></div>`;
           } else if (q.question_type === 'radio' && q.options?.length) {
-            return `<div class="form-group"><label class="form-label">${q.question_text}${req}</label><div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:0.35rem;">${q.options.map(o=>`<label style="display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:#4a3d6b;cursor:pointer;"><input type="radio" name="${fid}" value="${o}" style="width:16px;height:16px;accent-color:#572e88;" /> ${o}</label>`).join('')}</div></div>`;
+            return `<div class="form-group"><label class="form-label">${escQuestion(q.question_text)}${req}</label>${help}<div style="display:flex;flex-direction:column;gap:0.4rem;margin-top:0.35rem;">${q.options.map(o=>`<label style="display:flex;align-items:center;gap:0.5rem;font-size:0.875rem;color:#4a3d6b;cursor:pointer;"><input type="radio" name="${fid}" value="${escQuestion(o)}" style="width:16px;height:16px;accent-color:#572e88;" /> ${escQuestion(o)}</label>`).join('')}</div></div>`;
           } else {
-            return `<div class="form-group"><label class="form-label">${q.question_text}${req}</label><input class="form-input" id="${fid}" type="text" /></div>`;
+            return `<div class="form-group"><label class="form-label">${escQuestion(q.question_text)}${req}</label>${help}<input class="form-input" id="${fid}" type="text" /></div>`;
           }
         }).join('');
       }
@@ -841,12 +853,21 @@
         customAnswers['Guardian Contact'] = guardianContact;
       }
 
-      if (config && config.collect_headshot && !photo) {
+      const headshotRequired = config?.question_visibility?._details?.headshot
+        ? BTSAuditionQuestions.required(config, 'headshot')
+        : config?.collect_headshot;
+      const unanswered = customQuestions.find(question => question.required && !customAnswers[question.question_text]);
+      if (unanswered) {
+        errEl.textContent = 'Please answer: ' + unanswered.question_text;
+        errEl.classList.add('visible');
+        return;
+      }
+      if (headshotRequired && !photo) {
         errEl.textContent = 'A headshot is required. Please upload a JPG, PNG, or WEBP photo before submitting.';
         errEl.classList.add('visible'); return;
       }
 
-      if (config && config.collect_headshot && photo) {
+      if (photo && (headshotRequired || config?.collect_headshot)) {
         if (!document.getElementById('consent-photo').checked) {
           errEl.textContent = 'Please consent to your headshot being stored and used for casting purposes.';
           errEl.classList.add('visible'); return;

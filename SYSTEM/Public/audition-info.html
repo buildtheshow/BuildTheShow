@@ -1744,8 +1744,10 @@
       .ai-tab { min-width: 60px; font-size: 0.6rem; }
       .bk-step-lbl { display: none; }
     }
-  </style>
+  .aud-question-form-help { margin: 0.2rem 0 0.45rem; font-size: 0.78rem; line-height: 1.4; white-space: pre-line; }
+</style>
 <link rel="stylesheet" href="/ASSETS/styles/public-character-card.css">
+<script src="/ASSETS/scripts/audition-question-details.js"></script>
 <script src="/ASSETS/scripts/public-character-card.js"></script>
 <script src="/ASSETS/scripts/audition-public-page-builder.js?v=20261201-section-icon-weight"></script>
 <script src="/SHARED/Components/account-security.js?v=20261117-canonical-urls"></script>
@@ -3648,7 +3650,9 @@
         _bkState.gender_girls    = document.getElementById('bk-cast-girls')?.checked||false;
         _bkState.gender_boys     = document.getElementById('bk-cast-boys')?.checked||false;
         _bkState.gender_nonbinary= document.getElementById('bk-cast-nonbinary')?.checked||false;
-        _bkState.decline_other_roles = document.getElementById('bk-decline-other-roles')?.checked||false;
+        _bkState.decline_other_answer = _bkState.cast_pref === 'specific'
+          && bkQuestionShown('roles', 'role_decline_other') ? document.getElementById('bk-decline-other-roles')?.value || '' : '';
+        _bkState.decline_other_roles = _bkState.decline_other_answer === 'yes';
         _bkState.char_sort       = document.getElementById('bk-char-sort')?.value||'manual';
         _bkState.char_filter_type= document.getElementById('bk-char-filter-type')?.value||'';
       } else if (step === 4) {
@@ -3682,6 +3686,9 @@
           if (hasConflict) nextConflicts[ev.id] = { conflict: true, title: ev.title || '', date: ev.start_time ? ev.start_time.slice(0, 10) : '' };
         });
         _bkState.date_conflicts = nextConflicts;
+        _bkState.availability_confirmed = Object.fromEntries(
+          [...document.querySelectorAll('#bk-panel-5 [data-avail-confirm]')].map(input => [input.dataset.availConfirm, input.checked])
+        );
       }
       _bkSaveState();
     }
@@ -3773,6 +3780,14 @@
     }
 
     function _bkRenderStep3() {
+      const rolePanel = document.getElementById('bk-panel-3');
+      for (const key of ['role_gender', 'casting_preference', 'role_decline_other']) {
+        const question = BTSAuditionQuestions.get(_bkAudConfig, key);
+        rolePanel.querySelector(`[data-aud-role-title="${key}"]`).textContent = question.title + (question.required ? ' *' : ' (optional)');
+        const help = rolePanel.querySelector(`[data-aud-role-help="${key}"]`);
+        help.textContent = question.body;
+        help.hidden = !question.body || (key === 'casting_preference' && !['specific', 'any', 'ensemble'].some(choice => bkQuestionShown('roles', 'role_' + choice)));
+      }
       const genderShown = bkQuestionShown('roles', 'role_gender');
       const choiceShown = ['specific', 'any', 'ensemble'].some(choice => bkQuestionShown('roles', 'role_' + choice));
       document.getElementById('bk-role-gender').style.display = genderShown ? '' : 'none';
@@ -3795,12 +3810,12 @@
       }
       const declineShown = bkQuestionShown('roles', 'role_decline_other');
       document.getElementById('bk-decline-other-roles').closest('label').style.display = declineShown ? '' : 'none';
-      if (!declineShown) _bkState.decline_other_roles = false;
+      if (!declineShown) { _bkState.decline_other_roles = false; _bkState.decline_other_answer = ''; }
       const gEl = document.getElementById('bk-cast-girls');    if (gEl) gEl.checked = _bkState.gender_girls||false;
       const bEl = document.getElementById('bk-cast-boys');     if (bEl) bEl.checked = _bkState.gender_boys||false;
       const nEl = document.getElementById('bk-cast-nonbinary');if (nEl) nEl.checked = _bkState.gender_nonbinary||false;
       const declineEl = document.getElementById('bk-decline-other-roles');
-      if (declineEl) declineEl.checked = _bkState.decline_other_roles||false;
+      if (declineEl) declineEl.value = _bkState.decline_other_answer || (_bkState.decline_other_roles ? 'yes' : '');
       const area = document.getElementById('bk-char-area');
       if (area) area.style.display = _bkState.cast_pref === 'specific' ? '' : 'none';
       _bkSetVal('bk-char-sort', _bkState.char_sort);
@@ -3820,9 +3835,12 @@
       if (!panel) return;
 
       const cfg = _bkAudConfig || {};
-      const opt = s => ` <span style="font-size:0.65rem;color:#b0a8c4;">(optional)</span>`;
+      const opt = () => ` <span style="font-size:0.65rem;color:#b0a8c4;">(optional)</span>`;
 
       const req = () => '<span style="color:#b91c1c;margin-left:0.2rem;">*</span>';
+      const question = key => BTSAuditionQuestions.get(cfg, key);
+      const label = key => esc(question(key).title) + (question(key).required ? req() : opt());
+      const help = key => question(key).body ? `<div class="aud-question-form-help">${esc(question(key).body)}</div>` : '';
 
       let html = `<div class="bk-step-title">A bit more about the performer</div>
                   <div class="bk-step-sub">Fill in what the production has asked for. Required fields are marked with *.</div>`;
@@ -3838,7 +3856,8 @@
 
       // ── Headshot ──────────────────────────────────────────────────
       if (cfg.section_headshot ?? true) {
-        html += s4Section('#c8b8f0', `Headshot${req()}`, `
+        html += s4Section('#c8b8f0', label('headshot'), `
+        ${help('headshot')}
           <div class="bk-headshot-upload" id="bk-headshot-upload"
             onclick="document.getElementById('bk-headshot-input').click()"
             ondragover="_bkHeadshotDragOver(event)"
@@ -3861,53 +3880,53 @@
       const confidenceOptions = ["I have no experience","I'm starting out","I feel comfortable","I'm confident","I've had professional experience"];
 
       if (_bkExperienceQuestionsShown(cfg, 'acting')) {
-        html += s4Section('#9fc8e2', `Acting${cfg.question_visibility?.acting_level !== false ? req() : ''}`, `
+        html += s4Section('#9fc8e2', `Acting`, `
           ${cfg.question_visibility?.acting_level !== false ? `<div class="bk-form-group">
-            <label class="bk-label">How would you describe your acting experience?${req()}</label>
+            <label class="bk-label">${label('acting_level')}</label>${help('acting_level')}
             <select class="bk-input" id="bk-s4-acting-level" onchange="_bkState.acting_level=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${confidenceOptions.map(s=>`<option value="${s}"${_bkState.acting_level===s?' selected':''}>${s}</option>`).join('')}
             </select>
           </div>` : ''}
           ${cfg.question_visibility?.acting_details !== false ? `<div class="bk-form-group">
-            <label class="bk-label">Tell us about your acting background${opt()}</label>
-            <textarea class="bk-input" id="bk-s4-acting-details" rows="3" style="resize:vertical;" placeholder="School shows, theatre productions, classes, film, improv, anything you'd like us to know." oninput="_bkState.acting_details=this.value;_bkSaveState();">${esc(_bkState.acting_details)}</textarea>
+            <label class="bk-label">${label('acting_details')}</label>${help('acting_details')}
+            <textarea class="bk-input" id="bk-s4-acting-details" rows="3" style="resize:vertical;" oninput="_bkState.acting_details=this.value;_bkSaveState();">${esc(_bkState.acting_details)}</textarea>
           </div>` : ''}`);
       }
 
       if (_bkExperienceQuestionsShown(cfg, 'vocal')) {
-        html += s4Section('#7ac177', `Vocals${cfg.question_visibility?.vocal_level !== false ? req() : ''}`, `
+        html += s4Section('#7ac177', `Vocals`, `
           ${cfg.question_visibility?.vocal_level !== false ? `<div class="bk-form-group">
-            <label class="bk-label">How would you describe your vocal experience?${req()}</label>
+            <label class="bk-label">${label('vocal_level')}</label>${help('vocal_level')}
             <select class="bk-input" id="bk-s4-vocal-level" onchange="_bkState.vocal_level=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${confidenceOptions.map(s=>`<option value="${s}"${_bkState.vocal_level===s?' selected':''}>${s}</option>`).join('')}
             </select>
           </div>` : ''}
           ${cfg.question_visibility?.vocal_type !== false ? `<div class="bk-form-group">
-            <label class="bk-label">Vocal Type${opt()}</label>
+            <label class="bk-label">${label('vocal_type')}</label>${help('vocal_type')}
             <select class="bk-input" id="bk-s4-vocal-type" onchange="_bkState.vocal_type=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${['Not sure','Soprano','Mezzo-Soprano','Alto','Tenor','Baritone','Bass'].map(s=>`<option value="${s}"${_bkState.vocal_type===s?' selected':''}>${s}</option>`).join('')}
             </select>
           </div>` : ''}
           ${cfg.question_visibility?.vocal_details !== false ? `<div class="bk-form-group">
-            <label class="bk-label">Tell us about your vocal background${opt()}</label>
-            <textarea class="bk-input" id="bk-s4-vocal-details" rows="3" style="resize:vertical;" placeholder="Choirs, lessons, solo experience, or any training you've had." oninput="_bkState.vocal_details=this.value;_bkSaveState();">${esc(_bkState.vocal_details)}</textarea>
+            <label class="bk-label">${label('vocal_details')}</label>${help('vocal_details')}
+            <textarea class="bk-input" id="bk-s4-vocal-details" rows="3" style="resize:vertical;" oninput="_bkState.vocal_details=this.value;_bkSaveState();">${esc(_bkState.vocal_details)}</textarea>
           </div>` : ''}`);
       }
 
       if (_bkExperienceQuestionsShown(cfg, 'dance')) {
-        html += s4Section('#f1912c', `Dance${cfg.question_visibility?.dance_level !== false ? req() : ''}`, `
+        html += s4Section('#f1912c', `Dance`, `
           ${cfg.question_visibility?.dance_level !== false ? `<div class="bk-form-group">
-            <label class="bk-label">How would you describe your dance and movement experience?${req()}</label>
+            <label class="bk-label">${label('dance_level')}</label>${help('dance_level')}
             <select class="bk-input" id="bk-s4-dance-level" onchange="_bkState.dance_level=this.value;_bkSaveState();">
               <option value="">Select...</option>
               ${confidenceOptions.map(s=>`<option value="${s}"${_bkState.dance_level===s?' selected':''}>${s}</option>`).join('')}
             </select>
           </div>` : ''}
           ${cfg.question_visibility?.dance_styles !== false ? `<div class="bk-form-group">
-            <label class="bk-label">Dance Styles${opt()}</label>
+            <label class="bk-label">${label('dance_styles')}</label>${help('dance_styles')}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem 0.75rem;">
               ${['Ballet','Jazz','Tap','Hip Hop','Contemporary','Musical Theatre','Acrobatics / Tumbling','Other'].map(style => `
                 <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.85rem;color:#4a3d6b;">
@@ -3917,8 +3936,8 @@
             </div>
           </div>` : ''}
           ${cfg.question_visibility?.dance_details !== false ? `<div class="bk-form-group">
-            <label class="bk-label">Tell us about your dance and movement background${opt()}</label>
-            <textarea class="bk-input" id="bk-s4-dance-details" rows="3" style="resize:vertical;" placeholder="Styles you've trained in, classes, or anything you enjoy doing." oninput="_bkState.dance_details=this.value;_bkSaveState();">${esc(_bkState.dance_details)}</textarea>
+            <label class="bk-label">${label('dance_details')}</label>${help('dance_details')}
+            <textarea class="bk-input" id="bk-s4-dance-details" rows="3" style="resize:vertical;" oninput="_bkState.dance_details=this.value;_bkSaveState();">${esc(_bkState.dance_details)}</textarea>
           </div>` : ''}`);
       }
 
@@ -3927,14 +3946,14 @@
         let skillsBody = '';
         if (cfg.section_special_skills ?? true) {
           skillsBody += `<div class="bk-form-group">
-            <label class="bk-label">Special Skills${req()}</label>
-            <textarea class="bk-input" id="bk-s4-special-skills" rows="3" style="resize:vertical;" placeholder="Accents, instruments, stage combat, gymnastics, anything you'd like us to know. Write "None" if not applicable." oninput="_bkState.special_skills=this.value;_bkSaveState();">${esc(_bkState.special_skills)}</textarea>
+            <label class="bk-label">${label('special_skills')}</label>${help('special_skills')}
+            <textarea class="bk-input" id="bk-s4-special-skills" rows="3" style="resize:vertical;" oninput="_bkState.special_skills=this.value;_bkSaveState();">${esc(_bkState.special_skills)}</textarea>
           </div>`;
         }
         if (cfg.section_previous_experience ?? true) {
           skillsBody += `<div class="bk-form-group">
-            <label class="bk-label">Previous Experience${req()}</label>
-            <textarea class="bk-input" id="bk-s4-previous-experience" rows="3" style="resize:vertical;" placeholder="Productions, training, or anything you'd like to share. Write "None" if not applicable." oninput="_bkState.previous_experience=this.value;_bkSaveState();">${esc(_bkState.previous_experience)}</textarea>
+            <label class="bk-label">${label('previous_experience')}</label>${help('previous_experience')}
+            <textarea class="bk-input" id="bk-s4-previous-experience" rows="3" style="resize:vertical;" oninput="_bkState.previous_experience=this.value;_bkSaveState();">${esc(_bkState.previous_experience)}</textarea>
           </div>`;
         }
         if (cfg.collect_song) {
@@ -3972,18 +3991,18 @@
             : opt();
           const fid = 'bkcq-' + q.id;
           if (q.question_type === 'textarea') {
-            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label><textarea class="bk-input" id="${fid}" rows="3" style="resize:vertical;" oninput="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();"></textarea></div>`;
+            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<textarea class="bk-input" id="${fid}" rows="3" style="resize:vertical;" oninput="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();"></textarea></div>`;
           }
           if (q.question_type === 'select' && q.options?.length) {
-            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label><select class="bk-input" id="${fid}" onchange="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();"><option value="">Select...</option>${q.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`;
+            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<select class="bk-input" id="${fid}" onchange="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();"><option value="">Select...</option>${q.options.map(o=>`<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select></div>`;
           }
           if (q.question_type === 'checkbox' && q.options?.length) {
-            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label><div class="bk-pref-group">${q.options.map(o=>`<label class="bk-pref-check"><input type="checkbox" name="${fid}" value="${esc(o)}" onchange="_bkSaveCQCheckbox('${q.id}','${fid}');" /> ${esc(o)}</label>`).join('')}</div></div>`;
+            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<div class="bk-pref-group">${q.options.map(o=>`<label class="bk-pref-check"><input type="checkbox" name="${fid}" value="${esc(o)}" onchange="_bkSaveCQCheckbox('${q.id}','${fid}');" /> ${esc(o)}</label>`).join('')}</div></div>`;
           }
           if (q.question_type === 'radio' && q.options?.length) {
-            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label><div class="bk-pref-group">${q.options.map(o=>`<label class="bk-pref-check"><input type="radio" name="${fid}" value="${esc(o)}" onchange="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();" /> ${esc(o)}</label>`).join('')}</div></div>`;
+            return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<div class="bk-pref-group">${q.options.map(o=>`<label class="bk-pref-check"><input type="radio" name="${fid}" value="${esc(o)}" onchange="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();" /> ${esc(o)}</label>`).join('')}</div></div>`;
           }
-          return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label><input class="bk-input" id="${fid}" type="text" oninput="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();" /></div>`;
+          return `<div class="bk-form-group"><label class="bk-label">${esc(q.question_text)}${qreq}</label>${q.question_body ? `<div class="aud-question-form-help">${esc(q.question_body)}</div>` : ''}<input class="bk-input" id="${fid}" type="text" oninput="_bkState.custom_answers['${q.id}']=this.value;_bkSaveState();" /></div>`;
         }).join('');
         html += s4Section('#9be0e3', 'Additional Questions', cqBody);
       }
@@ -4057,10 +4076,16 @@
         const events = eventsList.filter(ev => ev && group.types.includes(ev.event_type));
         if (!events.length) continue;
         groupCount++;
+        const questionKey = 'availability_' + group.key;
+        const question = BTSAuditionQuestions.get(_bkAudConfig, questionKey);
+        const confirmed = _bkState.availability_confirmed?.[questionKey] === true;
+        const confirmation = question.required ? `<label class="aud-question-form-help">
+          <input type="checkbox" data-avail-confirm="${questionKey}" ${confirmed ? 'checked' : ''} onchange="_bkAutoSave(5)"> I’ve checked these dates and marked any conflicts.
+        </label>` : '';
 
         html += `<div class="bk-avail-group">
-          <div class="bk-avail-group-label">${esc(group.title)}</div>
-          <div class="bk-avail-chips">`;
+          <div class="bk-avail-group-label">${esc(question.title)}${question.required ? ' *' : ' (optional)'}</div>
+          ${question.body ? `<div class="aud-question-form-help">${esc(question.body)}</div>` : ''}<div class="bk-avail-chips">`;
 
         for (const ev of events) {
           const rowId = rowIdFor(ev);
@@ -4074,7 +4099,7 @@
           </button>`;
         }
 
-        html += `</div></div>`;
+        html += `</div>${confirmation}</div>`;
       }
 
       if (groupCount === 0) {
@@ -4345,6 +4370,12 @@
     }
     function _bkValidateStep3() {
       _bkAutoSave(3);
+      const requiredRole = BTSAuditionQuestions.missing(_bkAudConfig, {
+        role_gender: _bkState.gender_girls || _bkState.gender_boys || _bkState.gender_nonbinary ? 'selected' : '',
+        casting_preference: _bkState.cast_pref,
+        ...(_bkState.cast_pref === 'specific' ? { role_decline_other: _bkState.decline_other_answer } : {}),
+      });
+      if (requiredRole) { _bkErr('Please answer: ' + BTSAuditionQuestions.get(_bkAudConfig, requiredRole).title); return false; }
       if (_bkState.cast_pref === 'specific' && !_bkState.selected_chars.length) {
         _bkErr('Please choose at least one character for a specific-role audition.');
         return false;
@@ -4354,12 +4385,17 @@
     function _bkValidateStep4() {
       _bkAutoSave(4);
       const cfg = _bkAudConfig || {};
-      if (cfg.section_headshot !== false && !_bkHasValidHeadshotFile() && !_bkState.headshot_url) { _bkErr('A headshot is required. Please upload a JPG, PNG, or WEBP photo before continuing.'); return false; }
-      if ((cfg.section_acting ?? true) && cfg.question_visibility?.acting_level !== false && !_bkState.acting_level) { _bkErr('Please select the performer\'s acting experience level.'); return false; }
-      if ((cfg.section_vocal ?? true) && cfg.question_visibility?.vocal_level !== false && !_bkState.vocal_level) { _bkErr('Please select the performer\'s vocal experience level.'); return false; }
-      if ((cfg.section_dance ?? true) && cfg.question_visibility?.dance_level !== false && !_bkState.dance_level) { _bkErr('Please select the performer\'s dance / movement experience level.'); return false; }
-      if ((cfg.section_special_skills ?? true) && !_bkState.special_skills?.trim()) { _bkErr('Please fill in Special Skills (write "None" if not applicable).'); return false; }
-      if ((cfg.section_previous_experience ?? true) && !_bkState.previous_experience?.trim()) { _bkErr('Please fill in Previous Experience (write "None" if not applicable).'); return false; }
+      if (BTSAuditionQuestions.required(cfg, 'headshot') && !_bkHasValidHeadshotFile() && !_bkState.headshot_url) { _bkErr('A headshot is required. Please upload a JPG, PNG, or WEBP photo before continuing.'); return false; }
+      const missingStandard = BTSAuditionQuestions.missing(cfg, {
+        acting_level: _bkState.acting_level, acting_details: _bkState.acting_details,
+        vocal_level: _bkState.vocal_level, vocal_type: _bkState.vocal_type, vocal_details: _bkState.vocal_details,
+        dance_level: _bkState.dance_level, dance_styles: _bkState.dance_styles, dance_details: _bkState.dance_details,
+        special_skills: _bkState.special_skills, previous_experience: _bkState.previous_experience,
+      });
+      if (missingStandard) {
+        _bkErr('Please answer: ' + BTSAuditionQuestions.get(cfg, missingStandard).title);
+        return false;
+      }
       if (cfg.collect_song     && !_bkState.song)      { _bkErr('Please enter the performer\'s song / piece.'); return false; }
       if (cfg.collect_monologue && !_bkState.monologue) { _bkErr('Please enter the performer\'s monologue.'); return false; }
       if (cfg.collect_skills   && !_bkState.skills)    { _bkErr('Please enter the performer\'s skills.'); return false; }
@@ -4373,6 +4409,8 @@
     }
     function _bkValidateStep5() {
       _bkAutoSave(5);
+      const unchecked = document.querySelector('#bk-panel-5 [data-avail-confirm]:not(:checked)');
+      if (unchecked) { _bkErr('Please confirm that you checked all required dates.'); return false; }
       return true;
     }
 
@@ -4725,7 +4763,7 @@
             return;
           }
         }
-        if (_bkAudConfig?.section_headshot !== false && !headshotUrl) {
+        if (BTSAuditionQuestions.required(_bkAudConfig, 'headshot') && !headshotUrl) {
           if (next) { next.disabled = false; next.textContent = 'Confirm Booking'; }
           _bkErr('A headshot is required. Please upload a JPG, PNG, or WEBP photo before confirming.');
           return;
@@ -4881,7 +4919,7 @@
           ...(genderPreference ? { 'Role Gender Preferences': genderPreference } : {}),
           ...(rolePreferenceValue ? { 'Casting Preference': rolePreferenceValue } : {}),
           ...(_bkState.selected_chars.length ? { 'Requested Roles': _bkState.selected_chars.join(', ') } : {}),
-          ...(_bkState.cast_pref === 'specific' && bkQuestionShown('roles', 'role_decline_other') ? {
+          ...(_bkState.cast_pref === 'specific' && _bkState.decline_other_answer && bkQuestionShown('roles', 'role_decline_other') ? {
             'Other Roles': _bkState.decline_other_roles ? 'No' : 'Yes'
           } : {}),
           ...(_bkState.acting_level ? { 'Acting Experience Level': _bkState.acting_level } : {}),
@@ -5837,8 +5875,8 @@
           <div class="bk-step-title">Roles and preferences</div>
           <div class="bk-step-sub">Tell us about the performer's casting preference.</div>
 
-          <div id="bk-role-gender" class="bk-pref-section-title">Role Gender Preferences</div>
-          <div id="bk-role-gender-hint" class="bk-pref-section-sub">Click all that apply.</div>
+          <div id="bk-role-gender" class="bk-pref-section-title" data-aud-role-title="role_gender">Role Gender Preferences</div>
+          <div id="bk-role-gender-hint" class="bk-pref-section-sub aud-question-form-help" data-aud-role-help="role_gender">Select all that apply.</div>
           <div id="bk-role-gender-options" class="bk-pref-group">
             <label class="bk-pref-check">
               <input type="checkbox" id="bk-cast-girls" onchange="_bkAutoSave(3)" />
@@ -5854,7 +5892,8 @@
             </label>
           </div>
 
-          <div id="bk-role-choices" class="bk-pref-section-title" style="margin-top:1rem;">Casting Preference</div>
+          <div id="bk-role-choices" data-aud-role-title="casting_preference" class="bk-pref-section-title" style="margin-top:1rem;">Casting Preference</div>
+          <div class="aud-question-form-help" data-aud-role-help="casting_preference"></div>
           <div id="bk-role-choice-options" class="bk-pref-group">
             <label class="bk-pref-check">
               <input type="radio" name="bk-cast-pref" value="specific" id="bk-cast-specific" onchange="_bkCastPrefChange();" />
@@ -5885,8 +5924,11 @@
             </div>
             <div class="bk-char-tiles" id="bk-char-tiles"></div>
             <label class="bk-pref-check" style="margin-top:0.9rem;">
-              <input type="checkbox" id="bk-decline-other-roles" onchange="_bkAutoSave(3)" />
-              If I’m not cast in one of the roles I selected, I do not want to be considered for ensemble or any other role.
+              <span data-aud-role-title="role_decline_other"></span>
+              <select class="bk-input" id="bk-decline-other-roles" onchange="_bkAutoSave(3)">
+                <option value="">Select...</option><option value="yes">Yes</option><option value="no">No</option>
+              </select>
+              <span class="aud-question-form-help" data-aud-role-help="role_decline_other"></span>
             </label>
           </div>
 
