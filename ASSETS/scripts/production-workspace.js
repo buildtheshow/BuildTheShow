@@ -28301,6 +28301,7 @@ See you soon!
         : null;
       const previousDate = oldTimeline?.dataset.timelineDate;
       const previousLeft = oldTimeline?.scrollLeft ?? 0;
+      const previousDateScroll = oldHeader?.querySelector('.ap-setup-dayplanner-days')?.scrollLeft ?? 0;
 
       for (const record of state.records.filter(hasAuditionHours)) {
         ensureDays(record).forEach((day, index) => {
@@ -28375,9 +28376,6 @@ See you soon!
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
               <p><strong>Don't forget about yourself!</strong> Make time for coffee, lunch, bathroom breaks and catching up with your team.</p>
             </aside>
-            <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
-              ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
-            </div>
           </div>
         </div>`;
       const guide = heading.querySelector('.ap-setup-dayplanner-guide');
@@ -28386,6 +28384,9 @@ See you soon!
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-timeline">
             <div class="ap-setup-dayplanner-sticky">
+              <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
+                ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
+              </div>
               ${timelineMarkup.heading}
             </div>
             ${timelineMarkup.body}
@@ -28424,6 +28425,7 @@ See you soon!
       }
       const timeline = host.querySelector('.ap-setup-timeline-scroll');
       const stickyHeader = host.querySelector('.ap-setup-dayplanner-sticky');
+      stickyHeader.querySelector('.ap-setup-dayplanner-days').scrollLeft = previousDateScroll;
       const headerTrack = stickyHeader.querySelector('.ap-setup-timeline-header-scroll');
       measureDayplannerHeader(stickyHeader);
       dayplannerHeaderObserver.observe(stickyHeader);
@@ -28444,7 +28446,7 @@ See you soon!
         renderDayplanner(comparison);
         focus(selector);
       };
-      heading.querySelectorAll('[data-planner-date][aria-pressed="false"]').forEach(button => button.onclick = () => {
+      stickyHeader.querySelectorAll('[data-planner-date][aria-pressed="false"]').forEach(button => button.onclick = () => {
         setDayplannerDate(button.dataset.plannerDate);
         rerender('[data-planner-date][aria-pressed="true"]');
       });
