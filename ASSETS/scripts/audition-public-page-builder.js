@@ -1,15 +1,15 @@
 (() => {
   const templates = {
-    about: ['About the show', 'Introduce your production and tell performers what it’s all about.', 'What’s the story about? Is there anything exciting or different about your version?', 'type-play.svg'],
+    about: ['About the show', 'Introduce your production and tell performers what it’s all about.', 'What’s the story about? Is there anything exciting or different about your version?', 'script-script.svg'],
     fees: ['Participation fees', 'Explain any costs involved in taking part.', 'Include the cost, what it covers, when it’s due and any payment options.', 'Budgeting-Registration.svg'],
     expectations: ['Cast expectations', 'Help performers understand what they’re committing to.', 'What rehearsal, performance and other commitments should cast members plan for?', 'Performer.svg'],
     faq: ['Frequently asked questions', 'Answer common questions before they land in your inbox.', 'Think about what performers and families ask you every show.', 'speech-buble.svg'],
     custom: ['Custom section', 'Share other information performers should know.', 'What would you like performers to know?', 'Checklist.svg'],
-    team: ['Meet the creative team', 'Introduce the people behind the production.', 'Who will performers be working with, and what does each person do?', 'Creative Team.svg'],
+    team: ['Meet the creative team', 'Introduce the people behind the production.', 'Who will performers be working with, and what does each person do?', 'CreativeTeam-Director.svg'],
     tips: ['Audition tips', 'Help performers feel ready for their audition.', 'What would you tell someone who’s auditioning for the first time?', 'attention-star.svg'],
     rehearsals: ['Rehearsal information', 'Help performers plan for rehearsals.', 'Where do rehearsals happen, and what should performers know before committing?', 'navproductioncalendar.svg'],
     accessibility: ['Accessibility', 'Help performers plan for access needs.', 'What access arrangements are available, and who can performers contact about adjustments?', 'accessible.svg'],
-    guardians: ['Parent & guardian information', 'Let families know what to expect.', 'What should families know about supervision, drop-off or supporting a young performer?', 'my-circle.svg'],
+    guardians: ['Parent & guardian information', 'Let families know what to expect.', 'What should families know about supervision, drop-off or supporting a young performer?', 'Production Team.svg'],
     contact: ['Contact information', 'Tell performers where to go for help.', 'Who should people contact if they still have questions?', 'navemailtemplate.svg'],
   };
   const choices = ['custom', 'team', 'tips', 'rehearsals', 'accessibility', 'guardians', 'faq', 'contact', 'about', 'fees', 'expectations'];
