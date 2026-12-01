@@ -1,6 +1,6 @@
 (() => {
   const defaults = {
-    headshot: ['headshot', 'Headshot', 'Tap or drag and drop a headshot.', true],
+    headshot: ['headshot', 'Upload a headshot', 'Choose a clear photo of your face, or drag and drop it into the upload area.', true],
     availability_rehearsals: ['conflicts', 'Rehearsals', 'Select any dates you cannot attend.', false],
     availability_performances: ['conflicts', 'Performances', 'Select any dates you cannot attend.', false],
     availability_events: ['conflicts', 'Events', 'Select any dates you cannot attend.', false],

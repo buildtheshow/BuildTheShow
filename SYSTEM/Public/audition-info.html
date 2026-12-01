@@ -1748,7 +1748,7 @@
 .aud-custom-choice-group { border:0; min-width:0; padding:0; }
 </style>
 <link rel="stylesheet" href="/ASSETS/styles/public-character-card.css">
-<script src="/ASSETS/scripts/audition-question-details.js?v=20261201-question-sections"></script>
+<script src="/ASSETS/scripts/audition-question-details.js?v=20261201-headshot-copy"></script>
 <script src="/ASSETS/scripts/public-character-card.js"></script>
 <script src="/ASSETS/scripts/audition-public-page-builder.js?v=20261201-section-icon-weight"></script>
 <script src="/SHARED/Components/account-security.js?v=20261117-canonical-urls"></script>
@@ -1966,6 +1966,8 @@
     // Match case-insensitively because phones/browsers often autocorrect or lowercase typed URLs.
     const prodSlug = params.get('slug') || (cleanPath ? decodeURIComponent(cleanPath) : null);
     const preview  = params.get('preview') === '1';
+    const formPreview = preview && params.get('form') === '1';
+    const previewSection = formPreview ? params.get('section') : null;
 
     function normalizePageStatus(status) {
       const val = String(status || '').toLowerCase();
@@ -2367,6 +2369,7 @@
         hasAppliedInitialPublicTab = true;
         applyPublicAuditionTab(activePublicAuditionTab);
       }
+      if (formPreview && !_bkState) await openBookModal();
     }
 
     /* ── Address formatter ── */
@@ -3347,7 +3350,7 @@
 
     function _bkStep4Needed() {
       if (!_bkAudConfig) return true;
-      const cfg = _bkAudConfig;
+      const cfg = _bkAudConfig || {};
       return (cfg.section_headshot   ?? true)
           || _bkExperienceQuestionsShown(cfg, 'acting')
           || _bkExperienceQuestionsShown(cfg, 'vocal')
@@ -3403,6 +3406,7 @@
       _bkSaveState();
     }
     function _bkSaveState() {
+      if (formPreview) return;
       try {
         const { headshot_file, headshot_preview, headshot_url, ...persistableState } = _bkState || {};
         sessionStorage.setItem('bts_bk_'+_bkAccountId+'_'+(_bkState.session_id||'x'), JSON.stringify({
@@ -3425,14 +3429,16 @@
     // ── Open / Close ─────────────────────────────────────────────
     let _bkAccountId='';
     async function openBookModal(sessionId, isMultiSession) {
-      sessionStorage.setItem('bts_pending_audition',JSON.stringify({production_id:_bkProd?.id,session_id:sessionId,slots:selectedSlots,isMultiSession}));
-      if (!await BTSAccountSecurity.requireAdultLogin(sb)) return;
-      _bkAccountId=(await sb.auth.getUser()).data.user.id;
-      sessionStorage.removeItem('bts_pending_audition');
-      _bkSession = _allSessions.find(s => s.id === sessionId) || null;
+      if (!formPreview) {
+        sessionStorage.setItem('bts_pending_audition',JSON.stringify({production_id:_bkProd?.id,session_id:sessionId,slots:selectedSlots,isMultiSession}));
+        if (!await BTSAccountSecurity.requireAdultLogin(sb)) return;
+        _bkAccountId=(await sb.auth.getUser()).data.user.id;
+        sessionStorage.removeItem('bts_pending_audition');
+      }
+      _bkSession = formPreview ? (_allSessions[0] || { name: 'Audition' }) : _allSessions.find(s => s.id === sessionId);
       if (!_bkSession) return;
-      const preSlotId = selectedSlots[sessionId] || null;
-      const saved = _bkLoadSavedState(sessionId);
+      const preSlotId = formPreview ? null : selectedSlots[sessionId] || null;
+      const saved = formPreview ? null : _bkLoadSavedState(sessionId);
       if (saved) {
         // Always restore saved state — if the slot changed (user went back to pick a new time),
         // just swap in the new slot_id so all their form data is preserved.
@@ -3456,7 +3462,9 @@
       const showLine = document.getElementById('bk-show-line');
       const sessTitle = document.getElementById('bk-session-title');
       if (showLine)  showLine.textContent  = _bkProd?.title || '';
-      if (sessTitle) sessTitle.textContent = _bkSession.name || 'Audition';
+      if (sessTitle) sessTitle.textContent = formPreview
+        ? `Form preview · ${_bkSession.name || 'Audition'}`
+        : _bkSession.name || 'Audition';
       document.getElementById('bk-success').classList.remove('active');
       document.getElementById('bk-success-bookings').innerHTML = '';
       document.getElementById('bk-expired-overlay').classList.remove('active');
@@ -3470,8 +3478,18 @@
       _bkReturnToReview = false;
       _bkMaxStep = jumpToReview ? steps[steps.length - 1] : steps[0];
       _bkBuildStepDots();
-      _bkGoTo(jumpToReview ? steps[steps.length - 1] : steps[0]);
+      const sectionSteps = new Map([
+        ['headshot', 4], ['acting', 4], ['vocal', 4], ['dance', 4],
+        ['special_skills', 4], ['previous_experience', 4], ['roles', 3], ['conflicts', 5],
+      ]);
+      const previewStep = sectionSteps.get(previewSection);
+      const initialStep = steps.includes(previewStep) ? previewStep : steps[0];
+      _bkGoTo(jumpToReview ? steps[steps.length - 1] : initialStep);
       document.getElementById('bk-overlay').classList.add('open');
+      if (steps.includes(previewStep)) {
+        const targetSection = ['special_skills', 'previous_experience'].includes(previewSection) ? 'skills' : previewSection;
+        document.getElementById('bk-section-' + targetSection)?.scrollIntoView({ block: 'nearest' });
+      }
       _bkState.request_id ||= BTSAuditionAccess.requestId();
       _bkSaveState();
       if (_bkState.slot_id) await _bkStartHold(_bkState.slot_id);
@@ -3525,7 +3543,7 @@
       const steps = _bkGetSteps();
       const nIdx   = steps.indexOf(n);
       const maxIdx = steps.indexOf(_bkMaxStep);
-      if (nIdx > maxIdx) return; // haven't reached this step yet
+      if (!formPreview && nIdx > maxIdx) return; // haven't reached this step yet
       _bkAutoSave(_bkStep);
       _bkGoTo(n);
     }
@@ -3566,7 +3584,7 @@
       const next = document.getElementById('bk-next');
       const isLastStep = step === steps[steps.length-1];
       const finalLabel = isLastStep ? (_bkState?.slot_id ? 'Confirm Booking' : 'Submit Registration') : 'Next →';
-      if (next) { next.disabled = false; next.textContent = finalLabel; }
+      if (next) { next.disabled = formPreview && isLastStep; next.textContent = finalLabel; }
       ['bk-error-0','bk-error','bk-error-2','bk-error-3','bk-error-4','bk-error-5','bk-error-6'].forEach(id => { const e = document.getElementById(id); if (e) e.textContent = ''; });
       const renders = {0:_bkRenderStep0, 1:_bkRenderStep1, 2:_bkRenderStep2, 3:_bkRenderStep3, 4:_bkRenderStep4, 5:_bkRenderStep5, 6:_bkRenderStep6};
       try {
@@ -3581,6 +3599,13 @@
       try {
         const steps = _bkGetSteps();
         const curIdx = steps.indexOf(_bkStep);
+        if (formPreview) {
+          if (curIdx < steps.length - 1) {
+            _bkAutoSave(_bkStep);
+            _bkGoTo(steps[curIdx + 1]);
+          }
+          return;
+        }
         if (_bkStep === 0 && !_bkValidateStep0()) return;
         if (_bkStep === 1 && !_bkValidateStep1()) return;
         if (_bkStep === 2 && !_bkValidateStep2()) return;
@@ -3861,9 +3886,9 @@
                   <div class="bk-step-sub">Fill in what the production has asked for. Required fields are marked with *.</div>`;
 
       // ── Helper: coloured section wrapper ──────────────────────────
-      function s4Section(color, title, content) {
+      function s4Section(section, color, title, content) {
         return `
-          <div class="bk-s4-section" style="--s4-color:${color};">
+          <div class="bk-s4-section" id="bk-section-${section}" style="--s4-color:${color};">
             <div class="bk-s4-section-head">${title}</div>
             <div class="bk-s4-section-body">${content}</div>
           </div>`;
@@ -3871,7 +3896,7 @@
 
       // ── Headshot ──────────────────────────────────────────────────
       if (cfg.section_headshot ?? true) {
-        html += s4Section('#c8b8f0', label('headshot'), `
+        html += s4Section('headshot', '#c8b8f0', label('headshot'), `
         ${help('headshot')}
           <div class="bk-headshot-upload" id="bk-headshot-upload"
             onclick="document.getElementById('bk-headshot-input').click()"
@@ -3894,7 +3919,7 @@
 
 
       if (_bkExperienceQuestionsShown(cfg, 'acting') || bkSectionQuestions('acting')) {
-        html += s4Section('#9fc8e2', `Acting`, `
+        html += s4Section('acting', '#9fc8e2', `Acting`, `
           ${cfg.question_visibility?.acting_level !== false ? `<div class="bk-form-group">
             <label class="bk-label">${label('acting_level')}</label>${help('acting_level')}
             <select class="bk-input" id="bk-s4-acting-level" onchange="_bkState.acting_level=this.value;_bkSaveState();">
@@ -3909,7 +3934,7 @@
       }
 
       if (_bkExperienceQuestionsShown(cfg, 'vocal') || bkSectionQuestions('vocal')) {
-        html += s4Section('#7ac177', `Vocals`, `
+        html += s4Section('vocal', '#7ac177', `Vocals`, `
           ${cfg.question_visibility?.vocal_level !== false ? `<div class="bk-form-group">
             <label class="bk-label">${label('vocal_level')}</label>${help('vocal_level')}
             <select class="bk-input" id="bk-s4-vocal-level" onchange="_bkState.vocal_level=this.value;_bkSaveState();">
@@ -3931,7 +3956,7 @@
       }
 
       if (_bkExperienceQuestionsShown(cfg, 'dance') || bkSectionQuestions('dance')) {
-        html += s4Section('#f1912c', `Dance`, `
+        html += s4Section('dance', '#f1912c', `Dance`, `
           ${cfg.question_visibility?.dance_level !== false ? `<div class="bk-form-group">
             <label class="bk-label">${label('dance_level')}</label>${help('dance_level')}
             <select class="bk-input" id="bk-s4-dance-level" onchange="_bkState.dance_level=this.value;_bkSaveState();">
@@ -3994,11 +4019,11 @@
             <textarea class="bk-input" id="bk-s4-notes" rows="3" style="resize:vertical;" placeholder="Anything else the production team should know about the performer" oninput="_bkState.notes=this.value;_bkSaveState();">${esc(_bkState.notes)}</textarea>
           </div>`;
         }
-        html += s4Section('#ffdd68', 'Skills &amp; Experience', skillsBody);
+        html += s4Section('skills', '#ffdd68', 'Skills &amp; Experience', skillsBody);
       }
 
       const additional = bkSectionQuestions(null);
-      if (additional) html += s4Section('#9be0e3', 'Additional Questions', additional);
+      if (additional) html += s4Section('additional', '#9be0e3', 'Additional Questions', additional);
 
       html += '<div class="bk-error" id="bk-error-4"></div>';
       panel.innerHTML = html;
@@ -4707,6 +4732,7 @@
 
     // ── Submit ────────────────────────────────────────────────────
     async function _bkSubmit() {
+      if (formPreview) return;
       const next = document.getElementById('bk-next');
       if (next) { next.disabled = true; next.textContent = 'Booking...'; }
       try {
@@ -5618,7 +5644,7 @@
     });
 
     let familyResumeAttempts=0;
-    const familyResumeTimer=setInterval(()=>{
+    const familyResumeTimer=preview ? null : setInterval(()=>{
       if(++familyResumeAttempts>60){clearInterval(familyResumeTimer);return;}
       try{const pending=JSON.parse(sessionStorage.getItem('bts_pending_audition')||'null');
       if(!pending){clearInterval(familyResumeTimer);return;}

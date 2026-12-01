@@ -30994,39 +30994,10 @@ See you soon!
     }
   }
 
-  function openAudQuestionPreview() {
-    const target = document.getElementById('aud-question-preview-fields');
-    const { defaults, get, sections, choices, customInSection, renderCustom } = BTSAuditionQuestions;
-    const config = auditionConfig || {};
-    const show = key => {
-      if (key === 'casting_preference') {
-        return ['role_specific', 'role_any', 'role_ensemble'].some(option => config.question_visibility?.[option] !== false);
-      }
-      return config.question_visibility?.[key] !== false;
-    };
-    const system = [
-      ['Contact Information', 'First name, last name, phone number and email address'],
-      ['Actor Details', 'Preferred name, pronouns, birthday and calculated age'],
-      ['Minor/Guardian Details', 'Guardian contact information when the performer is a minor'],
-    ];
-    const fixed = system.map(([title, text]) => `<section><h4>${title}</h4><p>${text}</p></section>`).join('');
-    const groups = [...Object.entries(sections), [null, 'Additional Questions']];
-    target.innerHTML = fixed + groups.map(([section, heading]) => {
-      if (section && config['section_' + section] === false) return '';
-      const standard = Object.entries(defaults).filter(([key, setting]) => setting[0] === section && show(key));
-      const extras = customInSection(config, customQuestions, section);
-      const questions = standard.map(([key]) => {
-        const question = get(config, key);
-        const answers = choices(config, key);
-        return `<div class="aud-question-preview-item"><strong>${esc(question.title)}</strong>
-          <small> · ${question.required ? 'Required' : 'Optional'}</small>
-          ${question.body ? `<div class="aud-question-help">${esc(question.body)}</div>` : ''}
-          ${answers ? `<ul>${answers.map(answer => `<li>${esc(answer)}</li>`).join('')}</ul>` : ''}</div>`;
-      }).join('');
-      return questions || extras.length ? `<section><h4>${esc(heading)}</h4>${questions}
-        <fieldset disabled>${renderCustom(extras, {}, 'aud-preview')}</fieldset></section>` : '';
-    }).join('');
-    document.getElementById('aud-question-preview').showModal();
+  function openAudQuestionPreview(section) {
+    const params = new URLSearchParams({ id: prodId, preview: '1', form: '1' });
+    if (section) params.set('section', section);
+    window.open('/audition-info?' + params, '_blank', 'noopener');
   }
 
   function autoSaveSelfTapeInstructions() {
