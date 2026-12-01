@@ -35528,6 +35528,7 @@ See you soon!
 
   function renderCharDisplayPreview(event) {
     if (event) charDisplayDraftDirty = true;
+    updatePublicPagePreview();
     const preview = document.getElementById('char-display-preview');
     const visibleRoles = characters.filter(character => character.show_on_public_page === true);
     const character = visibleRoles.find(role => role.description && role.vocal_type && role.performance_disciplines?.length)
@@ -35595,159 +35596,9 @@ See you soon!
       renderCharDisplayPreview();
       if (groups.inert) save.disabled = false;
       groups.inert = false;
+      updatePublicPagePreview();
     } catch {
       preview.textContent = 'Could not load the character preview. Reopen Public Page to try again.';
-    }
-  }
-
-  let _prodInfoSaveTimer = null;
-  function scheduleProdInfoSave() {
-    renderProdInfoSummaries();
-    showSaveStatus('saving');
-    clearTimeout(_prodInfoSaveTimer);
-    _prodInfoSaveTimer = setTimeout(saveProdInfo, 900);
-  }
-
-  let _faqItems = []; // [{q, a}]
-
-  function renderFaqList() {
-    const list = document.getElementById('pi-faq-list');
-    if (!list) return;
-    if (!_faqItems.length) { list.innerHTML = ''; return; }
-    list.innerHTML = _faqItems.map((item, i) => `
-      <div class="faq-editor-item">
-        <div class="faq-editor-question-row">
-          <div class="faq-editor-number">Q${i + 1}</div>
-          <input class="form-input faq-editor-question" type="text" placeholder="Question" value="${esc(item.q)}"
-                 oninput="_faqItems[${i}].q = this.value; scheduleProdInfoSave();" />
-          <button type="button" class="faq-editor-remove" onclick="removeFaqItem(${i})" aria-label="Remove question ${i + 1}" title="Remove question">&times;</button>
-        </div>
-        <label class="faq-editor-answer-label" for="pi-faq-answer-${i}">Answer</label>
-        <textarea id="pi-faq-answer-${i}" class="form-input faq-editor-answer" rows="2" placeholder="Add an answer for performers"
-                  oninput="_faqItems[${i}].a = this.value; scheduleProdInfoSave();">${esc(item.a)}</textarea>
-      </div>`).join('');
-  }
-
-  function addFaqItem(question = '') {
-    _faqItems.push({ q: question, a: '' });
-    renderFaqList();
-    scheduleProdInfoSave();
-    const inputs = document.querySelectorAll('#pi-faq-list input[type="text"]');
-    if (inputs.length) inputs[inputs.length - 1].focus();
-  }
-
-  function removeFaqItem(i) {
-    _faqItems.splice(i, 1);
-    renderFaqList();
-    scheduleProdInfoSave();
-  }
-
-  function toggleFaqBulk() {
-    const panel = document.getElementById('faq-bulk-panel');
-    if (!panel) return;
-    const isOpen = panel.style.display !== 'none';
-    panel.style.display = isOpen ? 'none' : 'block';
-    if (!isOpen) {
-      const inp = document.getElementById('faq-bulk-input');
-      if (inp) { inp.value = ''; inp.focus(); }
-      const msg = document.getElementById('faq-bulk-msg');
-      if (msg) msg.textContent = '';
-    }
-  }
-
-  function importFaqBulk() {
-    const inp = document.getElementById('faq-bulk-input');
-    const msg = document.getElementById('faq-bulk-msg');
-    if (!inp) return;
-
-    const raw = inp.value.trim();
-    if (!raw) return;
-    const cleanLine = line => String(line || '')
-      .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
-      .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
-      .replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1')
-      .replace(/^\s*#{1,6}\s*/, '').replace(/^\s*(?:[-*•▪‣]+\s*|\d+[.)]\s*)/, '').trim();
-    const isFaqHeading = line => /^(?:frequently\s+asked\s+questions|faqs?|questions\s*(?:&|and)\s*answers)$/i.test(line.replace(/^#+\s*/, ''));
-    const lines = raw.replace(/\r/g, '').split('\n').map(cleanLine);
-    const headingIndex = lines.findIndex(isFaqHeading);
-    const sourceLines = headingIndex >= 0 ? lines.slice(headingIndex + 1) : lines;
-    const parsed = [];
-    let current = null;
-    const finishCurrent = () => { if (current?.q) parsed.push({ q: current.q.trim(), a: current.a.trim() }); current = null; };
-    const isQuestionLine = line => {
-      if (/[?？]$/.test(line)) return true;
-      const normalized = line.toLowerCase().replace(/[.!,:;]+$/g, '').trim();
-      if (normalized === 'what to expect') return false;
-      return /^(?:what|when|where|who|why|how|which|can|could|will|would|should|do|does|did|is|are|was|were|have|has|had|may|might|must)\b\s+\S+/i.test(normalized);
-    };
-    sourceLines.forEach(line => {
-      if (!line || /^svg$/i.test(line)) return;
-      const qMatch = line.match(/^(?:q|question)\s*\d*\s*[:.)-]\s*(.*)$/i);
-      const aMatch = line.match(/^(?:a|answer)\s*\d*\s*[:.)-]\s*(.*)$/i);
-      if (qMatch) { finishCurrent(); current = { q: qMatch[1].trim(), a: '' }; return; }
-      if (aMatch) { if (current) current.a = [current.a, aMatch[1].trim()].filter(Boolean).join(' '); return; }
-      if (isQuestionLine(line)) { finishCurrent(); current = { q: line, a: '' }; return; }
-      if (current) current.a = [current.a, line].filter(Boolean).join(' ');
-    });
-    finishCurrent();
-
-    if (!parsed.length) {
-      if (msg) msg.textContent = 'Nothing to import. Check your format and try again.';
-      return;
-    }
-
-    const questionKey = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-    const existingQuestions = new Map();
-    _faqItems.forEach(item => { const key = questionKey(item.q); if (key && !existingQuestions.has(key)) existingQuestions.set(key, item); });
-    let questionsAdded = 0, answersFilled = 0, duplicatesSkipped = 0;
-    parsed.forEach(item => {
-      const key = questionKey(item.q);
-      if (!key) return;
-      const existing = existingQuestions.get(key);
-      if (existing) {
-        if (item.a.trim() && !String(existing.a || '').trim()) { existing.a = item.a.trim(); answersFilled++; }
-        else duplicatesSkipped++;
-        return;
-      }
-      const added = { q: item.q.trim(), a: item.a.trim() };
-      _faqItems.push(added); existingQuestions.set(key, added); questionsAdded++;
-    });
-    renderFaqList();
-    scheduleProdInfoSave();
-
-    inp.value = '';
-    if (msg) {
-      const results = [];
-      if (questionsAdded) results.push(`${questionsAdded} question${questionsAdded !== 1 ? 's' : ''} added`);
-      if (answersFilled) results.push(`${answersFilled} existing answer${answersFilled !== 1 ? 's' : ''} filled in`);
-      if (duplicatesSkipped) results.push(`${duplicatesSkipped} duplicate${duplicatesSkipped !== 1 ? 's' : ''} skipped`);
-      msg.textContent = results.length ? `${results.join('; ')}.` : 'No FAQ questions found to import.';
-      setTimeout(() => { msg.textContent = ''; }, 3000);
-    }
-    setTimeout(toggleFaqBulk, 1200);
-  }
-
-  function handleFaqPaste(event) {
-    const textarea = event.currentTarget;
-    const html = event.clipboardData?.getData('text/html');
-    if (!textarea || !html || !window.DOMParser) return;
-    try {
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      doc.querySelectorAll('script,style,svg,meta,link').forEach(node => node.remove());
-      const blockTags = new Set(['ADDRESS','ARTICLE','BLOCKQUOTE','DIV','H1','H2','H3','H4','H5','H6','LI','P','PRE','SECTION']);
-      const toText = node => {
-        if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || '';
-        if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_NODE) return '';
-        const content = [...node.childNodes].map(toText).join('');
-        if (node.nodeName === 'BR') return '\n';
-        return blockTags.has(node.nodeName) ? `${content.trim()}\n` : content;
-      };
-      const pastedText = toText(doc.body).replace(/[\t ]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-      if (!pastedText) return;
-      event.preventDefault();
-      textarea.setRangeText(pastedText, textarea.selectionStart, textarea.selectionEnd, 'end');
-    } catch (error) {
-      console.warn('[BTS] Could not read formatted FAQ paste; using plain text.', error);
     }
   }
 
@@ -35781,7 +35632,7 @@ See you soon!
 
     if (tag === 'a') {
       const href = node.getAttribute('href') || '';
-      if (href) out.setAttribute('href', href);
+      if (/^(https?:|mailto:|tel:|\/[^/])/i.test(href.trim())) out.setAttribute('href', href);
     }
 
     [...node.childNodes].forEach(child => {
@@ -35847,77 +35698,372 @@ See you soon!
     }
   }
 
-  function toggleFeeDetails() {
-    const yes  = document.getElementById('pi-fee-yes');
-    const wrap = document.getElementById('pi-fee-details-wrap');
-    if (wrap) wrap.style.display = yes?.checked ? 'block' : 'none';
-  }
+  let publicPageDraft = null;
+  let publicPageDraftProduction = null;
+  let publicPagePreviewReady = false;
+  let publicPageSaving = false;
+  const openPublicPageSections = new Set();
 
-  function renderProdInfoSummaries() {
-    const fee = document.getElementById('pi-fee-yes').checked;
-    document.getElementById('pi-summary-fee').textContent = fee ? 'Fee applies' : 'No fee';
-    for (const [section, empty] of [['about', 'No description added'], ['expect', 'No expectations added']]) {
-      const editor = document.getElementById('pi-' + section + '-editor');
-      const firstBlock = editor.firstChild?.textContent.trim();
-      document.getElementById('pi-summary-' + section).textContent = firstBlock || editor.textContent.trim() || empty;
+  function switchPublicPageBuilder(tab) {
+    for (const name of ['content', 'appearance']) {
+      const active = tab === name;
+      const button = document.getElementById(`pi-${name}-tab`);
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      document.getElementById(`pi-${name}`).hidden = !active;
     }
-    const count = _faqItems.filter(item => item.q.trim() || item.a.trim()).length;
-    document.getElementById('pi-summary-faq').textContent = count ? `${count} ${count === 1 ? 'FAQ' : 'FAQs'}` : 'No FAQs added';
+    if (tab === 'appearance') startPublicPagePreview();
   }
 
-  function loadProdInfo() {
-    const aboutEl   = document.getElementById('pi-about-editor');
-    const expectEl  = document.getElementById('pi-expect-editor');
-    const feesEl    = document.getElementById('pi-fees-editor');
-    if (aboutEl)   aboutEl.innerHTML   = auditionConfig?.about_text  || '';
-    if (expectEl)  expectEl.innerHTML  = auditionConfig?.expect_text  || '';
-    if (feesEl)    feesEl.innerHTML    = auditionConfig?.fees_info    || '';
-    const hasFee = !!auditionConfig?.has_fee;
-    const feeYes = document.getElementById('pi-fee-yes');
-    const feeNo  = document.getElementById('pi-fee-no');
-    if (feeYes) feeYes.checked = hasFee;
-    if (feeNo)  feeNo.checked  = !hasFee;
-    toggleFeeDetails();
-    _faqItems = Array.isArray(auditionConfig?.faq) ? auditionConfig.faq.map(f => ({ q: f.q || '', a: f.a || '' })) : [];
-    renderFaqList();
-    renderProdInfoSummaries();
+  function setPublicPagePreviewSize(size) {
+    document.getElementById('pi-builder-frame').dataset.viewport = size;
+    document.querySelectorAll('[data-pi-viewport]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.piViewport === size));
+    });
   }
 
-  async function saveProdInfo() {
-    const statusEl  = document.getElementById('prodinfo-status');
-    const hasFee    = document.getElementById('pi-fee-yes')?.checked === true;
-    const aboutVal  = (document.getElementById('pi-about-editor')?.innerHTML  || '').trim() || null;
-    const expectVal = (document.getElementById('pi-expect-editor')?.innerHTML || '').trim() || null;
-    const feesVal   = hasFee ? ((document.getElementById('pi-fees-editor')?.innerHTML || '').trim() || null) : null;
-    const faqVal    = _faqItems.filter(f => f.q.trim() || f.a.trim()).map(f => ({ q: f.q.trim(), a: f.a.trim() }));
-    if (!auditionConfig) {
-      let data, error;
-      try {
-        ({ data, error } = await sb.from('audition_configs')
-          .insert({ production_id: prodId, is_open: false, about_text: aboutVal, expect_text: expectVal, has_fee: hasFee, fees_info: feesVal, faq: faqVal })
-          .select().single());
-      } catch (err) {
-        error = err;
+  function startPublicPagePreview() {
+    const frame = document.getElementById('pi-builder-frame');
+    if (!publicPageDraft || frame.hasAttribute('src')) return;
+    frame.src = withQueryParam(withQueryParam(getPageLink(), 'preview', '1'), 'builderPreview', '1');
+  }
+
+  function updatePublicPagePreview() {
+    const frame = document.getElementById('pi-builder-frame');
+    if (!publicPageDraft || !publicPagePreviewReady || !frame?.contentWindow) return;
+    const builder = structuredClone(publicPageDraft);
+    builder.sections = BTSAuditionPublicPage.publishedSections(builder);
+    frame.contentWindow.postMessage({
+      type: 'bts-audition-page-draft', productionId: prodId, builder,
+      characterFields: document.querySelector('#char-display-settings .char-display-groups').inert
+        ? auditionConfig?.char_display_fields : readCharDisplaySettings(),
+    }, window.location.origin);
+  }
+
+  window.addEventListener('message', event => {
+    const frame = document.getElementById('pi-builder-frame');
+    if (event.origin !== window.location.origin || !frame?.contentWindow || event.source !== frame.contentWindow
+      || event.data?.type !== 'bts-audition-page-ready' || event.data.productionId !== prodId) return;
+    publicPagePreviewReady = true;
+    updatePublicPagePreview();
+  });
+
+  function publicPageChanged() {
+    if (!publicPageSaving) document.getElementById('pi-builder-save').disabled = false;
+    document.getElementById('prodinfo-status').textContent = 'Unsaved changes';
+    updatePublicPagePreview();
+  }
+
+  function renderPublicPageVisibility() {
+    document.getElementById('pi-appearance-visibility').innerHTML = publicPageDraft.sections.map(section =>
+      `<label><input type="checkbox" data-pi-visibility="${esc(section.id)}" ${section.visible !== false ? 'checked' : ''}> ${esc(section.title)}</label>`
+    ).join('') || '<p>Add a section in Content to choose its visibility here.</p>';
+  }
+
+  function updatePublicPageAppearance(event) {
+    const input = event.target;
+    if (input.dataset.piVisibility) {
+      const section = publicPageDraft.sections.find(item => item.id === input.dataset.piVisibility);
+      if (!section) return;
+      section.visible = input.checked;
+      const row = [...document.querySelectorAll('[data-pi-section]')].find(element => element.dataset.piSection === section.id);
+      const toggle = row?.querySelector('[data-pi-field="visible"]');
+      if (toggle) {
+        toggle.checked = input.checked;
+        toggle.labels[0].querySelector('.pi-visibility-label').textContent = input.checked ? 'Visible' : 'Hidden';
       }
-      if (error) { if (statusEl) { statusEl.textContent = 'Save failed'; statusEl.style.color = '#dc2626'; } return; }
-      auditionConfig = data;
-      renderAuditionConfig();
+    } else if (input.dataset.piAppearance) {
+      publicPageDraft.appearance[input.dataset.piAppearance] = input.type === 'checkbox' ? input.checked : input.value;
     } else {
-      let error;
-      try {
-        ({ error } = await sb.from('audition_configs')
-          .update({ about_text: aboutVal, expect_text: expectVal, has_fee: hasFee, fees_info: feesVal, faq: faqVal }).eq('id', auditionConfig.id));
-      } catch (err) {
-        error = err;
-      }
-      if (error) { if (statusEl) { statusEl.textContent = 'Save failed'; statusEl.style.color = '#dc2626'; } return; }
-      auditionConfig.about_text  = aboutVal;
-      auditionConfig.expect_text  = expectVal;
-      auditionConfig.has_fee           = hasFee;
-      auditionConfig.fees_info         = feesVal;
-      auditionConfig.faq               = faqVal;
+      return;
     }
-    showSaveStatus('saved');
+    publicPageChanged();
+  }
+
+  function renderPublicPageEditor(section, prompt) {
+    const id = `pi-editor-${esc(section.id)}`;
+    const feeOptions = section.kind === 'fees' ? `<label>Is there a participation fee?
+      <select data-pi-field="hasFee"><option value="">Choose</option>
+        <option value="false" ${section.hasFee === false ? 'selected' : ''}>No fee</option>
+        <option value="true" ${section.hasFee === true ? 'selected' : ''}>Yes, there is a fee</option>
+      </select></label>` : '';
+    const faq = section.kind === 'faq' ? `
+      ${(section.items || []).map((item, index) => `<div class="pi-builder-faq-item">
+        <label>Question <input class="form-input" data-pi-faq="q" data-pi-index="${index}" value="${esc(item.q)}"></label>
+        <label>Answer <textarea class="form-input" data-pi-faq="a" data-pi-index="${index}" rows="2">${esc(item.a)}</textarea></label>
+        <div><button type="button" class="btn-secondary" data-pi-action="remove-faq" data-pi-index="${index}">Remove question</button></div>
+      </div>`).join('')}
+      <div><button type="button" class="btn-secondary" data-pi-action="add-faq">+ Add question</button></div>
+      <details class="faq-suggestions">
+        <summary class="faq-suggestions-title">Paste questions in bulk</summary>
+        <label>Questions and answers <textarea class="form-input" data-pi-faq-import rows="4" placeholder="Q: Is experience required?&#10;A: No previous experience is needed."></textarea></label>
+        <button type="button" class="btn-secondary" data-pi-action="import-faq">Import FAQs</button>
+        <span data-pi-faq-status role="status"></span>
+      </details>` : '';
+    const toolbar = [['bold', 'Bold', '<b>B</b>'], ['italic', 'Italic', '<i>I</i>'], ['underline', 'Underline', '<u>U</u>'],
+      ['insertUnorderedList', 'Bullet list', '•'], ['insertOrderedList', 'Numbered list', '1.']];
+    return `${feeOptions}<div class="rich-editor-wrap">
+      <div class="rich-toolbar" role="group" aria-label="Text formatting">
+        ${toolbar.map(([command, label, icon]) => `<button type="button" class="rich-btn" data-pi-command="${command}" aria-label="${label}" title="${label}">${icon}</button>`).join('')}
+      </div>
+      <div class="rich-editor" id="${id}" role="textbox" aria-label="${esc(section.title)} text" aria-multiline="true" contenteditable="true"
+        data-pi-field="body" data-placeholder="${esc(prompt)}">${normaliseRichHtmlForEmail(section.body || '')}</div>
+    </div>${faq}`;
+  }
+
+  function renderPublicPageSections(focusId) {
+    const list = document.getElementById('pi-builder-sections');
+    const sections = publicPageDraft.sections;
+    list.innerHTML = sections.map((section, index) => {
+      const [, description, prompt, icon] = BTSAuditionPublicPage.templates[section.kind] || BTSAuditionPublicPage.templates.custom;
+      const open = openPublicPageSections.has(section.id);
+      const id = esc(section.id);
+      const title = esc(section.title);
+      return `<section class="pi-builder-section" data-pi-section="${id}">
+        <div class="pi-builder-row">
+          <button type="button" class="pi-builder-edit" data-pi-action="edit" aria-expanded="${open}" aria-controls="pi-body-${id}">
+            <span class="pi-builder-edit-icon" style="--pi-icon:url('/ASSETS/Images/Icons/${encodeURIComponent(icon)}')" aria-hidden="true"></span>
+            <span><strong class="pi-builder-edit-title">${title}</strong><span class="pi-builder-edit-desc">${esc(description)}</span></span>
+            <span class="pi-builder-chevron" aria-hidden="true"></span>
+          </button>
+          <label class="aud-toggle-wrap pi-builder-visibility"><input type="checkbox" role="switch" aria-label="Show ${title} on the public page" data-pi-field="visible" ${section.visible !== false ? 'checked' : ''}><span class="aud-toggle-track" aria-hidden="true"><span class="aud-toggle-thumb"></span></span><span class="pi-visibility-label">${section.visible !== false ? 'Visible' : 'Hidden'}</span></label>
+          <details class="pi-builder-menu">
+            <summary aria-label="Options for ${title}">⋯</summary>
+            <div class="pi-builder-menu-actions">
+              <button type="button" data-pi-action="rename">Rename</button>
+              <button type="button" data-pi-action="duplicate">Duplicate</button>
+              <button type="button" data-pi-action="up" ${index === 0 ? 'disabled' : ''}>Move up</button>
+              <button type="button" data-pi-action="down" ${index + 1 === sections.length ? 'disabled' : ''}>Move down</button>
+              <button type="button" data-pi-action="remove">Remove</button>
+            </div>
+          </details>
+        </div>
+        <div class="pi-builder-editor" id="pi-body-${id}" ${open ? '' : 'hidden'}>${open ? renderPublicPageEditor(section, prompt) : ''}</div>
+      </section>`;
+    }).join('');
+    if (focusId) list.querySelector(`[data-pi-section="${CSS.escape(focusId)}"] [data-pi-action="edit"]`)?.focus();
+  }
+
+  function onPublicPageSectionInput(event) {
+    const input = event.target;
+    const section = publicPageDraft.sections.find(item => item.id === input.closest('[data-pi-section]')?.dataset.piSection);
+    if (!section) return;
+    if (input.dataset.piFaq) {
+      section.items[Number(input.dataset.piIndex)][input.dataset.piFaq] = input.value;
+    } else {
+      const field = input.dataset.piField;
+      if (field === 'body') section.body = cleanRichHtml(input.innerHTML);
+      else if (field === 'hasFee') section.hasFee = input.value ? input.value === 'true' : null;
+      else if (field === 'visible') {
+        section.visible = input.checked;
+        input.labels[0].querySelector('.pi-visibility-label').textContent = input.checked ? 'Visible' : 'Hidden';
+        renderPublicPageVisibility();
+      } else return;
+    }
+    publicPageChanged();
+  }
+
+  function importPublicPageFaq(raw, items) {
+    const cleanLine = line => String(line || '')
+      .replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+      .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'")
+      .replace(/\*\*(.*?)\*\*/g, '$1').replace(/__(.*?)__/g, '$1')
+      .replace(/^\s*#{1,6}\s*/, '').replace(/^\s*(?:[-*•▪‣]+\s*|\d+[.)]\s*)/, '').trim();
+    const isFaqHeading = line => /^(?:frequently\s+asked\s+questions|faqs?|questions\s*(?:&|and)\s*answers)$/i.test(line.replace(/^#+\s*/, ''));
+    const lines = raw.replace(/\r/g, '').split('\n').map(cleanLine);
+    const headingIndex = lines.findIndex(isFaqHeading);
+    const sourceLines = headingIndex >= 0 ? lines.slice(headingIndex + 1) : lines;
+    const parsed = [];
+    let current = null;
+    const finishCurrent = () => { if (current?.q) parsed.push({ q: current.q.trim(), a: current.a.trim() }); current = null; };
+    const isQuestionLine = line => {
+      if (/[?？]$/.test(line)) return true;
+      const normalized = line.toLowerCase().replace(/[.!,:;]+$/g, '').trim();
+      if (normalized === 'what to expect') return false;
+      return /^(?:what|when|where|who|why|how|which|can|could|will|would|should|do|does|did|is|are|was|were|have|has|had|may|might|must)\b\s+\S+/i.test(normalized);
+    };
+    sourceLines.forEach(line => {
+      if (!line || /^svg$/i.test(line)) return;
+      const qMatch = line.match(/^(?:q|question)\s*\d*\s*[:.)-]\s*(.*)$/i);
+      const aMatch = line.match(/^(?:a|answer)\s*\d*\s*[:.)-]\s*(.*)$/i);
+      if (qMatch) { finishCurrent(); current = { q: qMatch[1].trim(), a: '' }; return; }
+      if (aMatch) { if (current) current.a = [current.a, aMatch[1].trim()].filter(Boolean).join(' '); return; }
+      if (isQuestionLine(line)) { finishCurrent(); current = { q: line, a: '' }; return; }
+      if (current) current.a = [current.a, line].filter(Boolean).join(' ');
+    });
+    finishCurrent();
+
+    const questionKey = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const existing = new Map(items.map(item => [questionKey(item.q), item]));
+    for (const item of parsed) {
+      const key = questionKey(item.q);
+      if (!key) continue;
+      const current = existing.get(key);
+      if (current) {
+        if (!current.a?.trim()) current.a = item.a;
+      } else {
+        items.push(item);
+        existing.set(key, item);
+      }
+    }
+    return parsed.length;
+  }
+
+  function onPublicPageSectionClick(event) {
+    const button = event.target.closest('button');
+    const row = button?.closest('[data-pi-section]');
+    const sections = publicPageDraft.sections;
+    const index = sections.findIndex(item => item.id === row?.dataset.piSection);
+    const section = sections[index];
+    if (!section) return;
+    if (button.dataset.piCommand) {
+      richCmd(row.querySelector('[data-pi-field="body"]').id, button.dataset.piCommand);
+      return;
+    }
+    let focusId = section.id;
+    switch (button.dataset.piAction) {
+      case 'edit':
+        if (openPublicPageSections.has(section.id)) openPublicPageSections.delete(section.id);
+        else openPublicPageSections.add(section.id);
+        renderPublicPageSections(focusId);
+        return;
+      case 'rename': {
+        const title = window.prompt('Section name', section.title)?.trim();
+        if (!title || title === section.title) return;
+        section.title = title;
+        break;
+      }
+      case 'duplicate': {
+        const copy = { ...structuredClone(section), id: crypto.randomUUID(), title: section.title + ' (copy)' };
+        sections.splice(index + 1, 0, copy);
+        focusId = copy.id;
+        break;
+      }
+      case 'up':
+      case 'down': {
+        const next = index + (button.dataset.piAction === 'up' ? -1 : 1);
+        if (next < 0 || next >= sections.length) return;
+        sections.splice(index, 1);
+        sections.splice(next, 0, section);
+        break;
+      }
+      case 'remove':
+        if (!window.confirm(`Remove “${section.title}” and its content?`)) return;
+        sections.splice(index, 1);
+        openPublicPageSections.delete(section.id);
+        focusId = (sections[index] || sections[index - 1])?.id;
+        break;
+      case 'add-faq':
+        (section.items ||= []).push({ q: '', a: '' });
+        break;
+      case 'import-faq':
+        if (!importPublicPageFaq(row.querySelector('[data-pi-faq-import]').value, section.items ||= [])) {
+          row.querySelector('[data-pi-faq-status]').textContent = 'No questions found. Try starting each question with Q:.';
+          return;
+        }
+        break;
+      case 'remove-faq':
+        section.items.splice(Number(button.dataset.piIndex), 1);
+        break;
+      default:
+        return;
+    }
+    renderPublicPageSections(focusId);
+    if (button.dataset.piAction === 'add-faq') {
+      const questions = document.querySelectorAll(`[data-pi-section="${CSS.escape(section.id)}"] [data-pi-faq="q"]`);
+      questions[questions.length - 1]?.focus();
+    }
+    if (!focusId) document.getElementById('pi-add-section').focus();
+    renderPublicPageVisibility();
+    publicPageChanged();
+  }
+
+  function openPublicPageTemplates() {
+    const { choices, templates, createSection } = BTSAuditionPublicPage;
+    const options = document.getElementById('pi-template-options');
+    const dialog = document.getElementById('pi-template-dialog');
+    options.innerHTML = choices.map(kind => `<button type="button" class="btn-secondary" data-pi-template="${kind}">${esc(templates[kind][0])}</button>`).join('');
+    options.onclick = event => {
+      const kind = event.target.closest('[data-pi-template]')?.dataset.piTemplate;
+      if (!kind) return;
+      const section = createSection(kind);
+      publicPageDraft.sections.push(section);
+      openPublicPageSections.add(section.id);
+      dialog.close();
+      renderPublicPageSections(section.id);
+      renderPublicPageVisibility();
+      publicPageChanged();
+    };
+    dialog.showModal();
+  }
+
+  async function loadProdInfo() {
+    const productionId = prodId;
+    try {
+      await ensureWorkspaceData(['auditionConfig']);
+      if (productionId !== prodId || publicPageDraftProduction === prodId) return;
+      publicPageDraft = BTSAuditionPublicPage.load(auditionConfig);
+      publicPageDraftProduction = prodId;
+      publicPagePreviewReady = false;
+      document.getElementById('pi-builder-frame').removeAttribute('src');
+      openPublicPageSections.clear();
+      const list = document.getElementById('pi-builder-sections');
+      list.onclick = onPublicPageSectionClick;
+      list.oninput = onPublicPageSectionInput;
+      renderPublicPageSections();
+      renderPublicPageVisibility();
+      const appearance = document.querySelector('.pi-appearance-options');
+      for (const control of appearance.querySelectorAll('[data-pi-appearance]')) {
+        const value = publicPageDraft.appearance[control.dataset.piAppearance];
+        if (control.type === 'checkbox') control.checked = value !== false;
+        else control.value = value || control.options[0].value;
+      }
+      document.querySelector('.pi-builder-tabs').onkeydown = event => {
+        const tab = event.target.closest('[role="tab"]');
+        if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 'content' : event.key === 'End' ? 'appearance'
+          : tab.id === 'pi-content-tab' ? 'appearance' : 'content';
+        switchPublicPageBuilder(next);
+        document.getElementById(`pi-${next}-tab`).focus();
+      };
+      appearance.inert = false;
+      document.getElementById('pi-add-section').disabled = false;
+      if (!document.getElementById('pi-appearance').hidden) startPublicPagePreview();
+    } catch {
+      document.getElementById('prodinfo-status').textContent = 'Could not load Public Page settings. Reopen the tab to try again.';
+    }
+  }
+
+  async function savePublicPageBuilder() {
+    if (!publicPageDraft || publicPageSaving) return;
+    publicPageSaving = true;
+    const button = document.getElementById('pi-builder-save');
+    const status = document.getElementById('prodinfo-status');
+    const draft = structuredClone(publicPageDraft);
+    button.disabled = true;
+    status.textContent = 'Saving…';
+    try {
+      if (!auditionConfig) {
+        const { data, error } = await sb.from('audition_configs')
+          .insert({ production_id: prodId, is_open: false, public_page_builder: draft }).select().single();
+        if (error) throw error;
+        auditionConfig = data;
+      } else {
+        const { error } = await sb.from('audition_configs')
+          .update({ public_page_builder: draft }).eq('id', auditionConfig.id);
+        if (error) throw error;
+        auditionConfig.public_page_builder = draft;
+      }
+      const dirty = JSON.stringify(draft) !== JSON.stringify(publicPageDraft);
+      button.disabled = !dirty;
+      status.textContent = dirty ? 'Unsaved changes' : 'Public page saved';
+    } catch (error) {
+      button.disabled = false;
+      status.textContent = error.message || 'Could not save the public page. Please try again.';
+    } finally {
+      publicPageSaving = false;
+    }
   }
 
   function openCharMaterialModal(charId, type) {

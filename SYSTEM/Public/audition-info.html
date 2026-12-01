@@ -56,6 +56,20 @@
       padding: clamp(1rem, 2.2vw, 2rem) clamp(1rem, 2.5vw, 2.5rem) 5rem;
     }
 
+    .ai-page[data-builder-artwork="hidden"] .ai-poster-wrap { display: none; }
+    .ai-page[data-builder-artwork="hidden"] .ai-hero-left { grid-template-columns: 1fr; }
+    .ai-page[data-builder-designer] .ai-show-title,
+    .ai-page[data-builder-designer] .ai-expect-heading { font-family: var(--ai-builder-heading-font, inherit); }
+    .ai-page[data-builder-designer] .ai-tab.active { color: var(--ai-builder-accent, #572e88); border-bottom-color: var(--ai-builder-accent, #572e88); }
+    .ai-builder-content { display: grid; gap: 0.75rem; }
+    .ai-builder-content .ai-expect-section { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+    @media (min-width: 760px) {
+      .ai-page[data-builder-layout="grid"] .ai-builder-content { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .ai-builder-content .ai-faq-item { padding: 0.6rem 0; border-bottom: 1px solid #ded5e8; }
+    .ai-builder-content .ai-faq-item summary { cursor: pointer; font-weight: 700; }
+    .ai-builder-content .ai-faq-item p { margin: 0.35rem 0; }
+
     /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
        1. HERO
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
@@ -1733,6 +1747,7 @@
   </style>
 <link rel="stylesheet" href="/ASSETS/styles/public-character-card.css">
 <script src="/ASSETS/scripts/public-character-card.js"></script>
+<script src="/ASSETS/scripts/audition-public-page-builder.js"></script>
 <script src="/SHARED/Components/account-security.js?v=20261117-canonical-urls"></script>
 <script src="/SHARED/Components/audition-access.js?v=20261117-canonical-urls"></script>
 <script src="/SHARED/Components/household-booking.js?v=20261125-member-completion" defer></script>
@@ -2338,6 +2353,7 @@
       content.innerHTML = html;
       content.style.display = 'block';
       document.getElementById('loading-state').style.display = 'none';
+      initialisePublicBuilderPreview(prod, audConfig, characters || []);
 
       // Auto-switch to booking tab if ?book=1 or ?tab=sessions in URL
       const autoTab = params.get('tab') || (params.get('book') === '1' ? 'sessions' : null);
@@ -2445,27 +2461,33 @@
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
     function buildPage(prod, org, audConfig, events, characters, sessions, slotsBySession, userBooking, venueCity, venueMap, venueLabel, venueNameMap) {
       const hasSessions = !!(sessions && sessions.length);
-      const activeTab = (!hasSessions && activePublicAuditionTab === 'tab-sessions') ? 'tab-fees' : activePublicAuditionTab;
-      return `<div class="ai-page">
+      const builderPreview = preview && params.get('builderPreview') === '1' && window.parent !== window;
+      const builder = audConfig?.public_page_builder || (builderPreview ? BTSAuditionPublicPage.load(audConfig) : null);
+      const hasInfo = !builder || builderPreview || BTSAuditionPublicPage.publishedSections(builder).length > 0;
+      const defaultTab = hasInfo ? 'tab-fees' : 'tab-calendar';
+      const requestedTab = builder && activePublicAuditionTab === 'tab-guide' ? defaultTab : activePublicAuditionTab;
+      const activeTab = (requestedTab === 'tab-sessions' && !hasSessions) || (requestedTab === 'tab-fees' && !hasInfo)
+        ? defaultTab : requestedTab;
+      return `<div class="ai-page"${builder ? publicBuilderAppearance(builder) : ''}>
         ${buildHero(prod, org, audConfig, events, sessions, venueCity, venueMap, venueLabel, venueNameMap)}
 
         <div class="ai-tab-bar-wrap">
           <div class="ai-tab-bar">
-            <button class="ai-tab ${activeTab === 'tab-fees' ? 'active' : ''}" onclick="switchTab('tab-fees', this)">Fees &amp; Costs</button>
-            <button class="ai-tab ${activeTab === 'tab-guide' ? 'active' : ''}" onclick="switchTab('tab-guide', this)">FAQ</button>
+            ${hasInfo ? `<button class="ai-tab ${activeTab === 'tab-fees' ? 'active' : ''}" onclick="switchTab('tab-fees', this)">${builder ? 'Information' : 'Fees &amp; Costs'}</button>` : ''}
+            ${!builder ? `<button class="ai-tab ${activeTab === 'tab-guide' ? 'active' : ''}" onclick="switchTab('tab-guide', this)">FAQ</button>` : ''}
             <button class="ai-tab ${activeTab === 'tab-calendar' ? 'active' : ''}" onclick="switchTab('tab-calendar', this)">Schedule</button>
             <button class="ai-tab ${activeTab === 'tab-characters' ? 'active' : ''}" onclick="switchTab('tab-characters', this)">Character List</button>
             ${hasSessions ? `<button class="ai-tab ai-tab--audition ${activeTab === 'tab-sessions' ? 'active' : ''}" onclick="switchTab('tab-sessions', this)">Audition</button>` : ''}
           </div>
         </div>
 
-        <div id="tab-fees" class="ai-tab-panel ${activeTab === 'tab-fees' ? 'active' : ''}">
-          ${buildFees(audConfig)}
-        </div>
+        ${hasInfo ? `<div id="tab-fees" class="ai-tab-panel ${activeTab === 'tab-fees' ? 'active' : ''}">
+          ${builder ? buildPublicPageSections(builder) : buildFees(audConfig)}
+        </div>` : ''}
 
-        <div id="tab-guide" class="ai-tab-panel ${activeTab === 'tab-guide' ? 'active' : ''}">
+        ${!builder ? `<div id="tab-guide" class="ai-tab-panel ${activeTab === 'tab-guide' ? 'active' : ''}">
           ${buildPrepareAndFaq(prod, audConfig)}
-        </div>
+        </div>` : ''}
 
         <div id="tab-calendar" class="ai-tab-panel ${activeTab === 'tab-calendar' ? 'active' : ''}">
           ${buildCalendar(events)}
@@ -2482,6 +2504,60 @@
         ${buildAdditionalPathways(org, prod)}
         ${buildPageFooter(org)}
       </div>`;
+    }
+
+    function publicBuilderAppearance(builder) {
+      const { artwork, colour, font, layout } = builder.appearance || {};
+      const accent = Object.hasOwn(BTSAuditionPublicPage.colours, colour) ? BTSAuditionPublicPage.colours[colour] : BTSAuditionPublicPage.colours.purple;
+      const headingFont = Object.hasOwn(BTSAuditionPublicPage.fonts, font) ? BTSAuditionPublicPage.fonts[font] || 'inherit' : 'inherit';
+      return ` data-builder-designer data-builder-artwork="${artwork === false ? 'hidden' : 'shown'}"
+        data-builder-layout="${layout === 'grid' ? 'grid' : 'list'}"
+        style="--ai-builder-accent:${accent};--ai-builder-heading-font:${headingFont}"`;
+    }
+
+    function buildPublicPageSections(builder) {
+      const sections = BTSAuditionPublicPage.publishedSections(builder);
+      return `<section class="ai-section ai-builder-content">
+        ${sections.map(section => {
+          const details = renderRichText(section.body);
+          const fees = section.kind === 'fees' && typeof section.hasFee === 'boolean'
+            ? (section.hasFee ? (details ? '' : '<p>There is a fee to participate. Contact the organisation for details.</p>') : '<p>Free to participate. No fee required.</p>')
+            : '';
+          const questions = section.kind === 'faq' ? (section.items || []).filter(item => item.q?.trim()).map(item => `
+            <details class="ai-faq-item">
+              <summary>${esc(item.q)}</summary>
+              <div>${renderRichText(item.a)}</div>
+            </details>`).join('') : '';
+          return `<section class="ai-expect-section">
+            <h2 class="ai-expect-heading">${esc(section.title)}</h2>
+            <div class="ai-expect-text">${fees}${details}${questions}</div>
+          </section>`;
+        }).join('')}
+      </section>`;
+    }
+
+    let publicBuilderPreviewListener;
+    function initialisePublicBuilderPreview(prod, audConfig, characters) {
+      if (!preview || params.get('builderPreview') !== '1' || window.parent === window) return;
+      if (publicBuilderPreviewListener) window.removeEventListener('message', publicBuilderPreviewListener);
+      publicBuilderPreviewListener = event => {
+        if (event.origin !== window.location.origin || event.source !== window.parent
+          || event.data?.type !== 'bts-audition-page-draft' || event.data.productionId !== prod.id) return;
+        const { builder, characterFields } = event.data;
+        if (!Array.isArray(builder?.sections)) return;
+        const page = document.querySelector('.ai-page[data-builder-designer]');
+        const appearance = builder.appearance || {};
+        page.dataset.builderArtwork = appearance.artwork === false ? 'hidden' : 'shown';
+        page.dataset.builderLayout = appearance.layout === 'grid' ? 'grid' : 'list';
+        page.style.setProperty('--ai-builder-accent', Object.hasOwn(BTSAuditionPublicPage.colours, appearance.colour) ? BTSAuditionPublicPage.colours[appearance.colour] : BTSAuditionPublicPage.colours.purple);
+        page.style.setProperty('--ai-builder-heading-font', Object.hasOwn(BTSAuditionPublicPage.fonts, appearance.font) ? BTSAuditionPublicPage.fonts[appearance.font] || 'inherit' : 'inherit');
+        document.getElementById('tab-fees').innerHTML = buildPublicPageSections(builder);
+        document.getElementById('tab-characters').innerHTML = buildRolePreview(characters, {
+          ...audConfig, char_display_fields: characterFields || audConfig?.char_display_fields,
+        }, prod);
+      };
+      window.addEventListener('message', publicBuilderPreviewListener);
+      window.parent.postMessage({ type: 'bts-audition-page-ready', productionId: prod.id }, window.location.origin);
     }
 
     function getUserBookedItems(userBooking) {
@@ -5014,7 +5090,7 @@
        TAB SWITCHER
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
     function applyPublicAuditionTab(panelId) {
-      const fallback = 'tab-fees';
+      const fallback = document.getElementById('tab-fees') ? 'tab-fees' : 'tab-calendar';
       const panel = document.getElementById(panelId) || document.getElementById(fallback);
       const nextPanelId = panel?.id || fallback;
       activePublicAuditionTab = nextPanelId;
