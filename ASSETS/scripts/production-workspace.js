@@ -34353,8 +34353,6 @@ See you soon!
 
   function materialRows(type) {
     const meta = materialTypeMeta(type);
-    const renderer = window.BTSAuditionTemplates?.renderTemplateById;
-    const tileColor = '#476aaa';
     return `<div class="mat-list">${characters.map(c => {
       const slotsHTML = meta.slots.map(slot => {
         const fileId  = `${meta.fileIdPrefix}-${slot.key}-${c.id}`;
@@ -34389,32 +34387,19 @@ See you soon!
           </div>
         </div>`;
       }).join('');
-      const inputHtml = `<div class="mat-brand-form-fields"><p class="mat-sharing-note">Paste a share link. Set it to “Anyone with the link can view” in Google Drive, Dropbox, or your storage provider.</p><div class="mat-slots-panel">${slotsHTML}</div></div>`;
-      if (renderer) {
-        return renderer('brand.tile.form', {
-          esc,
-          variant: 'portrait',
-          mode: 'settings',
-          color: tileColor,
-          ink: '#ffffff',
-          kicker: type === 'audition' ? 'Audition materials' : materialLabelForType(type),
-          title: c.name || 'Unnamed role',
-          helper: 'Add a shared link to files hosted in Google Drive, Dropbox, or another service.',
-          inputHtml,
-          className: 'mat-brand-form-tile',
-          ariaLabel: `${c.name || 'Role'} materials`
-        });
-      }
-      return `<div class="template-brand-card template-brand-card--portrait template-brand-card--settings mat-brand-form-tile" style="--brand-tile-bg:${esc(tileColor)};--brand-tile-ink:#ffffff;">
-        <div class="template-brand-card-inner">
-          <div class="template-brand-tile-content">
-            <div class="template-brand-tile-container template-brand-tile-container--header"><div class="template-brand-tile-kicker">${esc(type === 'audition' ? 'Audition materials' : materialLabelForType(type))}</div></div>
-            <div class="template-brand-tile-container template-brand-tile-container--title"><div class="template-brand-tile-settings-label">${esc(c.name || 'Unnamed role')}</div></div>
-            <div class="template-brand-tile-container template-brand-tile-container--body">${inputHtml}</div>
-            <div class="template-brand-tile-container template-brand-tile-container--footer"><div class="template-brand-tile-settings-helper">Add a shared link to files hosted in Google Drive, Dropbox, or another service.</div></div>
-          </div>
+      const title = c.name || 'Unnamed role';
+      const roleColor = Object.hasOwn(ROLE_TYPE_CLASSES, c.role_type) ? ROLE_TYPE_CLASSES[c.role_type] : '#625b6c';
+      const pronouns = characterPronounLabel(c.pronouns || c.gender || c.written_as || '');
+      return `<article class="char-card char-card--public-preview mat-role-card" aria-label="${esc(title)} materials" style="--role-card-color:${roleColor}">
+        <header class="char-card-head">
+          <div class="char-card-title"><h3 class="char-card-name">${esc(title)}</h3>${pronouns ? `<span class="char-card-pronouns">${esc(pronouns)}</span>` : ''}</div>
+          ${c.role_type ? `<span class="char-card-role-badge is-assigned">${esc(c.role_type)}</span>` : ''}
+        </header>
+        <div class="mat-role-card-body">
+          <p class="mat-sharing-note">Set shared links to “Anyone with the link can view”.</p>
+          <div class="mat-slots-panel">${slotsHTML}</div>
         </div>
-      </div>`;
+      </article>`;
     }).join('')}</div>`;
   }
 
