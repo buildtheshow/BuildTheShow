@@ -115,7 +115,7 @@
       :host([state="setup"]) .status-dot {
         display: none;
       }
-      :host([state="setup"]) .action-view,
+      :host([state="setup"]:not([form-preview])) .action-view,
       :host([state="setup"]) .action-copy,
       :host([state="setup"]) .action-toggle,
       :host([state="setup"]) .copy-confirm {
@@ -249,6 +249,7 @@
         title: '',
         subtitle: '',
         showView: false,
+        showFormPreview: false,
         showCopy: false,
         showToggle: false,
         toggleLabel: '',
@@ -284,10 +285,13 @@
     }
 
     _bindEvents() {
-      const emit = (name) => {
-        this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
+      const emit = (name, detail) => {
+        this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, detail }));
       };
-      this.shadowRoot.querySelector('.action-view')?.addEventListener('click', () => emit('audition-status-view'));
+      this.shadowRoot.querySelector('.action-view')?.addEventListener('click', event => {
+        if (this._state.showFormPreview) emit('audition-status-form-preview', event.currentTarget);
+        else emit('audition-status-view');
+      });
       this.shadowRoot.querySelector('.action-copy')?.addEventListener('click', () => emit('audition-status-copy'));
       this.shadowRoot.querySelector('.action-toggle')?.addEventListener('click', () => emit('audition-status-toggle'));
       this.shadowRoot.querySelector('.action-build')?.addEventListener('click', () => emit('audition-status-build'));
@@ -296,6 +300,7 @@
     _render() {
       const state = this._state.state || 'setup';
       this.setAttribute('state', state);
+      this.toggleAttribute('form-preview', this._state.showFormPreview);
 
       const titleEl = this.shadowRoot.querySelector('.status-title');
       const subtitleEl = this.shadowRoot.querySelector('.status-sub');
@@ -308,13 +313,13 @@
         subtitleEl.textContent = this._state.subtitle || '';
         subtitleEl.style.display = this._state.subtitle ? '' : 'none';
       }
-      if (viewButton) viewButton.style.display = this._state.showView ? '' : 'none';
+      if (viewButton) viewButton.style.display = this._state.showView || this._state.showFormPreview ? '' : 'none';
       if (copyButton) copyButton.style.display = this._state.showCopy ? '' : 'none';
       if (toggleButton) {
         toggleButton.style.display = this._state.showToggle ? '' : 'none';
         toggleButton.textContent = this._state.toggleLabel || '';
       }
-      if (viewButton) viewButton.textContent = state === 'hidden' ? 'Preview' : 'View';
+      if (viewButton) viewButton.textContent = state === 'hidden' || this._state.showFormPreview ? 'Preview' : 'View';
     }
   }
 

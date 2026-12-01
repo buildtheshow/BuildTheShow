@@ -13424,6 +13424,7 @@ See you soon!
   const audStatusBar = ensureAudStatusBar();
   if (audStatusBar) {
     audStatusBar.setVisible(true);
+    if (tab !== 'setup') audStatusBar.update({ showFormPreview: false });
   }
 
   if (tab === 'auditions') { if (!allApplicants.length) loadApplicants(); renderAuditionsPanel(); }
@@ -13441,6 +13442,7 @@ See you soon!
 
   function switchAudInner(inner) {
     saveWorkspaceNavState({ auditionSetupInnerTab: inner });
+    ensureAudStatusBar()?.update({ showFormPreview: inner === 'questions' });
     const dayplannerHeading = document.getElementById('aud-dayplanner-heading');
     const settingsHeading = dayplannerHeading?.parentElement;
     const returnToSettingsTop = inner !== 'dayplanner' && !dayplannerHeading?.hidden
@@ -13483,6 +13485,7 @@ See you soon!
     const bar = document.getElementById('audition-status-strip');
     if (!bar || auditionStatusEventsBound) return bar;
     bar.addEventListener('audition-status-view', viewAudPage);
+    bar.addEventListener('audition-status-form-preview', event => openAuditionFormPreview(event.detail));
     bar.addEventListener('audition-status-copy', copyAudLink);
     bar.addEventListener('audition-status-toggle', toggleAuditions);
     bar.addEventListener('audition-status-build', () => openAuditionBuilderWizard());
