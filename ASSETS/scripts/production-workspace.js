@@ -27664,7 +27664,7 @@ See you soon!
             <span class="ap-setup-dayplanner-slot-icon" aria-hidden="true"></span>
             <div>
               <strong>Your audition slots are automatically generated.</strong>
-              <p>To change audition hours or slot lengths, head back to <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
+              <p>These are based on the audition hours and slot lengths you chose in your Audition Cards. Need to make a change? Head back to <button type="button" data-planner-audition-cards>Audition Cards</button>.</p>
             </div>
           </div>`;
     }
