@@ -35602,6 +35602,7 @@ See you soon!
 
   let _prodInfoSaveTimer = null;
   function scheduleProdInfoSave() {
+    renderProdInfoSummaries();
     showSaveStatus('saving');
     clearTimeout(_prodInfoSaveTimer);
     _prodInfoSaveTimer = setTimeout(saveProdInfo, 900);
@@ -35852,6 +35853,18 @@ See you soon!
     if (wrap) wrap.style.display = yes?.checked ? 'block' : 'none';
   }
 
+  function renderProdInfoSummaries() {
+    const fee = document.getElementById('pi-fee-yes').checked;
+    document.getElementById('pi-summary-fee').textContent = fee ? 'Fee applies' : 'No fee';
+    for (const [section, empty] of [['about', 'No description added'], ['expect', 'No expectations added']]) {
+      const editor = document.getElementById('pi-' + section + '-editor');
+      const firstBlock = editor.firstChild?.textContent.trim();
+      document.getElementById('pi-summary-' + section).textContent = firstBlock || editor.textContent.trim() || empty;
+    }
+    const count = _faqItems.filter(item => item.q.trim() || item.a.trim()).length;
+    document.getElementById('pi-summary-faq').textContent = count ? `${count} ${count === 1 ? 'FAQ' : 'FAQs'}` : 'No FAQs added';
+  }
+
   function loadProdInfo() {
     const aboutEl   = document.getElementById('pi-about-editor');
     const expectEl  = document.getElementById('pi-expect-editor');
@@ -35867,6 +35880,7 @@ See you soon!
     toggleFeeDetails();
     _faqItems = Array.isArray(auditionConfig?.faq) ? auditionConfig.faq.map(f => ({ q: f.q || '', a: f.a || '' })) : [];
     renderFaqList();
+    renderProdInfoSummaries();
   }
 
   async function saveProdInfo() {
