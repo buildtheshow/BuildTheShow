@@ -31076,7 +31076,8 @@ See you soon!
       <div class="aud-built-in-requirement">
         <label class="aud-form-include">
           <span class="aud-toggle"><input type="checkbox" role="switch" aria-label="Require an answer to ${esc(question.title)}" data-aud-required="${key}" data-required-override="${typeof override === 'boolean' ? 'yes' : ''}" ${question.required ? 'checked' : ''}><span class="aud-toggle-track"></span></span>
-          Required
+          <span data-required-state="on" aria-hidden="true">Required</span>
+          <span data-required-state="off" aria-hidden="true">Optional</span>
         </label>
         ${differentDefaults ? `<small data-aud-required-default ${typeof override === 'boolean' ? 'hidden' : ''}>Optional for self-tapes</small>
           <button type="button" class="btn-secondary" data-aud-reset-required ${typeof override === 'boolean' ? '' : 'hidden'}>Use defaults</button>` : ''}
