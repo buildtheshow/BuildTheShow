@@ -30837,8 +30837,6 @@ See you soon!
   }
 
   async function persistAuditionSections(questionEdit) {
-    if (!auditionConfig && questionEdit) await saveAuditionConfig();
-    if (!auditionConfig) return false;
     const sec = key => { const el = document.getElementById('aud-sec-'+key); return el ? el.checked : true; };
     const payload = {
       section_actor: true, section_guardian: true,
@@ -30848,16 +30846,20 @@ See you soon!
       section_roles: sec('roles'), section_conflicts: sec('conflicts'),
       section_headshot: sec('headshot'),
       question_visibility: {
-        ...auditionConfig.question_visibility,
-        ...(questionEdit ? { _details: { ...auditionConfig.question_visibility?._details, [questionEdit.key]: questionEdit.details } } : {}),
+        ...auditionConfig?.question_visibility,
+        ...(questionEdit ? { _details: { ...auditionConfig?.question_visibility?._details, [questionEdit.key]: questionEdit.details } } : {}),
         ...Object.fromEntries([...document.querySelectorAll('[data-aud-question]')].map(input => [
           input.dataset.audQuestion, input.checked,
         ])),
       },
     };
-    const { error } = await sb.from('audition_configs').update(payload).eq('id', auditionConfig.id);
+    const table = sb.from('audition_configs');
+    const { data, error } = auditionConfig
+      ? await table.update(payload).eq('id', auditionConfig.id)
+      : await table.insert({ production_id: prodId, is_open: false, ...payload }).select().single();
     if (!error) {
-      Object.assign(auditionConfig, payload);
+      if (auditionConfig) Object.assign(auditionConfig, payload);
+      else auditionConfig = data;
       showSaveStatus('saved');
       return true;
     } else {
@@ -36232,6 +36234,7 @@ See you soon!
     document.getElementById('q-required').checked = question?.required === true;
     document.getElementById('q-options-wrap').style.display = ['select', 'checkbox', 'radio'].includes(question?.question_type) ? 'block' : 'none';
     document.getElementById('q-error').textContent = '';
+    document.getElementById('q-error').classList.remove('visible');
     document.getElementById('add-question-modal').classList.add('open');
     document.getElementById('q-text').focus();
   }
@@ -36244,11 +36247,16 @@ See you soon!
     const req    = document.getElementById('q-required').checked;
     const errEl  = document.getElementById('q-error');
     errEl.textContent = '';
-    if (!text) { errEl.textContent = 'Question text is required.'; return; }
+    errEl.classList.remove('visible');
+    const showError = message => {
+      errEl.textContent = message;
+      errEl.classList.add('visible');
+    };
+    if (!text) { showError('Question text is required.'); return; }
     const options = ['select', 'checkbox', 'radio'].includes(type)
       ? readAudQuestionChoices(document.getElementById('q-options')) : null;
     if (['select', 'checkbox', 'radio'].includes(type) && !options?.length) {
-      errEl.textContent = 'Add at least one answer option.';
+      showError('Add at least one answer option.');
       return;
     }
     const payload = { question_text: text, question_body: document.getElementById('q-body').value.trim() || null,
@@ -36260,7 +36268,7 @@ See you soon!
       const table = sb.from('audition_custom_questions');
       const query = current
         ? table.update(payload).eq('id', current.id)
-        : table.insert({ ...payload, production_id: prodId, sort_order: customQuestions.reduce((next, question) => Math.max(next, (question.sort_order ?? -1) + 1), 0) });
+        : table.insert({ ...payload, production_id: prodId, enabled: true, sort_order: customQuestions.reduce((next, question) => Math.max(next, (question.sort_order ?? -1) + 1), 0) });
       const { data, error } = await query.select().single();
       if (error) throw error;
       if (current) customQuestions = customQuestions.map(question => question.id === current.id ? data : question);
@@ -36272,7 +36280,7 @@ See you soon!
         if (toggle?.getAttribute('aria-expanded') === 'false') toggleAudQuestionSection(toggle);
       }
     } catch (error) {
-      errEl.textContent = error.message || 'Could not save the question.';
+      showError(error.message || 'Could not save the question.');
     } finally {
       button.disabled = false;
     }
