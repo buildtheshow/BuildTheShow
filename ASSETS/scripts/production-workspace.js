@@ -27692,7 +27692,7 @@ See you soon!
               <span class="ap-setup-schedule-drag-icon" aria-hidden="true">⠿</span>
               <div>
                 <h4>Move things around</h4>
-                <p>Use the dotted grip to move slots and breaks in 5-minute increments, or use Shift + ↑/↓.</p>
+                <p>Drag and drop slots and breaks to move them around. things will adjust around them.</p>
               </div>
             </div>
             <div class="ap-setup-schedule-guide-card">
