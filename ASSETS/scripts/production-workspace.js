@@ -30824,6 +30824,7 @@ See you soon!
   let _audSelfTapeInstructionsTimer = null;
 
   function autoSaveAudSections() {
+    updateAuditionQuestionCounts();
     showSaveStatus('saving');
     clearTimeout(_audSecSaveTimer);
     _audSecSaveTimer = setTimeout(() => { _audSecSaveTimer = null; void saveAuditionSections(); }, 700);
@@ -30914,8 +30915,6 @@ See you soon!
     if (expanded && panel.contains(activeAudQuestion?.button)) closeAudQuestionInspector(false);
     if (!expanded) {
       if (panel.querySelector('[data-aud-availability]')) loadAuditionQuestionEvents();
-      const picker = panel.querySelector('.aud-question-picker');
-      if (picker) openAudQuestionInspector(picker.nextElementSibling, picker, false);
     }
   }
 
@@ -30968,11 +30967,11 @@ See you soon!
     button.setAttribute('aria-expanded', 'true');
     panel.hidden = false;
     form.hidden = false;
-    document.getElementById('aud-question-inspector-title').textContent = form.hasAttribute('data-built-in-question') ? 'Built-in question' : 'Edit question';
+
     if (focus) (form.elements.title || panel.querySelector('button')).focus();
   }
 
-  function addAudQuestionPicker(form, type, question) {
+  function addAudQuestionPicker(form, type) {
     if (!document.getElementById('aud-question-inspector')) return null;
     const button = document.createElement('button');
     button.type = 'button';
@@ -30982,11 +30981,11 @@ See you soon!
     button.innerHTML = '<span><strong></strong><small></small></span><span class="aud-question-picker-meta"><small></small><small></small></span>';
     const [helper, answerType, requirement] = button.querySelectorAll('small');
     const sync = () => {
-      button.querySelector('strong').textContent = (question?.title ?? form.elements.title.value) || 'Untitled question';
-      helper.textContent = question?.body ?? form.elements.body.value;
+      button.querySelector('strong').textContent = form.elements.title.value || 'Untitled question';
+      helper.textContent = form.elements.body.value;
       helper.hidden = !helper.textContent;
       answerType.textContent = type;
-      requirement.textContent = (question?.required ?? (form.elements.required.value === 'yes')) ? 'Required' : 'Optional';
+      requirement.textContent = (form.elements.required.value === 'yes') ? 'Required' : 'Optional';
     };
     sync();
     form.addEventListener('input', sync);
@@ -30996,10 +30995,24 @@ See you soon!
     return button;
   }
 
-  function renderStandardAuditionQuestions() {
-    document.querySelectorAll('[data-aud-question-summary]').forEach(container => {
-      if (!container.contains(activeAudQuestion?.button) && !container.querySelector('.aud-inline-save:not([hidden])')) renderStandardAuditionQuestion(container);
+  function updateAuditionQuestionCounts() {
+    document.querySelectorAll('[data-aud-question-count]').forEach(count => {
+      const id = count.dataset.audQuestionCount;
+      const panel = document.getElementById('aud-question-panel-' + id);
+      const enabled = document.getElementById('aud-sec-' + id)?.checked;
+      const included = [...panel.querySelectorAll('[data-aud-question-summary]')].filter(row => {
+        const key = row.dataset.audQuestionSummary;
+        if (key === 'casting_preference') return [...panel.querySelectorAll('[data-aud-question="role_specific"], [data-aud-question="role_any"], [data-aud-question="role_ensemble"]')].some(input => input.checked);
+        return panel.querySelector(`[data-aud-question="${key}"]`)?.checked !== false;
+      }).length;
+      const total = enabled ? included + customQuestions.filter(question => question.enabled !== false && question.question_section === id).length : 0;
+      count.textContent = `${total} ${total === 1 ? 'question' : 'questions'}`;
     });
+  }
+
+  function renderStandardAuditionQuestions() {
+    document.querySelectorAll('[data-aud-question-summary]').forEach(renderStandardAuditionQuestion);
+    updateAuditionQuestionCounts();
   }
 
   let auditionQuestionEvents = null;
@@ -31023,98 +31036,48 @@ See you soon!
     container.innerHTML = dates.map(event => {
       const date = new Date(String(event.start_time).slice(0, 10) + 'T12:00:00');
       const label = date.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
-      return `<button type="button" class="aud-inline-date" aria-pressed="false">${esc(label)}</button>`;
+      return `<span class="aud-inline-date">${esc(label)}</span>`;
     }).join('') || `<small>${auditionQuestionEvents ? 'This question appears when matching dates are public.' : 'Public dates are unavailable in the editor.'}</small>`;
-    container.querySelectorAll('button').forEach(button => {
-      button.onclick = () => button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
-    });
-  }
-
-  function auditionAnswerPreview(key) {
-    if (key === 'headshot') return `<label class="aud-inline-upload">
-      <span aria-hidden="true">📷</span><strong>Tap or drag &amp; drop a headshot</strong>
-      <small>JPG, PNG, WEBP or iPhone HEIC · Max 5MB</small>
-      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Try choosing a headshot">
-    </label>`;
-    if (key.startsWith('availability_')) return `<div class="aud-inline-dates" data-aud-availability="${key}"></div>`;
-    if (key === 'vocal_type' || key === 'role_decline_other') {
-      const options = key === 'vocal_type' ? ['Not sure', 'Soprano', 'Mezzo-Soprano', 'Alto', 'Tenor', 'Baritone', 'Bass'] : ['Yes', 'No'];
-      return `<select class="form-input" aria-label="Example answer"><option>Select...</option>${options.map(option => `<option>${option}</option>`).join('')}</select>`;
-    }
-    if (key === 'casting_preference') {
-      const options = [
-        ['specific', 'I have a specific role I would like to audition for'],
-        ['any', 'I am up for any role'],
-        ['ensemble', 'I would like the ensemble'],
-      ];
-      return `<div class="aud-inline-options" data-casting-preview>${options.map(([value, label]) =>
-        `<label data-casting-option="${value}"><input type="radio" name="example_casting_preference"> ${label}</label>`).join('')}</div>`;
-    }
-    if (key === 'dance_styles' || key === 'role_gender') {
-      const options = key === 'dance_styles'
-        ? ['Ballet', 'Jazz', 'Tap', 'Hip Hop', 'Contemporary', 'Musical Theatre', 'Acrobatics/Tumbling', 'Other']
-        : ['Roles written as girls/women', 'Roles written as boys/men', 'Roles written as non-binary/gender-neutral'];
-      return `<div class="aud-inline-options">${options.map(option => `<label><input type="checkbox"> ${option}</label>`).join('')}</div>`;
-    }
-    return '<textarea class="form-textarea" rows="3" aria-label="Example answer"></textarea>';
   }
 
   function renderStandardAuditionQuestion(container) {
     const key = container.dataset.audQuestionSummary;
     const question = BTSAuditionQuestions.get(auditionConfig, key);
-    const choices = BTSAuditionQuestions.choices(auditionConfig, key);
     const override = auditionConfig?.question_visibility?._details?.[key]?.required;
-    const tapeRequired = BTSAuditionQuestions.get(null, key, true).required;
     const defaultRequired = BTSAuditionQuestions.get(null, key).required;
-    const defaultLabel = defaultRequired === tapeRequired ? (defaultRequired ? 'Required' : 'Optional') : 'Required for booking, optional for self-tape';
-    const answerType = key.startsWith('availability_') ? 'Date selection' : {
-      headshot: 'Photo upload', vocal_type: 'Dropdown', role_decline_other: 'Dropdown',
-      role_gender: 'Checkboxes', dance_styles: 'Checkboxes', casting_preference: 'Multiple choice',
-    }[key] || (choices ? 'Dropdown' : 'Long answer');
-    container.innerHTML = `<form class="aud-standard-inline" data-built-in-question>
-      <div class="aud-inline-title">
+    const tapeRequired = BTSAuditionQuestions.get(null, key, true).required;
+    const defaultLabel = defaultRequired !== tapeRequired ? 'Required for booking, optional for self-tape'
+      : defaultRequired ? 'Required (default)' : 'Optional (default)';
+    const possibleAnswers = BTSAuditionQuestions.choices(auditionConfig, key) || {
+      vocal_type: BTSAuditionQuestions.vocalTypes,
+      dance_styles: BTSAuditionQuestions.danceStyles,
+      role_gender: ['Girls/women', 'Boys/men', 'Non-binary/gender-neutral'],
+      role_decline_other: ['Yes', 'No'],
+    }[key];
+    const answerType = {
+      headshot: 'Photo upload',
+      casting_preference: 'Multiple choice',
+    }[key] || (key.startsWith('availability_') ? 'Published production dates' : 'Long answer (written response)');
+    const inclusion = container.parentElement.querySelector(`[data-aud-question="${key}"]`);
+    if (inclusion) inclusion.setAttribute('aria-label', 'Include ' + question.title);
+    container.innerHTML = `
+      <div class="aud-built-in-prompt">
         <strong>${esc(question.title)}</strong>
-        <span data-required-marker>${question.required ? '*' : '(optional)'}</span>
-        <label class="aud-built-in-requirement">Answer
-          <select aria-label="Answer requirement for ${esc(question.title)}" data-aud-required="${key}">
-            <option value="">Default · ${esc(defaultLabel)}</option>
-            <option value="required" ${override === true ? 'selected' : ''}>Required</option>
-            <option value="optional" ${override === false ? 'selected' : ''}>Optional</option>
-          </select>
-        </label>
+        ${question.body ? `<p>${esc(question.body)}</p>` : ''}
       </div>
-      ${question.body ? `<div class="aud-question-help">${esc(question.body)}</div>` : ''}
-      ${choices ? `<select class="form-input" aria-label="Example answer"><option value="">Select...</option>
-        ${choices.map(choice => `<option>${esc(choice)}</option>`).join('')}</select>` : auditionAnswerPreview(key)}
-    </form>`;
-    const form = container.querySelector('form');
-    form.onsubmit = event => event.preventDefault();
-    const casting = form.querySelector('[data-casting-preview]');
-    if (casting) {
-      const sync = () => casting.querySelectorAll('[data-casting-option]').forEach(option => {
-        const toggle = document.querySelector(`[data-aud-question="role_${option.dataset.castingOption}"]`);
-        option.hidden = toggle?.checked === false;
-        if (option.hidden) option.querySelector('input').checked = false;
-      });
-      container.parentElement.onchange = sync;
-      sync();
-    }
-    const availability = form.querySelector('[data-aud-availability]');
+      <div class="aud-built-in-answer">
+        <strong>${possibleAnswers ? 'Possible answers' : 'Answer type'}</strong>
+        <p>${possibleAnswers ? possibleAnswers.map(esc).join(' · ') : esc(answerType)}</p>
+        ${key.startsWith('availability_') ? `<div class="aud-inline-dates" data-aud-availability="${key}"></div>` : ''}
+      </div>
+      <select class="aud-built-in-requirement" aria-label="Answer requirement for ${esc(question.title)}" data-aud-required="${key}">
+        <option value="">${esc(defaultLabel)}</option>
+        <option value="required" ${override === true ? 'selected' : ''}>Required</option>
+        <option value="optional" ${override === false ? 'selected' : ''}>Optional</option>
+      </select>`;
+    const availability = container.querySelector('[data-aud-availability]');
     if (availability) renderAuditionAvailability(availability);
-    const file = form.querySelector('input[type="file"]');
-    if (file) file.onchange = () => {
-      file.parentElement.querySelector('strong').textContent = file.files[0]?.name || 'Tap or drag & drop a headshot';
-    };
-    const select = form.querySelector('[data-aud-required]');
-    const picker = addAudQuestionPicker(form, answerType, question);
-    select.addEventListener('change', () => {
-      const required = select.value ? select.value === 'required' : BTSAuditionQuestions.get(null, key).required;
-      question.required = required;
-      form.querySelector('[data-required-marker]').textContent = required ? '*' : '(optional)';
-      form.dispatchEvent(new Event('input'));
-      autoSaveAudSections();
-    });
-    return picker;
+    container.querySelector('[data-aud-required]').addEventListener('change', autoSaveAudSections);
   }
 
   function autoSaveSelfTapeInstructions() {
@@ -36414,6 +36377,7 @@ See you soon!
         }
       };
     });
+    updateAuditionQuestionCounts();
   }
 
   async function deleteCustomQuestion(id) {
