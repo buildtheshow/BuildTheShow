@@ -36316,7 +36316,7 @@ See you soon!
         <div class="aud-form-section-actions">
           <button type="button" class="btn-secondary" onclick="openAddQuestionModal('${q.id}')">Change answer type or section</button>
           ${!q.question_section && groups.length ? `<label>Section <select data-custom-group aria-label="Move question to section">
-            <option value="">Questions for this show</option>
+            <option value="">Additional Questions</option>
             ${groups.map(group => `<option value="${esc(group.id)}" ${group.questionIds?.includes(q.id) ? 'selected' : ''}>${esc(group.title)}</option>`).join('')}
           </select></label>` : ''}
           <button type="button" class="cq-tile-del" onclick="deleteCustomQuestion('${q.id}')" aria-label="Delete question">×</button>
@@ -36397,7 +36397,7 @@ See you soon!
     document.getElementById('q-body').value = question?.question_body || '';
     document.getElementById('q-type').value = question?.question_type || 'text';
     const select = document.getElementById('q-section');
-    select.innerHTML = '<option value="">Questions for this show</option>' +
+    select.innerHTML = '<option value="">Additional Questions</option>' +
       Object.entries(BTSAuditionQuestions.sections).map(([key, title]) => `<option value="${key}">${esc(title)}</option>`).join('');
     select.value = question?.question_section || section || '';
     const choices = document.getElementById('q-options');
