@@ -27304,7 +27304,7 @@ See you soon!
 
   function _createAudSetupController() {
     const plannerUndoLimit = 100;
-    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerZoom: null, plannerLane: '', plannerUndo: new Map(), datesSelfTape: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
+    const state = { loaded: false, loading: false, records: [], revisions: {}, openId: null, step: 0, activeDay: {}, plannerDate: null, plannerGuideOpen: false, plannerZoom: null, plannerLane: '', plannerUndo: new Map(), datesSelfTape: {}, reviewTab: 'audition', timers: {}, saving: {}, saveErrors: {}, saveAttempts: {}, queues: {}, error: '' };
     const sections = ['Audition type', 'Booking type', 'Dates & location', null, 'Activities', 'Preparation', 'Review'];
     const types = [
       { value: 'audition', label: 'General audition', name: 'General audition', colour: '#476aaa', icon: 'Auditions.svg' },
@@ -27663,6 +27663,13 @@ See you soon!
 
     function dayplannerGuide() {
       return `
+        <details class="ap-setup-dayplanner-guide"${state.plannerGuideOpen ? ' open' : ''}>
+          <summary>Audition setup steps and Dayplanner help</summary>
+          <ol class="ap-setup-dayplanner-steps">
+            <li><strong>Audition Cards.</strong> Set up each audition using the tabs inside its card.</li>
+            <li><strong>Dayplanner.</strong> Choose a date, then organise slots and breaks using the controls below.</li>
+            <li><strong>Roles, Questions and Materials.</strong> Set these up in any order. Check the Public Page before making auditions live.</li>
+          </ol>
           <div class="ap-setup-schedule-guide">
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
@@ -27686,7 +27693,8 @@ See you soon!
                 <p>Drop a 5-min break on a column for one audition, or on the time labels for all auditions.</p>
               </div>
             </div>
-          </div>`;
+          </div>
+        </details>`;
     }
 
     function editor(record) {
@@ -28348,6 +28356,8 @@ See you soon!
             </aside>
           </div>
         </div>`;
+      const guide = heading.querySelector('.ap-setup-dayplanner-guide');
+      guide.ontoggle = () => { state.plannerGuideOpen = guide.open; };
       host.innerHTML = `<section class="ap-setup-dayplanner-shell">
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-timeline">
