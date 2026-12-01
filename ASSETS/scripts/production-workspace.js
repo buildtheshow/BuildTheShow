@@ -30873,7 +30873,9 @@ See you soon!
   function toggleAudQuestionSection(button) {
     const expanded = button.getAttribute('aria-expanded') === 'true';
     button.setAttribute('aria-expanded', String(!expanded));
-    document.getElementById(button.getAttribute('aria-controls')).hidden = expanded;
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    panel.hidden = expanded;
+    if (!expanded && panel.querySelector('[data-aud-availability]')) loadAuditionQuestionEvents();
   }
 
   function addAudQuestionChoice(container, value = '', focus = true) {
@@ -30898,71 +30900,129 @@ See you soon!
 
   function renderStandardAuditionQuestions() {
     document.querySelectorAll('[data-aud-question-summary]').forEach(container => {
-      if (container.querySelector('.aud-standard-inline')) return;
-      renderStandardAuditionQuestion(container);
+      if (!container.querySelector('.aud-inline-save:not([hidden])')) renderStandardAuditionQuestion(container);
     });
+  }
+
+  let auditionQuestionEvents = null;
+
+  async function loadAuditionQuestionEvents() {
+    const productionId = prodId;
+    const { data, error } = await sb.from('bts_visible_production_events')
+      .select('event_type,start_time,is_public').eq('production_id', productionId).order('start_time');
+    if (prodId !== productionId) return;
+    auditionQuestionEvents = error ? null : (data || []).filter(event => event.is_public);
+    document.querySelectorAll('[data-aud-availability]').forEach(renderAuditionAvailability);
+  }
+
+  function renderAuditionAvailability(container) {
+    const types = {
+      availability_rehearsals: ['rehearsal', 'music_rehearsal', 'choreography', 'tech', 'dress'],
+      availability_performances: ['performance'],
+      availability_events: ['event', 'cast_party'],
+    }[container.dataset.audAvailability];
+    const dates = (auditionQuestionEvents || []).filter(event => types.includes(event.event_type));
+    container.innerHTML = dates.map(event => {
+      const date = new Date(String(event.start_time).slice(0, 10) + 'T12:00:00');
+      const label = date.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
+      return `<button type="button" class="aud-inline-date" aria-pressed="false">${esc(label)}</button>`;
+    }).join('') || `<small>${auditionQuestionEvents ? 'This question appears when matching dates are public.' : 'Public dates are unavailable in the editor.'}</small>`;
+    container.querySelectorAll('button').forEach(button => {
+      button.onclick = () => button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true'));
+    });
+  }
+
+  function auditionAnswerPreview(key) {
+    if (key === 'headshot') return `<label class="aud-inline-upload">
+      <span aria-hidden="true">📷</span><strong>Tap or drag &amp; drop a headshot</strong>
+      <small>JPG, PNG, WEBP or iPhone HEIC · Max 5MB</small>
+      <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" aria-label="Try choosing a headshot">
+    </label>`;
+    if (key.startsWith('availability_')) return `<div class="aud-inline-dates" data-aud-availability="${key}"></div>`;
+    if (key === 'vocal_type' || key === 'role_decline_other') {
+      const options = key === 'vocal_type' ? ['Not sure', 'Soprano', 'Mezzo-Soprano', 'Alto', 'Tenor', 'Baritone', 'Bass'] : ['Yes', 'No'];
+      return `<select class="form-input" aria-label="Example answer"><option>Select...</option>${options.map(option => `<option>${option}</option>`).join('')}</select>`;
+    }
+    if (key === 'casting_preference') {
+      const options = [
+        ['specific', 'I have a specific role I would like to audition for'],
+        ['any', 'I am up for any role'],
+        ['ensemble', 'I would like the ensemble'],
+      ];
+      return `<div class="aud-inline-options" data-casting-preview>${options.map(([value, label]) =>
+        `<label data-casting-option="${value}"><input type="radio" name="example_casting_preference"> ${label}</label>`).join('')}</div>`;
+    }
+    if (key === 'dance_styles' || key === 'role_gender') {
+      const options = key === 'dance_styles'
+        ? ['Ballet', 'Jazz', 'Tap', 'Hip Hop', 'Contemporary', 'Musical Theatre', 'Acrobatics/Tumbling', 'Other']
+        : ['Roles written as girls/women', 'Roles written as boys/men', 'Roles written as non-binary/gender-neutral'];
+      return `<div class="aud-inline-options">${options.map(option => `<label><input type="checkbox"> ${option}</label>`).join('')}</div>`;
+    }
+    return '<textarea class="form-textarea" rows="3" aria-label="Example answer"></textarea>';
   }
 
   function renderStandardAuditionQuestion(container) {
     const key = container.dataset.audQuestionSummary;
     const question = BTSAuditionQuestions.get(auditionConfig, key);
-    const title = document.querySelector(`[data-aud-question-title="${key}"]`);
-    if (title) title.textContent = question.title;
-    const tapeRequired = BTSAuditionQuestions.get(auditionConfig, key, true).required;
-    const status = question.required === tapeRequired
-      ? (question.required ? 'Required' : 'Optional')
-      : 'Required in booking · Optional in self-tape';
-    container.innerHTML = `<div class="aud-question-summary">
-      ${title ? '' : `<strong>${esc(question.title)}</strong>`}
-      <span class="aud-question-status">${status}</span>
-      <button type="button" aria-label="Edit ${esc(question.title)}" aria-expanded="false">Edit</button>
-      ${question.body ? `<span class="aud-question-help">${esc(question.body)}</span>` : ''}
-    </div>`;
-    container.querySelector('button').onclick = () => openStandardAuditionQuestion(container);
-  }
-
-  function openStandardAuditionQuestion(container) {
-    const button = container.querySelector('button');
-    const current = container.querySelector('.aud-standard-inline');
-    if (current) {
-      current.remove();
-      button.setAttribute('aria-expanded', 'false');
-      button.focus();
-      return;
-    }
-    const key = container.dataset.audQuestionSummary;
-    const question = BTSAuditionQuestions.get(auditionConfig, key);
     const choices = BTSAuditionQuestions.choices(auditionConfig, key);
-    const form = document.createElement('form');
-    form.className = 'aud-standard-inline';
-    form.innerHTML = `
-      <div class="aud-inline-fields">
-        <label>Question <input class="form-input" name="title" maxlength="200" required></label>
-        <label>Help text (optional) <textarea class="form-textarea" name="body" rows="2" maxlength="1000"></textarea></label>
+    container.innerHTML = `<form class="aud-standard-inline">
+      <div class="aud-inline-title">
+        <input name="title" aria-label="Question title" maxlength="200" required>
+        <span data-required-marker aria-hidden="true"></span>
+        <select name="required" aria-label="Answer requirement"><option value="yes">Required</option><option value="no">Optional</option></select>
       </div>
-      <fieldset class="aud-inline-required">
-        <legend>Answer</legend>
-        <label><input type="radio" name="required" value="yes" ${question.required ? 'checked' : ''}> Required</label>
-        <label><input type="radio" name="required" value="no" ${question.required ? '' : 'checked'}> Optional</label>
-      </fieldset>
-      ${choices ? '<div><strong>Answer choices</strong><div data-aud-inline-choices></div><button type="button" class="btn-secondary" data-add-choice>+ Add choice</button></div>' : ''}
-      <p role="status"></p>
-      <div class="aud-question-editor-actions">
-        <button type="button" class="btn-secondary" data-cancel>Cancel</button>
-        <button type="submit" class="btn-primary">Save question</button>
-      </div>`;
+      <textarea name="body" aria-label="Helper text" placeholder="Add helper text" rows="1" maxlength="1000"></textarea>
+      ${choices ? `<select class="form-input" aria-label="Example answer" data-choice-preview></select>
+        <details><summary>Answer choices</summary><div data-aud-inline-choices></div><button type="button" class="btn-secondary" data-add-choice>+ Add choice</button></details>` : auditionAnswerPreview(key)}
+      <div class="aud-inline-save" hidden><span role="status"></span><button type="submit" class="btn-secondary">Save question</button></div>
+    </form>`;
+    const form = container.querySelector('form');
     form.elements.title.value = question.title;
     form.elements.body.value = question.body;
-    form.querySelector('[data-cancel]').onclick = () => openStandardAuditionQuestion(container);
+    form.elements.required.value = question.required ? 'yes' : 'no';
+    const renderMarker = () => {
+      form.querySelector('[data-required-marker]').textContent = form.elements.required.value === 'yes' ? '*' : '(optional)';
+    };
+    const dirty = () => {
+      form.dataset.editRevision = String(Number(form.dataset.editRevision || 0) + 1);
+      form.querySelector('.aud-inline-save').hidden = false;
+    };
+    const list = form.querySelector('[data-aud-inline-choices]');
     if (choices) {
-      const list = form.querySelector('[data-aud-inline-choices]');
+      const preview = form.querySelector('[data-choice-preview]');
+      const renderChoices = () => {
+        const selection = preview.value;
+        preview.replaceChildren(new Option('Select...', ''), ...readAudQuestionChoices(list).map(choice => new Option(choice)));
+        if ([...preview.options].some(option => option.value === selection)) preview.value = selection;
+      };
       choices.forEach(choice => addAudQuestionChoice(list, choice, false));
+      renderChoices();
+      list.oninput = () => { renderChoices(); dirty(); };
+      new MutationObserver(() => { if (form.isConnected) { renderChoices(); dirty(); } }).observe(list, { childList: true });
       form.querySelector('[data-add-choice]').onclick = () => addAudQuestionChoice(list);
     }
+    const casting = form.querySelector('[data-casting-preview]');
+    if (casting) {
+      const sync = () => casting.querySelectorAll('[data-casting-option]').forEach(option => {
+        const toggle = document.querySelector(`[data-aud-question="role_${option.dataset.castingOption}"]`);
+        option.hidden = toggle?.checked === false;
+        if (option.hidden) option.querySelector('input').checked = false;
+      });
+      container.parentElement.onchange = sync;
+      sync();
+    }
+    const availability = form.querySelector('[data-aud-availability]');
+    if (availability) renderAuditionAvailability(availability);
+    const file = form.querySelector('input[type="file"]');
+    if (file) file.onchange = () => {
+      file.parentElement.querySelector('strong').textContent = file.files[0]?.name || 'Tap or drag & drop a headshot';
+    };
+    form.oninput = event => {
+      if (event.target === form.elements.required) renderMarker();
+      if ([form.elements.title, form.elements.body, form.elements.required].includes(event.target)) dirty();
+    };
+    renderMarker();
     form.onsubmit = event => saveStandardAuditionQuestion(event, container);
-    container.append(form);
-    button.setAttribute('aria-expanded', 'true');
-    form.elements.title.focus();
   }
 
   async function saveStandardAuditionQuestion(event, container) {
@@ -30982,22 +31042,19 @@ See you soon!
       details.choices = readAudQuestionChoices(choices);
       if (!details.choices.length) { status.textContent = 'Add at least one answer choice.'; return; }
     }
+    const revision = form.dataset.editRevision;
     submit.disabled = true;
     try {
       if (!await saveAuditionSections({ key, details })) throw new Error();
-      renderStandardAuditionQuestion(container);
-      container.querySelector('button').focus();
+      if (revision === form.dataset.editRevision) {
+        renderStandardAuditionQuestion(container);
+        container.querySelector('[name=title]').focus();
+      }
     } catch {
       status.textContent = 'Could not save this question. Please try again.';
     } finally {
       submit.disabled = false;
     }
-  }
-
-  function openAudQuestionPreview(section) {
-    const params = new URLSearchParams({ id: prodId, preview: '1', form: '1' });
-    if (section) params.set('section', section);
-    window.open('/audition-info?' + params, '_blank', 'noopener');
   }
 
   function autoSaveSelfTapeInstructions() {
@@ -36160,23 +36217,59 @@ See you soon!
   }
 
   function renderCustomQuestions() {
-    const typeLabels = { text: 'Short answer', textarea: 'Long answer', select: 'Dropdown', checkbox: 'Checkboxes', radio: 'Multiple choice' };
     const tiles = questions => questions.map(q => `
-      <div class="cq-tile">
-        <div class="cq-tile-text">${esc(q.question_text)}
-          ${q.question_body ? `<div class="aud-question-help">${esc(q.question_body)}</div>` : ''}
-          <span class="aud-question-status">${q.required ? 'Required' : 'Optional'}</span>
+      <form class="aud-standard-inline" data-custom-question-id="${esc(q.id)}">
+        <div class="aud-inline-title">
+          <input name="title" aria-label="Question title" value="${esc(q.question_text)}" maxlength="200" required>
+          <span data-required-marker aria-hidden="true">${q.required ? '*' : '(optional)'}</span>
+          <select name="required" aria-label="Answer requirement">
+            <option value="yes" ${q.required ? 'selected' : ''}>Required</option>
+            <option value="no" ${q.required ? '' : 'selected'}>Optional</option>
+          </select>
         </div>
-        <span class="cq-tile-type">${typeLabels[q.question_type] || q.question_type}</span>
-        <button type="button" class="btn-secondary" onclick="openAddQuestionModal('${q.id}')">Edit</button>
-        <button class="cq-tile-del" onclick="deleteCustomQuestion('${q.id}')" title="Delete">✕</button>
-      </div>`).join('');
+        <textarea name="body" aria-label="Helper text" placeholder="Add helper text" rows="1" maxlength="1000">${esc(q.question_body || '')}</textarea>
+        ${BTSAuditionQuestions.renderCustom([q], {}, 'aud-inline', { hidePrompt: true })}
+        <div class="aud-inline-save" hidden><span role="status"></span><button type="submit" class="btn-secondary">Save question</button></div>
+        <div class="aud-form-section-actions">
+          <button type="button" class="btn-secondary" onclick="openAddQuestionModal('${q.id}')">Question settings</button>
+          <button type="button" class="cq-tile-del" onclick="deleteCustomQuestion('${q.id}')" aria-label="Delete question">×</button>
+        </div>
+      </form>`).join('');
     document.querySelectorAll('[data-aud-custom-section]').forEach(container => {
       container.innerHTML = tiles(customQuestions.filter(q => q.question_section === container.dataset.audCustomSection));
     });
     const extras = customQuestions.filter(q => !q.question_section);
     const el = document.getElementById('custom-questions-list');
     if (el) el.innerHTML = extras.length ? tiles(extras) : '';
+    document.querySelectorAll('[data-custom-question-id]').forEach(form => {
+      const question = customQuestions.find(item => item.id === form.dataset.customQuestionId);
+      const save = form.querySelector('.aud-inline-save');
+      form.oninput = event => {
+        if (![form.elements.title, form.elements.body, form.elements.required].includes(event.target)) return;
+        form.querySelector('[data-required-marker]').textContent = form.elements.required.value === 'yes' ? '*' : '(optional)';
+        save.querySelector('[role="status"]').textContent = '';
+        save.hidden = false;
+      };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        const title = form.elements.title.value.trim();
+        const status = save.querySelector('[role="status"]');
+        if (!title) { status.textContent = 'Enter a question title.'; return; }
+        const fields = { question_text: title, question_body: form.elements.body.value.trim() || null, required: form.elements.required.value === 'yes' };
+        const submit = event.submitter;
+        submit.disabled = true;
+        try {
+          const { error } = await sb.from('audition_custom_questions').update(fields).eq('id', question.id);
+          if (error) throw error;
+          Object.assign(question, fields);
+          status.textContent = 'Saved';
+        } catch {
+          status.textContent = 'Could not save this question. Please try again.';
+        } finally {
+          submit.disabled = false;
+        }
+      };
+    });
   }
 
   async function deleteCustomQuestion(id) {

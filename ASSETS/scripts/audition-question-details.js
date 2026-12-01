@@ -74,7 +74,7 @@
     return 4;
   }
 
-  function renderCustom(questions, answers, prefix) {
+  function renderCustom(questions, answers, prefix, { hidePrompt = false } = {}) {
     const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
       ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
     return questions.map(question => {
@@ -83,11 +83,11 @@
       const answersForQuestion = answers[question.id] || '';
       const options = Array.isArray(question.options) ? question.options : [];
       const title = `${escape(question.question_text || question.question)} ${question.required ? '<span aria-hidden="true">*</span>' : '<small>(optional)</small>'}`;
-      const help = question.question_body ? `<div class="aud-question-form-help" id="${id}-help">${escape(question.question_body)}</div>` : '';
-      const description = help ? ` aria-describedby="${id}-help"` : '';
+      const help = !hidePrompt && question.question_body ? `<div class="aud-question-form-help" id="${id}-help">${escape(question.question_body)}</div>` : '';
+      const description = hidePrompt ? ` aria-label="${escape(question.question_text || question.question)}"` : help ? ` aria-describedby="${id}-help"` : '';
       if ((type === 'checkbox' || type === 'radio') && options.length) {
         return `<fieldset class="${prefix}-form-group aud-custom-choice-group"${description}>
-          <legend class="${prefix}-label">${title}</legend>${help}
+          <legend class="${prefix}-label"${hidePrompt ? ' hidden' : ''}>${title}</legend>${help}
           <div class="${prefix}-pref-group">${options.map(option => {
             const checked = type === 'checkbox' ? String(answersForQuestion).split(', ').includes(option) : answersForQuestion === option;
             return `<label class="${prefix}-pref-check"><input type="${type}" name="${id}" value="${escape(option)}" ${checked ? 'checked' : ''}>${escape(option)}</label>`;
@@ -98,7 +98,7 @@
       if (type === 'textarea') input = `<textarea class="${prefix}-input" id="${id}" rows="3"${description}>${escape(answersForQuestion)}</textarea>`;
       else if (type === 'select' && options.length) input = `<select class="${prefix}-input" id="${id}"${description}><option value="">Select...</option>${options.map(option => `<option value="${escape(option)}"${answersForQuestion === option ? ' selected' : ''}>${escape(option)}</option>`).join('')}</select>`;
       else input = `<input type="text" class="${prefix}-input" id="${id}" value="${escape(answersForQuestion)}"${description}>`;
-      return `<div class="${prefix}-form-group"><label for="${id}" class="${prefix}-label">${title}</label>${help}${input}</div>`;
+      return `<div class="${prefix}-form-group"><label for="${id}" class="${prefix}-label"${hidePrompt ? ' hidden' : ''}>${title}</label>${help}${input}</div>`;
     }).join('');
   }
 
