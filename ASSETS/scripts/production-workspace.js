@@ -13464,15 +13464,12 @@ See you soon!
       if (list && !isWorkspaceDataReady('characters')) {
         list.innerHTML = '<div style="text-align:center;padding:3rem;color:rgba(87,46,136,0.5);font-size:0.875rem;">Loading characters…</div>';
       }
-      ensureWorkspaceData(['characters']).then(() => {
-        renderCharacters();
-        loadCharDisplaySettings();
-      }).catch(() => {
-        renderCharacters();
-        loadCharDisplaySettings();
-      });
+      ensureWorkspaceData(['characters']).then(renderCharacters, renderCharacters);
     }
-    if (inner === 'prodinfo') loadProdInfo();
+    if (inner === 'prodinfo') {
+      loadProdInfo();
+      loadCharDisplaySettings();
+    }
     if (inner === 'dayplanner' || (inner === 'settings' && !document.querySelector('#aud-sessions-list .aud-session-card'))) renderAudSessions();
     if (returnToSettingsTop) settingsHeading.scrollIntoView({ block: 'start', behavior: 'instant' });
   }
@@ -35490,38 +35487,82 @@ See you soon!
     showToast(`Added ${roles.length} ${roles.length === 1 ? 'role' : 'roles'}.`);
   }
 
-  async function saveCharDisplaySettings() {
-    const fields = ['role_type','written_as','casting_eligibility','age_range','description','vocal_range','vocal_type','vocal_usage','dancing_strength','performance_disciplines'];
-    const vals = {};
-    fields.forEach(f => { const el = document.getElementById('cd-' + f); if(el) vals[f] = el.checked; });
-    const btn = document.querySelector('[onclick="saveCharDisplaySettings()"]');
-    const orig = btn?.textContent || 'Save Display Settings';
-    if (btn) { btn.disabled = true; btn.textContent = 'Saving...'; }
-    if (auditionConfig) {
-      let error;
-      try {
-        ({ error } = await sb.from('audition_configs').update({ char_display_fields: vals }).eq('id', auditionConfig.id));
-      } catch (err) {
-        error = err;
-      }
-      if (error) {
-        if (btn) { btn.disabled = false; btn.textContent = orig; }
-        showToast('Could not save display settings: ' + (error.message || 'Please try again.'), true);
-        return;
-      }
-      auditionConfig.char_display_fields = vals;
-    }
-    if (btn) { btn.disabled = false; btn.textContent = 'Saved!'; setTimeout(() => btn.textContent = orig, 1500); }
+  const charDisplayFields = [
+    'role_type', 'written_as', 'age_range', 'description', 'casting_eligibility',
+    'performance_disciplines', 'dancing_strength', 'vocal_range', 'vocal_type', 'vocal_usage',
+  ];
+  let charDisplayDraftDirty = false;
+
+  function readCharDisplaySettings() {
+    return Object.fromEntries(charDisplayFields.map(field => [
+      field, document.getElementById('cd-' + field).checked,
+    ]));
   }
 
-  function loadCharDisplaySettings() {
-    if (!auditionConfig?.char_display_fields) return;
-    const vals = auditionConfig.char_display_fields;
-    Object.keys(vals).forEach(f => {
-      const key = f === 'gender' && !('written_as' in vals) ? 'written_as' : f;
-      const el = document.getElementById('cd-' + key);
-      if (el) el.checked = vals[f];
-    });
+  function renderCharDisplayPreview(event) {
+    if (event) charDisplayDraftDirty = true;
+    const preview = document.getElementById('char-display-preview');
+    const visibleRoles = characters.filter(character => character.show_on_public_page === true);
+    const character = visibleRoles.find(role => role.description && role.vocal_type && role.performance_disciplines?.length)
+      || visibleRoles.find(role => role.description) || visibleRoles[0];
+    if (!character) {
+      preview.textContent = 'Make a character visible on the Roles tab to preview it here.';
+      return;
+    }
+    const sessions = audSessions.filter(session => session.enabled === true && session.show_to_applicants === true);
+    preview.innerHTML = BTSPublicCharacterCard.render(
+      [character], readCharDisplaySettings(), prod?.wizard_data?.materials_enabled, sessions,
+    );
+  }
+
+  async function saveCharDisplaySettings() {
+    const vals = readCharDisplaySettings();
+    const btn = document.getElementById('char-display-save');
+    const orig = 'Save Display Settings';
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    try {
+      if (auditionConfig) {
+        const { error } = await sb.from('audition_configs')
+          .update({ char_display_fields: vals }).eq('id', auditionConfig.id);
+        if (error) throw error;
+        auditionConfig.char_display_fields = vals;
+      } else {
+        const { data, error } = await sb.from('audition_configs')
+          .insert({ production_id: prodId, is_open: false, char_display_fields: vals }).select().single();
+        if (error) throw error;
+        auditionConfig = data;
+      }
+      const current = readCharDisplaySettings();
+      charDisplayDraftDirty = charDisplayFields.some(field => current[field] !== vals[field]);
+      showToast('Display settings saved.');
+    } catch (error) {
+      showToast('Could not save display settings: ' + (error.message || 'Please try again.'), true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  }
+
+  async function loadCharDisplaySettings() {
+    const groups = document.querySelector('#char-display-settings .char-display-groups');
+    const preview = document.getElementById('char-display-preview');
+    const save = document.getElementById('char-display-save');
+    try {
+      await ensureWorkspaceData(['auditionConfig', 'characters', 'auditionSessions']);
+      if (!charDisplayDraftDirty) {
+        const vals = auditionConfig?.char_display_fields || {};
+        for (const field of charDisplayFields) {
+          const key = field === 'written_as' && !Object.hasOwn(vals, field) ? 'gender' : field;
+          document.getElementById('cd-' + field).checked = !Object.hasOwn(vals, key) || vals[key] === true;
+        }
+      }
+      renderCharDisplayPreview();
+      if (groups.inert) save.disabled = false;
+      groups.inert = false;
+    } catch {
+      preview.textContent = 'Could not load the character preview. Reopen Public Page to try again.';
+    }
   }
 
   let _prodInfoSaveTimer = null;
