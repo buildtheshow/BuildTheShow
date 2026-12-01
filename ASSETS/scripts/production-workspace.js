@@ -31037,7 +31037,7 @@ See you soon!
       const date = new Date(String(event.start_time).slice(0, 10) + 'T12:00:00');
       const label = date.toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' });
       return `<span class="aud-inline-date">${esc(label)}</span>`;
-    }).join('') || `<small>${auditionQuestionEvents ? 'This question appears when matching dates are public.' : 'Public dates are unavailable in the editor.'}</small>`;
+    }).join('') || `<small>${auditionQuestionEvents ? 'Performers will see this question once these dates are public.' : 'We couldn’t load your public dates.'}</small>`;
   }
 
   function renderStandardAuditionQuestion(container) {
@@ -31057,7 +31057,7 @@ See you soon!
     const answerType = {
       headshot: 'Photo upload',
       casting_preference: 'Multiple choice',
-    }[key] || (key.startsWith('availability_') ? 'Published production dates' : 'Long answer (written response)');
+    }[key] || (key.startsWith('availability_') ? 'Dates on your public audition page' : 'Written answer');
     const inclusion = container.parentElement.querySelector(`[data-aud-question="${key}"]`);
     if (inclusion) inclusion.setAttribute('aria-label', 'Include ' + question.title);
     container.innerHTML = `
@@ -36260,7 +36260,7 @@ See you soon!
       event.preventDefault();
       const title = form.elements.section_title.value.trim();
       const description = form.elements.section_description.value.trim();
-      if (!title) { status.textContent = 'Enter a section title.'; return; }
+      if (!title) { status.textContent = 'Give this section a name.'; return; }
       submit.disabled = true;
       try {
         const ok = await saveAuditionSections(sections => current
@@ -36270,7 +36270,7 @@ See you soon!
         dialog.close();
         renderCustomQuestions();
       } catch {
-        status.textContent = 'Could not save the section. Try again.';
+        status.textContent = 'We couldn’t save this section. Please try again.';
       } finally {
         submit.disabled = false;
       }
@@ -36291,7 +36291,7 @@ See you soon!
       renderCustomQuestions();
     } catch {
       control.value = original;
-      showToast('Could not move the question. Try again.', true);
+      showToast('We couldn’t move this question. Please try again.', true);
     } finally {
       control.disabled = false;
     }
@@ -36310,13 +36310,13 @@ See you soon!
             <option value="no" ${q.required ? '' : 'selected'}>Optional</option>
           </select>
         </div>
-        <textarea name="body" aria-label="Helper text" placeholder="Add helper text" rows="1" maxlength="1000">${esc(q.question_body || '')}</textarea>
+        <textarea name="body" aria-label="Helper text" placeholder="Add a note for performers" rows="1" maxlength="1000">${esc(q.question_body || '')}</textarea>
         ${BTSAuditionQuestions.renderCustom([q], {}, 'aud-inline', { hidePrompt: true })}
         <div class="aud-inline-save" hidden><span role="status"></span><button type="submit" class="btn-secondary">Save question</button></div>
         <div class="aud-form-section-actions">
-          <button type="button" class="btn-secondary" onclick="openAddQuestionModal('${q.id}')">Question settings</button>
+          <button type="button" class="btn-secondary" onclick="openAddQuestionModal('${q.id}')">Change answer type or section</button>
           ${!q.question_section && groups.length ? `<label>Section <select data-custom-group aria-label="Move question to section">
-            <option value="">Additional Questions</option>
+            <option value="">Questions for this show</option>
             ${groups.map(group => `<option value="${esc(group.id)}" ${group.questionIds?.includes(q.id) ? 'selected' : ''}>${esc(group.title)}</option>`).join('')}
           </select></label>` : ''}
           <button type="button" class="cq-tile-del" onclick="deleteCustomQuestion('${q.id}')" aria-label="Delete question">×</button>
@@ -36331,7 +36331,7 @@ See you soon!
       el.innerHTML = tiles(extras) + groups.map(group => `<section class="aud-custom-form-group">
         <header><h4>${esc(group.title)}</h4><button type="button" class="btn-secondary" data-edit-custom-section="${esc(group.id)}">Edit section</button></header>
         ${group.description ? `<p>${esc(group.description)}</p>` : ''}
-        ${tiles(customQuestions.filter(q => BTSAuditionQuestions.customQuestionGroup(auditionConfig, q) === group.id)) || '<p>Move an additional question here using its Section menu.</p>'}
+        ${tiles(customQuestions.filter(q => BTSAuditionQuestions.customQuestionGroup(auditionConfig, q) === group.id)) || '<p>To move a question here, open it and choose this section.</p>'}
       </section>`).join('');
       el.querySelectorAll('[data-edit-custom-section]').forEach(button => {
         button.onclick = () => editAuditionCustomSection(button.dataset.editCustomSection);
@@ -36346,7 +36346,7 @@ See you soon!
       if (group) group.onchange = () => {
         if (!save.hidden && save.querySelector('[role="status"]').textContent !== 'Saved') {
           group.value = BTSAuditionQuestions.customQuestionGroup(auditionConfig, question) || '';
-          showToast('Save your question changes before moving it.', true);
+          showToast('Save this question before moving it to another section.', true);
           return;
         }
         void moveAuditionCustomQuestion(group, question);
@@ -36361,7 +36361,7 @@ See you soon!
         event.preventDefault();
         const title = form.elements.title.value.trim();
         const status = save.querySelector('[role="status"]');
-        if (!title) { status.textContent = 'Enter a question title.'; return; }
+        if (!title) { status.textContent = 'Enter the question you want to ask.'; return; }
         const fields = { question_text: title, question_body: form.elements.body.value.trim() || null, required: form.elements.required.value === 'yes' };
         const submit = event.submitter;
         submit.disabled = true;
@@ -36371,7 +36371,7 @@ See you soon!
           Object.assign(question, fields);
           status.textContent = 'Saved';
         } catch {
-          status.textContent = 'Could not save this question. Please try again.';
+          status.textContent = 'We couldn’t save this question. Please try again.';
         } finally {
           submit.disabled = false;
         }
@@ -36383,7 +36383,7 @@ See you soon!
   async function deleteCustomQuestion(id) {
     if (!confirm('Delete this question?')) return;
     const { error } = await sb.from('audition_custom_questions').delete().eq('id', id);
-    if (error) { showToast('Could not delete the question.', true); return; }
+    if (error) { showToast('We couldn’t delete this question. Please try again.', true); return; }
     customQuestions = customQuestions.filter(q => q.id !== id);
     renderCustomQuestions();
   }
@@ -36391,13 +36391,13 @@ See you soon!
   function openAddQuestionModal(id = null, section = null) {
     editingCustomQuestion = customQuestions.find(question => question.id === id) || null;
     const question = editingCustomQuestion;
-    document.getElementById('q-modal-title').textContent = question ? 'Edit Question' : 'Add Question';
-    document.getElementById('q-submit').textContent = question ? 'Save Question' : 'Add Question';
+    document.getElementById('q-modal-title').textContent = question ? 'Edit question' : 'Add a question';
+    document.getElementById('q-submit').textContent = question ? 'Save question' : 'Add question';
     document.getElementById('q-text').value = question?.question_text || '';
     document.getElementById('q-body').value = question?.question_body || '';
     document.getElementById('q-type').value = question?.question_type || 'text';
     const select = document.getElementById('q-section');
-    select.innerHTML = '<option value="">Additional Questions</option>' +
+    select.innerHTML = '<option value="">Questions for this show</option>' +
       Object.entries(BTSAuditionQuestions.sections).map(([key, title]) => `<option value="${key}">${esc(title)}</option>`).join('');
     select.value = question?.question_section || section || '';
     const choices = document.getElementById('q-options');
@@ -36424,11 +36424,11 @@ See you soon!
       errEl.textContent = message;
       errEl.classList.add('visible');
     };
-    if (!text) { showError('Question text is required.'); return; }
+    if (!text) { showError('Enter the question you want to ask.'); return; }
     const options = ['select', 'checkbox', 'radio'].includes(type)
       ? readAudQuestionChoices(document.getElementById('q-options')) : null;
     if (['select', 'checkbox', 'radio'].includes(type) && !options?.length) {
-      showError('Add at least one answer option.');
+      showError('Add at least one answer for performers to choose from.');
       return;
     }
     const payload = { question_text: text, question_body: document.getElementById('q-body').value.trim() || null,
