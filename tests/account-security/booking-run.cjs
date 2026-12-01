@@ -15,7 +15,11 @@ const read=file=>fs.readFileSync(path.resolve(__dirname,file),'utf8');
   const seed=read('team-fixtures.sql').split('CREATE TEMP TABLE team_test_tokens')[0];
   await db.exec(unified);
   const booking=read('../../supabase/migrations/20261116190000_transactional_audition_booking.sql');
-  const result=await db.exec(booking.replace(/COMMIT;\s*$/,'')+seed+read('booking-fixtures.sql'));
+  for (const file of ['20261130140000_audition_question_visibility.sql', '20261201130000_audition_custom_question_section.sql']) {
+    await db.exec(read('../../supabase/migrations/' + file));
+  }
+  const scope = read('../../supabase/migrations/20261201140000_audition_submission_question_scope.sql').replace(/^BEGIN;\s*/, '').replace(/COMMIT;\s*$/, '');
+  const result=await db.exec(booking.replace(/COMMIT;\s*$/,'')+scope+seed+read('booking-fixtures.sql'));
   const passed=result.flatMap(r=>r.rows||[]).find(row=>row.result?.startsWith('PASS:'));assert.ok(passed);console.log(passed.result);
   assert.equal((await db.query('SELECT count(*)::int AS count FROM auth.users')).rows[0].count,0);
  }finally{await db.close();}

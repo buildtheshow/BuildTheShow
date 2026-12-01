@@ -1222,11 +1222,11 @@
     if (/guardian.*relationship|relationship.*performer/.test(n)) return prefill.guardian_relationship || '';
     if (/guardian.*phone/.test(n)) return prefill.guardian_phone || '';
     if (/guardian.*email/.test(n)) return prefill.guardian_email || '';
-    if (/emergency contact name/.test(n))  return prefill.emergency_name || prefill.guardian_first || '';
-    if (/emergency contact phone/.test(n)) return prefill.emergency_phone || prefill.guardian_phone || prefill.phone || '';
+    if (/emergency contact name/.test(n))  return prefill.emergency_name || '';
+    if (/emergency contact phone/.test(n)) return prefill.emergency_phone || '';
     if (/contact email|participant email/.test(n)) return prefill.email || '';
     if (/contact phone/.test(n) && !/guardian/.test(n)) return prefill.phone || '';
-    if (/\bphone\b/.test(n) && !/guardian/.test(n)) return prefill.phone || '';
+    if (/^phone( number)?$/.test(n)) return prefill.phone || '';
     return '';
   }
 
@@ -3361,6 +3361,8 @@
       guardian_phone: applicant.guardian_phone || _booking?.guardian_phone || guardianContactParts.phone || caValue('Guardian phone', 'Guardian Phone', 'Parent/Guardian phone', 'Parent or guardian phone', 'Guardian contact phone', 'Parent phone'),
       guardian_email: applicant.guardian_email || _booking?.guardian_email || guardianContactParts.email || caValue('Guardian email', 'Guardian Email', 'Parent/Guardian email', 'Parent or guardian email', 'Guardian contact email', 'Parent email'),
       guardian_relationship: caValue('Guardian relationship to performer', 'Guardian Relationship to Performer', 'Parent/Guardian relationship', 'Parent or guardian relationship', 'Relationship to performer'),
+      emergency_name: caValue('Emergency Contact Name', 'emergency_contact_name'),
+      emergency_phone: caValue('Emergency Contact Phone', 'Emergency Contact Phone Number', 'emergency_contact_phone'),
       contact_name: applicant.contact_name || _booking?.contact_name || caValue('Contact Name', 'Contact name', 'contact_name'),
       secondary_name: caValue('Secondary Contact Name', 'secondary_contact_name', 'Additional Contact Name', 'additional_contact_name'),
       secondary_phone: caValue('Secondary Contact Phone', 'secondary_contact_phone', 'Additional Contact Phone', 'additional_contact_phone'),
@@ -3375,20 +3377,21 @@
   }
 
   async function loadLinkedRegistrationBooking(applicant) {
-    if (!applicant?.id && !applicant?.email) return null;
+    const productionId = applicant?.production_id || _resolvedProductionId || _offer?.production_id;
+    if (!productionId || (!applicant?.booking_id && !applicant?.id && !applicant?.profile_id)) return null;
     try {
-      let query = sb.from('bts_participant_bookings')
-        .select('*')
-        .eq('production_id', applicant.production_id || _resolvedProductionId || _offer?.production_id || '');
-      if (applicant.id) query = query.eq('applicant_id', applicant.id);
-      else query = query.eq('email', applicant.email);
+      let query = sb.from('bts_participant_bookings').select('*').eq('production_id', productionId);
+      if (applicant.profile_id) query = query.eq('profile_id', applicant.profile_id);
+      if (applicant.booking_id) query = query.eq('id', applicant.booking_id);
+      else if (applicant.id) query = query.eq('applicant_id', applicant.id);
+      else query = query.order('created_at', { ascending: false });
       const { data, error } = await query.limit(1);
       if (error) throw error;
-      if (data?.[0]) return data[0];
+      return data?.[0] || null;
     } catch (error) {
       console.warn('[BTS] registration booking lookup failed', error);
+      return null;
     }
-    return null;
   }
 
   async function loadRegistrationRoleNames(applicant) {

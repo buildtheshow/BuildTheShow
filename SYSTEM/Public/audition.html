@@ -154,7 +154,7 @@
     .legal-footer-copy { font-size: 0.78rem; color: #c8bad7; }
     .legal-footer-tagline { font-size: 0.72rem; color: #b8b0cc; }
   </style>
-<script src="/ASSETS/scripts/audition-question-details.js?v=20261201-fixed-profile-questions"></script>
+<script src="/ASSETS/scripts/audition-question-details.js?v=20261201-custom-audition-sections"></script>
 <script src="/SHARED/Components/account-security.js?v=20261117-canonical-urls"></script>
 <script src="/SHARED/Components/audition-access.js?v=20261117-canonical-urls"></script>
 <script src="/SHARED/Components/household-booking.js?v=20261125-member-completion" defer></script>
@@ -660,9 +660,9 @@
       // Section-based toggles
       if (cfg.section_experience ?? true) document.getElementById('field-experience').style.display = 'block';
       if (cfg.section_conflicts  ?? true) document.getElementById('field-conflicts').style.display  = 'block';
-      if (cfg.section_headshot ?? true) {
+      if (BTSAuditionQuestions.visible(cfg, 'headshot')) {
         document.getElementById('field-headshot').style.display = 'block';
-        if (cfg.question_visibility?._details?.headshot) {
+        {
           const question = BTSAuditionQuestions.get(cfg, 'headshot');
           document.getElementById('app-headshot-question').textContent = question.title + (question.required ? ' *' : ' (optional)');
           document.getElementById('app-headshot-help').textContent = question.body;
@@ -697,10 +697,11 @@
             return `<div class="form-group"><label class="form-label">${escQuestion(q.question_text)}${req}</label>${help}<input class="form-input" id="${fid}" type="text" /></div>`;
           }
         };
-        const sections = [...Object.entries(BTSAuditionQuestions.sections), [null, 'Additional Questions']];
-        container.innerHTML = sections.map(([key, title]) => {
+        const sections = [...Object.entries(BTSAuditionQuestions.sections), [null, 'Additional Questions'],
+          ...BTSAuditionQuestions.customSections(cfg).map(section => [section.id, section.title, section.description])];
+        container.innerHTML = sections.map(([key, title, description]) => {
           const questions = BTSAuditionQuestions.customInSection(cfg, customQuestions, key);
-          return questions.length ? `<section><h3>${escQuestion(title)}</h3>${questions.map(renderQuestion).join('')}</section>` : '';
+          return questions.length ? `<section><h3>${escQuestion(title)}</h3>${description ? `<p style="white-space:pre-line;">${escQuestion(description)}</p>` : ''}${questions.map(renderQuestion).join('')}</section>` : '';
         }).join('');
       }
 
@@ -859,9 +860,10 @@
         customAnswers['Guardian Contact'] = guardianContact;
       }
 
-      const headshotRequired = config?.question_visibility?._details?.headshot
-        ? BTSAuditionQuestions.required(config, 'headshot')
-        : config?.collect_headshot;
+      const headshotRequired = BTSAuditionQuestions.visible(config, 'headshot') &&
+        (config?.question_visibility?._details?.headshot
+          ? BTSAuditionQuestions.required(config, 'headshot')
+          : config?.collect_headshot);
       const unanswered = customQuestions.find(question => question.required && !customAnswers[question.question_text]);
       if (unanswered) {
         errEl.textContent = 'Please answer: ' + unanswered.question_text;

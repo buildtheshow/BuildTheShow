@@ -62,9 +62,21 @@
     return experienceChoices;
   }
 
+  function customSections(config) {
+    const sections = config?.question_visibility?._custom_sections;
+    return Array.isArray(sections) ? sections.filter(section =>
+      typeof section?.id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(section.id) &&
+      typeof section.title === 'string' && Array.isArray(section.questionIds)) : [];
+  }
+
+  function customQuestionGroup(config, question) {
+    if (question.question_section) return question.question_section;
+    return customSections(config).find(section => section.questionIds?.includes(question.id))?.id || null;
+  }
+
   function customInSection(config, questions, section) {
     if (section && config?.['section_' + section] === false) return [];
-    return questions.filter(question => question.enabled !== false && (question.question_section || null) === section);
+    return questions.filter(question => question.enabled !== false && customQuestionGroup(config, question) === section);
   }
 
   function customStep(question) {
@@ -111,5 +123,40 @@
     }
   }
 
-  window.BTSAuditionQuestions = { defaults, get, required, missing, sections, choices, customInSection, customStep, renderCustom, saveCustom };
+  const vocalTypes = ['Not sure', 'Soprano', 'Mezzo-Soprano', 'Alto', 'Tenor', 'Baritone', 'Bass'];
+  const danceStyles = ['Ballet', 'Jazz', 'Tap', 'Hip Hop', 'Contemporary', 'Musical Theatre', 'Acrobatics/Tumbling', 'Other'];
+
+  function profileDanceStyles(value) {
+    return String(value || '').split(',').map(style => style.trim().replace(/\s*\/\s*/g, '/')).filter(Boolean);
+  }
+
+  const profileFields = [
+    { question: 'previous_experience', field: 'experience', input: 'previous-experience' },
+    { question: 'special_skills', field: 'other_skills', input: 'special-skills' },
+    { question: 'vocal_type', field: 'voice_type', input: 'vocal-type' },
+    { question: 'dance_styles', field: 'dance_styles' },
+  ];
+
+  function readProfileAnswer(question, value) {
+    if (question === 'vocal_type') return vocalTypes.slice(1).includes(value) ? value : '';
+    if (question === 'dance_styles') {
+      return [...new Set(profileDanceStyles(value).filter(style => danceStyles.slice(0, -1).includes(style)))];
+    }
+    return String(value || '').trim();
+  }
+
+  function profileAnswerUpdate(question, answer, existing) {
+    if (question === 'vocal_type' && !vocalTypes.slice(1).includes(answer)) return null;
+    if (question === 'dance_styles') {
+      if (!Array.isArray(answer) || !answer.length || answer.some(style => !danceStyles.slice(0, -1).includes(style))) return null;
+      if ([...answer].sort().join(', ') === readProfileAnswer(question, existing).sort().join(', ')) return null;
+      // Keep free-text styles the audition does not offer, as they cannot be edited there.
+      const unmatched = profileDanceStyles(existing).filter(style => !danceStyles.slice(0, -1).includes(style));
+      return [...new Set([...answer, ...unmatched])].join(', ');
+    }
+    const value = String(answer || '').trim();
+    return value && value !== String(existing || '').trim() ? value : null;
+  }
+
+  window.BTSAuditionQuestions = { defaults, get, visible, required, missing, sections, choices, customSections, customQuestionGroup, customInSection, customStep, renderCustom, saveCustom, vocalTypes, danceStyles, profileFields, readProfileAnswer, profileAnswerUpdate };
 })();

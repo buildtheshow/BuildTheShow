@@ -1287,6 +1287,8 @@
     .bk-success-booking-name { font-size: 0.9rem; font-weight: 800; color: #000000; margin-bottom: 0.2rem; }
     .bk-success-booking-meta { font-size: 0.78rem; color: #6a5a80; line-height: 1.5; }
     .bk-success-sub { font-size: 0.875rem; color: #8a7ca5; line-height: 1.55; margin-bottom: 1rem; }
+    .bk-profile-changes label { display:flex; gap:0.5rem; text-align:left; margin:0.55rem 0; align-items:baseline; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .bk-profile-changes small { display:block; }
     .bk-success-email-note { font-size: 0.82rem; color: #8a7ca5; background: rgba(87,46,136,0.07); border-radius: 10px; padding: 0.65rem 0.9rem; margin: 0 auto 1.5rem; max-width: 320px; line-height: 1.5; }
     .bk-success-email-status {
       display: none;
@@ -1748,13 +1750,12 @@
 .aud-custom-choice-group { border:0; min-width:0; padding:0; }
 </style>
 <link rel="stylesheet" href="/ASSETS/styles/public-character-card.css">
-<script src="/ASSETS/scripts/audition-question-details.js?v=20261201-fixed-profile-questions"></script>
+<script src="/ASSETS/scripts/audition-question-details.js?v=20261201-custom-audition-sections"></script>
 <script src="/ASSETS/scripts/public-character-card.js"></script>
 <script src="/ASSETS/scripts/audition-public-page-builder.js?v=20261201-section-icon-weight"></script>
 <script src="/SHARED/Components/account-security.js?v=20261117-canonical-urls"></script>
 <script src="/SHARED/Components/audition-access.js?v=20261117-canonical-urls"></script>
-<script src="/SHARED/Components/household-booking.js?v=20261125-member-completion" defer></script>
-<script>window.addEventListener('bts:audition-profile-changed',()=>{try{const s=_bkState;s.headshot_file=null;s.headshot_url=null;s.headshot_preview=null;const image=document.getElementById('bk-headshot-preview');if(image)image.removeAttribute('src');const preview=document.getElementById('bk-headshot-preview-wrap');if(preview)preview.style.display='none';const placeholder=document.getElementById('bk-headshot-placeholder');if(placeholder)placeholder.style.display='';}catch{}});</script>
+<script src="/SHARED/Components/household-booking.js?v=20261201-submission-scope" defer></script>
 
 </head>
 <body>
@@ -1812,6 +1813,7 @@
     function dismissCookie() { localStorage.setItem('bts_cookie_ok','1'); document.getElementById('cookie-notice').style.display='none'; }
   </script>
 
+  <script src="/ASSETS/scripts/time-format.js"></script>
   <script src="/ASSETS/scripts/phone-format.js?v=nanp-smart-20260424"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="/ASSETS/scripts/image-resize.js"></script>
@@ -3351,12 +3353,12 @@
     function _bkStep4Needed() {
       if (!_bkAudConfig) return true;
       const cfg = _bkAudConfig || {};
-      return (cfg.section_headshot   ?? true)
+      return BTSAuditionQuestions.visible(cfg, 'headshot')
           || _bkExperienceQuestionsShown(cfg, 'acting')
           || _bkExperienceQuestionsShown(cfg, 'vocal')
           || _bkExperienceQuestionsShown(cfg, 'dance')
-          || (cfg.section_special_skills ?? true)
-          || (cfg.section_previous_experience ?? true)
+          || BTSAuditionQuestions.visible(cfg, 'special_skills')
+          || BTSAuditionQuestions.visible(cfg, 'previous_experience')
           || (cfg.collect_song)
           || (cfg.collect_monologue)
           || (cfg.collect_skills)
@@ -3377,9 +3379,11 @@
       return steps;
     }
 
-    function _bkResetState(sessionId, slotId) {
+    const _bkDraftPhotos = new Map();
+
+    function _bkResetState(sessionId, slotId, profileId = '') {
       _bkState = {
-        session_id: sessionId, slot_id: slotId || null,
+        session_id: sessionId, slot_id: slotId || null, profile_id: profileId,
         perf_fname:'', perf_lname:'', perf_p1:'They', perf_p2:'Them',
         perf_preferred_name:'',
         perf_birthday:'', perf_age:null,
@@ -3405,25 +3409,39 @@
       };
       _bkSaveState();
     }
-    function _bkSaveState() {
-      if (formPreview) return;
-      try {
-        const { headshot_file, headshot_preview, headshot_url, ...persistableState } = _bkState || {};
-        sessionStorage.setItem('bts_bk_'+_bkAccountId+'_'+(_bkState.session_id||'x'), JSON.stringify({
-          ...persistableState,
-          headshot_file: null,
-          headshot_preview: null,
-          headshot_url: null,
-        }));
-      } catch {}
+    function _bkDraftKey(sessionId, profileId) {
+      if (!_bkAccountId || !_bkProd?.id || !sessionId || !profileId) return null;
+      return `bts_bk_v2:${_bkAccountId}:${_bkProd.id}:${sessionId}:${profileId}`;
     }
-    function _bkLoadSavedState(sessionId) {
+
+    function _bkSaveState() {
+      if (formPreview || !_bkState) return;
+      const key = _bkDraftKey(_bkState.session_id, _bkState.profile_id);
+      if (!key) return;
+      const { headshot_file, headshot_preview, headshot_url, ...persistableState } = _bkState;
+      if (headshot_file || headshot_preview || headshot_url) {
+        _bkDraftPhotos.set(key, { headshot_file, headshot_preview, headshot_url });
+      } else {
+        _bkDraftPhotos.delete(key);
+      }
+      try { sessionStorage.setItem(key, JSON.stringify(persistableState)); } catch {}
+    }
+
+    function _bkLoadSavedState(sessionId, profileId) {
+      const key = _bkDraftKey(sessionId, profileId);
+      if (!key) return null;
       try {
-        const r = sessionStorage.getItem('bts_bk_'+_bkAccountId+'_'+sessionId);
-        if (!r) return null;
-        const saved = JSON.parse(r);
-        return { ...saved, headshot_file: null, headshot_preview: null, headshot_url: null };
+        const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+        if (saved?.profile_id !== profileId || saved.session_id !== sessionId) return null;
+        return { ...saved, headshot_file: null, headshot_preview: null, headshot_url: null, ..._bkDraftPhotos.get(key) };
       } catch { return null; }
+    }
+
+    function _bkClearSavedState() {
+      const key = _bkDraftKey(_bkState.session_id, _bkState.profile_id);
+      if (!key) return;
+      _bkDraftPhotos.delete(key);
+      try { sessionStorage.removeItem(key); } catch {}
     }
 
     // ── Open / Close ─────────────────────────────────────────────
@@ -3438,14 +3456,19 @@
       _bkSession = formPreview ? (_allSessions[0] || { name: 'Audition' }) : _allSessions.find(s => s.id === sessionId);
       if (!_bkSession) return;
       const preSlotId = formPreview ? null : selectedSlots[sessionId] || null;
-      const saved = formPreview ? null : _bkLoadSavedState(sessionId);
+      const profileId = formPreview ? '' : (document.getElementById('bts-family-performer')?.value || '');
+      const saved = formPreview ? null : _bkLoadSavedState(sessionId, profileId);
+      try {
+        // Older drafts were account-scoped, so they cannot safely be assigned to a performer.
+        if (!formPreview) sessionStorage.removeItem('bts_bk_'+_bkAccountId+'_'+sessionId);
+      } catch {}
       if (saved) {
         // Always restore saved state — if the slot changed (user went back to pick a new time),
         // just swap in the new slot_id so all their form data is preserved.
         _bkState = { ...saved, slot_id: preSlotId, session_id: sessionId };
         _bkSaveState();
       } else {
-        _bkResetState(sessionId, preSlotId);
+        _bkResetState(sessionId, preSlotId, profileId);
       }
       if (!_bkGetSteps().includes(3)) {
         _bkState.cast_pref = '';
@@ -3466,6 +3489,7 @@
         ? `Form preview · ${_bkSession.name || 'Audition'}`
         : _bkSession.name || 'Audition';
       document.getElementById('bk-success').classList.remove('active');
+      document.getElementById('bk-profile-update').hidden = true;
       document.getElementById('bk-success-bookings').innerHTML = '';
       document.getElementById('bk-expired-overlay').classList.remove('active');
       document.getElementById('bk-slot-filled-overlay').classList.remove('active');
@@ -3492,6 +3516,7 @@
       }
       _bkState.request_id ||= BTSAuditionAccess.requestId();
       _bkSaveState();
+      if (!saved && profileId) document.getElementById('bts-family-performer')?.dispatchEvent(new Event('change'));
       if (_bkState.slot_id) await _bkStartHold(_bkState.slot_id);
     }
 
@@ -3703,11 +3728,14 @@
           const rowId = String(ev.id).replace(/[^a-zA-Z0-9_-]/g, '');
           const btn = document.getElementById(`bkdc-${rowId}`);
           const hasConflict = btn?.getAttribute('aria-pressed') === 'true';
-          if (hasConflict) nextConflicts[ev.id] = { conflict: true, title: ev.title || '', date: ev.start_time ? ev.start_time.slice(0, 10) : '' };
+          if (hasConflict) nextConflicts[ev.id] = { conflict: true, revision: btn.dataset.availRevision, title: ev.title || '', date: ev.start_time ? ev.start_time.slice(0, 10) : '' };
         });
         _bkState.date_conflicts = nextConflicts;
         _bkState.availability_confirmed = Object.fromEntries(
           [...document.querySelectorAll('#bk-panel-5 [data-avail-confirm]')].map(input => [input.dataset.availConfirm, input.checked])
+        );
+        _bkState.availability_revisions = Object.fromEntries(
+          [...document.querySelectorAll('#bk-panel-5 [data-avail-confirm]:checked')].map(input => [input.dataset.availConfirm, input.dataset.availRevision])
         );
       }
       if (step >= 3 && step <= 5) bkSaveSectionQuestions(step);
@@ -3895,9 +3923,9 @@
       }
 
       // ── Headshot ──────────────────────────────────────────────────
-      if (cfg.section_headshot ?? true) {
-        html += s4Section('headshot', '#c8b8f0', label('headshot'), `
-        ${help('headshot')}
+      if (BTSAuditionQuestions.visible(cfg, 'headshot') || bkSectionQuestions('headshot')) {
+        html += s4Section('headshot', '#c8b8f0', BTSAuditionQuestions.visible(cfg, 'headshot') ? label('headshot') : 'Headshot Upload', `
+        ${BTSAuditionQuestions.visible(cfg, 'headshot') ? `${help('headshot')}
           <div class="bk-headshot-upload" id="bk-headshot-upload"
             onclick="document.getElementById('bk-headshot-input').click()"
             ondragover="_bkHeadshotDragOver(event)"
@@ -3913,8 +3941,9 @@
               <div class="bk-headshot-hint-sub">JPG, PNG, WEBP or iPhone HEIC · Max 5MB</div>
             </div>
           </div>
+          ${formPreview ? '' : '<button type="button" class="btn-secondary" onclick="_bkUseProfilePhoto(this)">Use saved profile photo</button>'}
           <input type="file" id="bk-headshot-input" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" style="display:none;" onchange="_bkHeadshotSelected(this)" />
-          <div id="bk-headshot-error" style="font-size:0.75rem;color:#b91c1c;margin-top:0.3rem;min-height:1rem;"></div>${bkSectionQuestions('headshot')}`);
+          <div id="bk-headshot-error" style="font-size:0.75rem;color:#b91c1c;margin-top:0.3rem;min-height:1rem;"></div>` : ''}${bkSectionQuestions('headshot')}`);
       }
 
 
@@ -3944,9 +3973,9 @@
           </div>` : ''}
           ${cfg.question_visibility?.vocal_type !== false ? `<div class="bk-form-group">
             <label class="bk-label">${label('vocal_type')}</label>${help('vocal_type')}
-            <select class="bk-input" id="bk-s4-vocal-type" onchange="_bkState.vocal_type=this.value;_bkSaveState();">
+            <select class="bk-input" id="bk-s4-vocal-type" onchange="_bkState.vocal_type=this.value;_bkMarkProfileAnswerTouched('vocal_type');">
               <option value="">Select...</option>
-              ${['Not sure','Soprano','Mezzo-Soprano','Alto','Tenor','Baritone','Bass'].map(s=>`<option value="${esc(s).replace(/"/g, '&quot;')}"${_bkState.vocal_type===s?' selected':''}>${esc(s)}</option>`).join('')}
+              ${BTSAuditionQuestions.vocalTypes.map(s=>`<option value="${esc(s).replace(/"/g, '&quot;')}"${_bkState.vocal_type===s?' selected':''}>${esc(s)}</option>`).join('')}
             </select>
           </div>` : ''}
           ${cfg.question_visibility?.vocal_details !== false ? `<div class="bk-form-group">
@@ -3967,9 +3996,9 @@
           ${cfg.question_visibility?.dance_styles !== false ? `<div class="bk-form-group">
             <label class="bk-label">${label('dance_styles')}</label>${help('dance_styles')}
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem 0.75rem;">
-              ${['Ballet','Jazz','Tap','Hip Hop','Contemporary','Musical Theatre','Acrobatics / Tumbling','Other'].map(style => `
+              ${BTSAuditionQuestions.danceStyles.map(style => `
                 <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.85rem;color:#4a3d6b;">
-                  <input type="checkbox" ${_bkState.dance_styles.includes(style) ? 'checked' : ''} onchange="if(this.checked){if(!_bkState.dance_styles.includes('${style.replace(/'/g, "\\'")}'))_bkState.dance_styles.push('${style.replace(/'/g, "\\'")}');}else{_bkState.dance_styles=_bkState.dance_styles.filter(v=>v!=='${style.replace(/'/g, "\\'")}');}_bkSaveState();">
+                  <input type="checkbox" value="${esc(style)}" data-bk-dance-style ${_bkState.dance_styles.some(value => value.replace(/\s*\/\s*/g, '/') === style) ? 'checked' : ''} onchange="_bkToggleDanceStyle(this)">
                   <span>${style}</span>
                 </label>`).join('')}
             </div>
@@ -3980,21 +4009,22 @@
           </div>` : ''}${bkSectionQuestions('dance')}`);
       }
 
-      const hasSkillsSection = (cfg.section_special_skills ?? true) || (cfg.section_previous_experience ?? true) || cfg.collect_song || cfg.collect_monologue || cfg.collect_skills || cfg.collect_notes;
+      const hasSkillsSection = bkSectionQuestions('special_skills') || bkSectionQuestions('previous_experience') || BTSAuditionQuestions.visible(cfg, 'special_skills') || BTSAuditionQuestions.visible(cfg, 'previous_experience') || cfg.collect_song || cfg.collect_monologue || cfg.collect_skills || cfg.collect_notes;
       if (hasSkillsSection) {
         let skillsBody = '';
-        if (cfg.section_special_skills ?? true) {
+        if (BTSAuditionQuestions.visible(cfg, 'special_skills')) {
           skillsBody += `<div class="bk-form-group">
             <label class="bk-label">${label('special_skills')}</label>${help('special_skills')}
-            <textarea class="bk-input" id="bk-s4-special-skills" rows="3" style="resize:vertical;" oninput="_bkState.special_skills=this.value;_bkSaveState();">${esc(_bkState.special_skills)}</textarea>
-          </div>${bkSectionQuestions('special_skills')}`;
+            <textarea class="bk-input" id="bk-s4-special-skills" rows="3" style="resize:vertical;" oninput="_bkState.special_skills=this.value;_bkMarkProfileAnswerTouched('special_skills');">${esc(_bkState.special_skills)}</textarea>
+          </div>`;
         }
-        if (cfg.section_previous_experience ?? true) {
+        if (BTSAuditionQuestions.visible(cfg, 'previous_experience')) {
           skillsBody += `<div class="bk-form-group">
             <label class="bk-label">${label('previous_experience')}</label>${help('previous_experience')}
-            <textarea class="bk-input" id="bk-s4-previous-experience" rows="3" style="resize:vertical;" oninput="_bkState.previous_experience=this.value;_bkSaveState();">${esc(_bkState.previous_experience)}</textarea>
-          </div>${bkSectionQuestions('previous_experience')}`;
+            <textarea class="bk-input" id="bk-s4-previous-experience" rows="3" style="resize:vertical;" oninput="_bkState.previous_experience=this.value;_bkMarkProfileAnswerTouched('previous_experience');">${esc(_bkState.previous_experience)}</textarea>
+          </div>`;
         }
+        skillsBody += bkSectionQuestions('special_skills') + bkSectionQuestions('previous_experience');
         if (cfg.collect_song) {
           skillsBody += `<div class="bk-form-group">
             <label class="bk-label">Song / Piece${req()}</label>
@@ -4024,12 +4054,17 @@
 
       const additional = bkSectionQuestions(null);
       if (additional) html += s4Section('additional', '#9be0e3', 'Additional Questions', additional);
+      for (const section of BTSAuditionQuestions.customSections(_bkAudConfig)) {
+        const fields = bkSectionQuestions(section.id);
+        if (fields) html += s4Section(section.id, '#9be0e3', esc(section.title),
+          (section.description ? `<p class="aud-question-form-help">${esc(section.description)}</p>` : '') + fields);
+      }
 
       html += '<div class="bk-error" id="bk-error-4"></div>';
       panel.innerHTML = html;
 
       // Restore headshot preview
-      if ((cfg.section_headshot ?? true) && _bkState.headshot_preview) {
+      if (BTSAuditionQuestions.visible(cfg, 'headshot') && _bkState.headshot_preview) {
         const preview    = document.getElementById('bk-headshot-preview');
         const previewWrap = document.getElementById('bk-headshot-preview-wrap');
         const placeholder = document.getElementById('bk-headshot-placeholder');
@@ -4039,6 +4074,14 @@
       }
 
       bkWatchSectionQuestions(panel, 4);
+    }
+
+    function _bkEventRevision(event) {
+      return JSON.stringify([event.start_time || '', event.end_time || '', !!event.all_day]);
+    }
+
+    function _bkAvailabilityRevision(events) {
+      return JSON.stringify(events.map(event => [event.id, _bkEventRevision(event)]).sort());
     }
 
     function _bkRenderStep5() {
@@ -4082,10 +4125,11 @@
         groupCount++;
         const questionKey = 'availability_' + group.key;
         const question = BTSAuditionQuestions.get(_bkAudConfig, questionKey);
-        const confirmed = _bkState.availability_confirmed?.[questionKey] === true;
-        const confirmation = question.required ? `<label class="aud-question-form-help">
-          <input type="checkbox" data-avail-confirm="${questionKey}" ${confirmed ? 'checked' : ''} onchange="_bkAutoSave(5)"> I’ve checked these dates and marked any conflicts.
-        </label>` : '';
+        const revision = _bkAvailabilityRevision(events);
+        const confirmed = _bkState.availability_confirmed?.[questionKey] === true && _bkState.availability_revisions?.[questionKey] === revision;
+        const confirmation = `<label class="aud-question-form-help">
+          <input type="checkbox" data-avail-confirm="${questionKey}" ${question.required ? 'data-avail-required' : ''} data-avail-revision="${esc(revision).replace(/"/g, '&quot;')}" ${confirmed ? 'checked' : ''} onchange="_bkAutoSave(5)"> I’ve checked these dates and marked any conflicts.
+        </label>`;
 
         html += `<div class="bk-avail-group">
           <div class="bk-avail-group-label">${esc(question.title)}${question.required ? ' *' : ' (optional)'}</div>
@@ -4093,9 +4137,11 @@
 
         for (const ev of events) {
           const rowId = rowIdFor(ev);
-          const isConflict = !!((_bkState.date_conflicts || {})[ev.id]?.conflict);
+          const existing = _bkState.date_conflicts?.[ev.id];
+          const revision = _bkEventRevision(ev);
+          const isConflict = existing?.conflict === true && existing.revision === revision;
           const dateLabel = safeDateLabel(ev.start_time);
-          html += `<button type="button" class="bk-avail-chip${isConflict ? ' conflict' : ''}" id="bkdc-${rowId}" aria-pressed="${isConflict}" onclick="_bkToggleConflictMark('${rowId}')">
+          html += `<button type="button" class="bk-avail-chip${isConflict ? ' conflict' : ''}" id="bkdc-${rowId}" data-avail-revision="${esc(revision).replace(/"/g, '&quot;')}" aria-pressed="${isConflict}" onclick="_bkToggleConflictMark('${rowId}')">
             <span class="bk-avail-chip-x">✕</span>
             <span>
               <div class="bk-avail-chip-date">${esc(dateLabel)}</div>
@@ -4415,7 +4461,7 @@
       _bkAutoSave(5);
       const missing = bkMissingSectionQuestion(5);
       if (missing) { _bkErr('Please answer: ' + missing.question_text); return false; }
-      const unchecked = document.querySelector('#bk-panel-5 [data-avail-confirm]:not(:checked)');
+      const unchecked = document.querySelector('#bk-panel-5 [data-avail-required]:not(:checked)');
       if (unchecked) { _bkErr('Please confirm that you checked all required dates.'); return false; }
       return true;
     }
@@ -4583,7 +4629,36 @@
         && file.size <= 5 * 1024 * 1024;
     }
 
+    async function _bkUseProfilePhoto(button) {
+      const picker = document.getElementById('bts-family-performer');
+      const profileId = picker?.value;
+      const state = _bkState;
+      const status = document.getElementById('bk-headshot-error');
+      if (!profileId) { status.textContent = 'Choose who is auditioning first.'; return; }
+      button.disabled = true;
+      status.textContent = 'Loading the saved photo…';
+      const isCurrent = () => _bkState === state && picker.isConnected && picker.value === profileId;
+      try {
+        const { data, error } = await sb.from('profiles').select('headshot_url').eq('id', profileId).single();
+        if (!isCurrent()) return;
+        if (error) throw error;
+        if (!data?.headshot_url) { status.textContent = 'This profile has no saved photo.'; return; }
+        const url = await window.BTSPrivateMedia.authorisedUrl(data.headshot_url);
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Photo could not load.');
+        const photo = await response.blob();
+        if (isCurrent()) await _bkHeadshotFile(new File([photo], 'saved-headshot', { type: photo.type }));
+      } catch {
+        if (isCurrent()) status.textContent = 'The saved photo could not load. Try again or choose a photo.';
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     async function _bkHeadshotFile(file) {
+      const state = _bkState;
+      const profileId = document.getElementById('bts-family-performer')?.value;
+      const isCurrent = () => _bkState === state && document.getElementById('bts-family-performer')?.value === profileId;
       const errEl = document.getElementById('bk-headshot-error');
       if (!file) return;
       if (!_bkIsSupportedHeadshotFile(file)) {
@@ -4603,6 +4678,7 @@
         if (errEl) errEl.textContent = 'We could not convert that iPhone photo. Please try a JPG, PNG, or WEBP image.';
         return;
       }
+      if (!isCurrent()) return;
       if (normalizedFile.size > 5 * 1024 * 1024) {
         if (errEl) errEl.textContent = 'Converted image is too large. Please choose a smaller photo.';
         return;
@@ -4611,6 +4687,7 @@
       _bkState.headshot_file = normalizedFile;
       const reader = new FileReader();
       reader.onload = e => {
+        if (!isCurrent() || state.headshot_file !== normalizedFile) return;
         _bkState.headshot_preview = e.target.result;
         const preview     = document.getElementById('bk-headshot-preview');
         const previewWrap = document.getElementById('bk-headshot-preview-wrap');
@@ -4623,6 +4700,7 @@
         _bkSaveState();
       };
       reader.onerror = () => {
+        if (!isCurrent() || state.headshot_file !== normalizedFile) return;
         _bkState.headshot_file = null;
         _bkState.headshot_preview = null;
         if (errEl) errEl.textContent = 'We could not read that image. Please try another JPG, PNG, or WEBP.';
@@ -4731,8 +4809,200 @@
     }
 
     // ── Submit ────────────────────────────────────────────────────
+    window.addEventListener('bts:audition-profile-changed', async event => {
+      if (!_bkState || formPreview) return;
+      const profileId = event.detail.profile_id;
+      if (_bkState.profile_id !== profileId) {
+        _bkSaveState();
+        const { session_id, slot_id, extra_sessions, profile_id: outgoingProfile, attendance_mode } = _bkState;
+        const saved = _bkLoadSavedState(session_id, profileId);
+        if (saved) _bkState = { ...saved, slot_id, extra_sessions };
+        else {
+          _bkResetState(session_id, slot_id, profileId);
+          _bkState.extra_sessions = extra_sessions;
+          if (!outgoingProfile) _bkState.attendance_mode = attendance_mode;
+        }
+        const steps = _bkGetSteps();
+        _bkMaxStep = steps[0];
+        _bkGoTo(steps.includes(0) && !_bkState.attendance_mode ? 0 : 1);
+        _bkSaveState();
+      }
+
+      const state = _bkState;
+      const fields = BTSAuditionQuestions.profileFields.filter(({ question }) =>
+        bkQuestionShown(BTSAuditionQuestions.defaults[question][0], question));
+      if (!profileId || state.profile_answers_loaded === profileId || !fields.length) return;
+      try {
+        const { data, error } = await sb.from('profiles').select('sections').eq('id', profileId).single();
+        if (error || state !== _bkState || state.profile_id !== profileId) return;
+        for (const { question, field, input } of fields) {
+          const current = state[question];
+          if (current?.length || state.profile_answer_touched?.[question]) continue;
+          const answer = BTSAuditionQuestions.readProfileAnswer(question, data?.sections?.performer?.[field]);
+          if (!answer.length) continue;
+          state[question] = answer;
+          if (_bkStep === 4 && input) {
+            const control = document.getElementById('bk-s4-' + input);
+            if (control) control.value = answer;
+          } else if (_bkStep === 4 && question === 'dance_styles') {
+            document.querySelectorAll('[data-bk-dance-style]').forEach(control => {
+              control.checked = answer.includes(control.value);
+            });
+          }
+        }
+        state.profile_answers_loaded = profileId;
+        _bkSaveState();
+      } catch (error) {
+        console.warn('[BTS] Could not load matching profile answers:', error.message);
+      }
+    });
+
+    function _bkToggleDanceStyle(input) {
+      const style = input.value;
+      const others = _bkState.dance_styles.filter(value => value.replace(/\s*\/\s*/g, '/') !== style);
+      _bkState.dance_styles = input.checked ? [...others, style] : others;
+      _bkMarkProfileAnswerTouched('dance_styles');
+    }
+
+    function _bkMarkProfileAnswerTouched(question) {
+      (_bkState.profile_answer_touched ||= {})[question] = true;
+      _bkSaveState();
+    }
+
+    async function offerAuditionProfileUpdates(requestId, profileId, answers) {
+      const offer = document.getElementById('bk-profile-update');
+      if (!profileId || !Object.keys(answers).length) return;
+
+      const result = await sb.from('profiles').select('id,credit_name,sections').eq('id', profileId).single();
+      if (result.error || !result.data || _bkState?.request_id !== requestId || !document.getElementById('bk-success').classList.contains('active')) return;
+      const profile = result.data;
+      const changes = BTSAuditionQuestions.profileFields.flatMap(({ question, field }) => {
+        if (!Object.hasOwn(answers, question)) return [];
+        const previous = profile.sections?.performer?.[field];
+        const value = BTSAuditionQuestions.profileAnswerUpdate(question, answers[question], previous);
+        return value === null ? [] : [{ field, previous, value, title: BTSAuditionQuestions.get(null, question).title }];
+      });
+      if (!changes.length) return;
+
+      const heading = offer.querySelector('h3');
+      const proposed = offer.querySelector('[data-profile-changes]');
+      const choices = changes.map(change => {
+        const label = document.createElement('label');
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = true;
+        const text = document.createElement('span');
+        text.textContent = change.title + ' · ' + change.value;
+        if (change.previous) {
+          const previous = document.createElement('small');
+          previous.textContent = 'Currently saved · ' + change.previous;
+          text.append(previous);
+        }
+        label.append(checkbox, text);
+        return { label, checkbox, change };
+      });
+      proposed.replaceChildren(...choices.map(choice => choice.label));
+      const status = offer.querySelector('[role="status"]');
+      const save = offer.querySelector('[data-save-profile]');
+      const skip = offer.querySelector('[data-skip-profile]');
+      heading.textContent = profile.credit_name ? `Save updates to ${profile.credit_name}’s profile?` : 'Save updates to the performer profile?';
+      status.textContent = '';
+      save.hidden = skip.hidden = false;
+      offer.hidden = false;
+
+      skip.onclick = () => { offer.hidden = true; };
+      save.onclick = async () => {
+        const selected = choices.filter(choice => choice.checkbox.checked);
+        if (!selected.length) { status.textContent = 'Choose an update to save, or keep the answers just for this audition.'; return; }
+        save.disabled = skip.disabled = true;
+        choices.forEach(choice => { choice.checkbox.disabled = true; });
+        status.textContent = 'Saving to profile…';
+        try {
+          const permission = await sb.rpc('bts_profile_access', { p_profile_id: profileId, p_manage: true });
+          if (permission.error || permission.data !== true) {
+            status.textContent = 'You no longer have permission to update this profile. Your audition is saved.';
+            save.hidden = true;
+            return;
+          }
+
+          const sections = {
+            ...profile.sections,
+            performer: { ...profile.sections?.performer, ...Object.fromEntries(selected.map(({ change }) => [change.field, change.value])) },
+          };
+          let update = sb.from('profiles').update({ sections }).eq('id', profileId);
+          update = profile.sections == null ? update.is('sections', null) : update.eq('sections', JSON.stringify(profile.sections));
+          const { data, error } = await update.select('id').maybeSingle();
+          if (error) throw error;
+          if (!data?.id) {
+            status.textContent = 'The profile changed while you were booking. Your audition is saved. Review the latest profile before updating it.';
+            save.hidden = true;
+            return;
+          }
+          status.textContent = 'Selected updates saved to the performer profile.';
+          proposed.replaceChildren();
+          save.hidden = skip.hidden = true;
+        } catch {
+          status.textContent = 'Your audition is saved. The profile update failed. You can try saving it again here.';
+        } finally {
+          save.disabled = skip.disabled = false;
+          choices.forEach(choice => { choice.checkbox.disabled = false; });
+        }
+      };
+    }
+
+    window.BTSAuditionProfileReviewOptions = () => ({
+      allowHeadshot: BTSAuditionQuestions.visible(_bkAudConfig, 'headshot') && !_bkState?.headshot_file,
+      allowExperience: false,
+    });
+
+    function _bkSubmittedCustomAnswers() {
+      const answers = {};
+      const questions = {};
+      for (const question of _allCQ) {
+        if (!BTSAuditionQuestions.customInSection(_bkAudConfig, [question], BTSAuditionQuestions.customQuestionGroup(_bkAudConfig, question)).length) continue;
+        const answer = _bkState.custom_answers?.[question.id];
+        if (!String(answer ?? '').trim()) continue;
+        answers[question.id] = answer;
+        questions[question.id] = {
+          title: question.question_text,
+          description: question.question_body || null,
+          type: question.question_type,
+          options: question.options || null,
+          required: !!question.required,
+        };
+      }
+      return Object.keys(questions).length ? { ...answers, __bts_question_snapshot: questions } : answers;
+    }
+
+    function _bkSubmittedAvailability() {
+      const groups = {
+        availability_rehearsals: ['rehearsal', 'music_rehearsal', 'choreography', 'tech', 'dress'],
+        availability_performances: ['performance'],
+        availability_events: ['event', 'cast_party'],
+      };
+      const snapshot = {};
+      for (const [key, types] of Object.entries(groups)) {
+        if (!bkQuestionShown('conflicts', key)) continue;
+        const events = _bkProdEvents.filter(event => types.includes(event.event_type));
+        for (const event of events) {
+          const saved = _bkState.date_conflicts?.[event.id];
+          const conflict = saved?.conflict === true && saved.revision === _bkEventRevision(event);
+          const confirmed = _bkState.availability_confirmed?.[key] && _bkState.availability_revisions?.[key] === _bkAvailabilityRevision(events);
+          if (!conflict && !confirmed) continue;
+          snapshot[event.id] = {
+            title: event.title, start: event.start_time, end: event.end_time || null,
+            all_day: !!event.all_day, conflict, question: key,
+          };
+        }
+      }
+      return snapshot;
+    }
+
     async function _bkSubmit() {
       if (formPreview) return;
+      const submittedState = _bkState;
+      const performerPicker = document.getElementById('bts-family-performer');
+      if (performerPicker) performerPicker.disabled = true;
       const next = document.getElementById('bk-next');
       if (next) { next.disabled = true; next.textContent = 'Booking...'; }
       try {
@@ -4745,8 +5015,9 @@
           const held=_spHolds[selection.session_id];
           await BTSAuditionAccess.hold(sb,'check',selection.slot_id,held?.holdSessionId||null);
         }
-        let headshotUrl = alreadySaved?.headshot_url || _bkState.headshot_url || null;
-        if (_bkState.headshot_file && !alreadySaved) {
+        const canShareHeadshot = BTSAuditionQuestions.visible(_bkAudConfig, 'headshot');
+        let headshotUrl = canShareHeadshot ? (alreadySaved?.headshot_url || _bkState.headshot_url || null) : null;
+        if (canShareHeadshot && _bkState.headshot_file && !alreadySaved) {
           try {
             if (!_bkHasValidHeadshotFile()) throw new Error('Selected headshot is not a valid JPG, PNG, or WEBP file.');
             var file = await resizeImage(_bkState.headshot_file, { maxSize: 400, quality: 0.8 });
@@ -4910,8 +5181,17 @@
         ].filter(Boolean);
         const primaryBookedSession = bookedSessionSummaries[0] || null;
         const additionalBookedSessions = bookedSessionSummaries.slice(1);
+        const availability = _bkSubmittedAvailability();
+        const submittedConflicts = Object.fromEntries(Object.entries(availability)
+          .filter(([, event]) => event.conflict)
+          .map(([id, event]) => [id, { conflict: true, title: event.title, date: event.start?.slice(0, 10) || '' }]));
+        const selectedRoles = _bkState.cast_pref === 'specific' && bkQuestionShown('roles', 'role_specific')
+          ? _allCharacters.filter(role => _bkState.selected_chars.includes(role.id)).map(role => ({ id: role.id, name: role.name }))
+          : [];
         const customAnswersPayload = {
-          ...(_bkState.custom_answers || {}),
+          ..._bkSubmittedCustomAnswers(),
+          ...(Object.keys(availability).length ? { __bts_availability_snapshot: availability } : {}),
+          ...(selectedRoles.length ? { __bts_role_snapshot: selectedRoles } : {}),
           __bts_guardian_confirmed: _bkState.is_minor && _bkState.guardian_ack,
           ...(_bkState.perf_preferred_name ? { 'Preferred Name': _bkState.perf_preferred_name } : {}),
           ...(_bkState.perf_p1 ? { 'Pronouns': `${_bkState.perf_p1}/${_bkState.perf_p2}` } : {}),
@@ -4929,16 +5209,16 @@
           ...(_bkState.cast_pref === 'specific' && _bkState.decline_other_answer && bkQuestionShown('roles', 'role_decline_other') ? {
             'Other Roles': _bkState.decline_other_roles ? 'No' : 'Yes'
           } : {}),
-          ...(_bkState.acting_level ? { 'Acting Experience Level': _bkState.acting_level } : {}),
-          ...(_bkState.acting_details ? { 'Acting Experience Details': _bkState.acting_details } : {}),
-          ...(_bkState.vocal_level ? { 'Vocal Experience Level': _bkState.vocal_level } : {}),
-          ...(_bkState.vocal_type ? { 'Vocal Type': _bkState.vocal_type } : {}),
-          ...(_bkState.vocal_details ? { 'Vocal Experience Details': _bkState.vocal_details } : {}),
-          ...(_bkState.dance_level ? { 'Dance / Movement Experience Level': _bkState.dance_level } : {}),
-          ...(_bkState.dance_styles?.length ? { 'Dance Styles': _bkState.dance_styles.join(', ') } : {}),
-          ...(_bkState.dance_details ? { 'Dance / Movement Details': _bkState.dance_details } : {}),
-          ...(_bkState.special_skills ? { 'Special Skills': _bkState.special_skills } : {}),
-          ...(_bkState.previous_experience ? { 'Previous Experience': _bkState.previous_experience } : {}),
+          ...(bkQuestionShown('acting', 'acting_level') && _bkState.acting_level ? { 'Acting Experience Level': _bkState.acting_level } : {}),
+          ...(bkQuestionShown('acting', 'acting_details') && _bkState.acting_details ? { 'Acting Experience Details': _bkState.acting_details } : {}),
+          ...(bkQuestionShown('vocal', 'vocal_level') && _bkState.vocal_level ? { 'Vocal Experience Level': _bkState.vocal_level } : {}),
+          ...(bkQuestionShown('vocal', 'vocal_type') && _bkState.vocal_type ? { 'Vocal Type': _bkState.vocal_type } : {}),
+          ...(bkQuestionShown('vocal', 'vocal_details') && _bkState.vocal_details ? { 'Vocal Experience Details': _bkState.vocal_details } : {}),
+          ...(bkQuestionShown('dance', 'dance_level') && _bkState.dance_level ? { 'Dance / Movement Experience Level': _bkState.dance_level } : {}),
+          ...(bkQuestionShown('dance', 'dance_styles') && _bkState.dance_styles?.length ? { 'Dance Styles': _bkState.dance_styles.join(', ') } : {}),
+          ...(bkQuestionShown('dance', 'dance_details') && _bkState.dance_details ? { 'Dance / Movement Details': _bkState.dance_details } : {}),
+          ...(bkQuestionShown('special_skills', 'special_skills') && _bkState.special_skills ? { 'Special Skills': _bkState.special_skills } : {}),
+          ...(bkQuestionShown('previous_experience', 'previous_experience') && _bkState.previous_experience ? { 'Previous Experience': _bkState.previous_experience } : {}),
           ...(performerNumber ? { 'Performer Number': performerNumber } : {}),
           ...(primaryBookedSession ? { 'Primary Audition Session': primaryBookedSession.name } : {}),
           ...(primaryBookedSession?.date ? { 'Primary Audition Date': primaryBookedSession.date } : {}),
@@ -4955,14 +5235,15 @@
             const evList = Array.isArray(_bkProdEvents) ? _bkProdEvents.filter(Boolean) : [];
             const rehEvents = evList.filter(ev => rehearsalTypes.includes(ev.event_type));
             const perfEvents = evList.filter(ev => performanceTypes.includes(ev.event_type));
-            const dc = _bkState.date_conflicts || {};
             const out = {};
-            if (rehEvents.length) out['Available for all rehearsals?'] = !rehEvents.some(ev => dc[ev.id]?.conflict);
-            if (perfEvents.length) out['Available for all performances?'] = !perfEvents.some(ev => dc[ev.id]?.conflict);
+            for (const [events, label] of [[rehEvents, 'Available for all rehearsals?'], [perfEvents, 'Available for all performances?']]) {
+              if (events.some(event => availability[event.id]?.conflict)) out[label] = false;
+              else if (events.length && events.every(event => availability[event.id]?.conflict === false)) out[label] = true;
+            }
             return out;
           })()),
           ...(() => {
-            const conflicts = Object.values(_bkState.date_conflicts || {}).filter(v => v?.conflict);
+            const conflicts = Object.values(submittedConflicts);
             if (!conflicts.length) return {};
             const dateList = conflicts.map(c => {
               const dt = new Date((c.date || '') + 'T12:00:00');
@@ -5037,20 +5318,30 @@
           gender_preference: genderPreference,
           role_interest:    roleInterest,
           roles_requested:  _bkState.selected_chars.length ? _bkState.selected_chars : null,
-          experience_level: _bkState.acting_level||null,
-          experience:       _bkState.previous_experience||_bkState.acting_details||null,
-          skills:           _bkState.special_skills||_bkState.skills||null,
+          experience_level: bkQuestionShown('acting', 'acting_level') ? _bkState.acting_level || null : null,
+          experience:       (bkQuestionShown('previous_experience', 'previous_experience') && _bkState.previous_experience) || (bkQuestionShown('acting', 'acting_details') && _bkState.acting_details) || null,
+          skills:           (bkQuestionShown('special_skills', 'special_skills') && _bkState.special_skills) || (_bkAudConfig?.collect_skills && _bkState.skills) || null,
           notes:            appNotes,
           custom_answers:   finalCustomAnswersPayload,
-          date_conflicts:   Object.keys(_bkState.date_conflicts).length ? _bkState.date_conflicts : null,
+          date_conflicts:   Object.keys(submittedConflicts).length ? submittedConflicts : null,
           headshot_url:     headshotUrl,
           performer_number: performerNumber,
           attendance_mode:  _bkState.attendance_mode || null,
           status:           existingIdentityApplication?.status || 'pending',
         };
         const extraSessions = _bkState.extra_sessions || [];
-        const preparedBooking = await BTSHouseholdBooking.prepare(sb,bookingPayload);
-        const preparedApplication = {...applicationPayload,...(preparedBooking.custom_answers?.__bts_profile_submission?.headshot_url?{headshot_url:preparedBooking.custom_answers.__bts_profile_submission.headshot_url}:{}),...(preparedBooking.custom_answers?.__bts_profile_submission?.resume_url?{file_url:preparedBooking.custom_answers.__bts_profile_submission.resume_url}:{}),...(preparedBooking.custom_answers?.__bts_profile_submission?.experience?{experience:preparedBooking.custom_answers.__bts_profile_submission.experience}:{}),profile_id:preparedBooking.profile_id||null,custom_answers:{...applicationPayload.custom_answers,...preparedBooking.custom_answers}};
+        if (_bkState !== submittedState) throw new Error('The selected performer changed. Review their audition before submitting.');
+        if (!submittedState.profile_id) throw new Error('Choose who is auditioning before submitting.');
+        const preparedBooking = await BTSHouseholdBooking.prepare(sb, { ...bookingPayload, profile_id: submittedState.profile_id }, {
+          allowHeadshot: canShareHeadshot && !headshotUrl,
+          allowExperience: false,
+        });
+        if (_bkState !== submittedState || preparedBooking.profile_id !== submittedState.profile_id) {
+          throw new Error('The selected performer changed. Review their audition before submitting.');
+        }
+        const submittedExperience = bkQuestionShown('previous_experience', 'previous_experience')
+          ? _bkState.previous_experience.trim() : '';
+        const preparedApplication = {...applicationPayload,...(preparedBooking.custom_answers?.__bts_profile_submission?.headshot_url?{headshot_url:preparedBooking.custom_answers.__bts_profile_submission.headshot_url}:{}),...(preparedBooking.custom_answers?.__bts_profile_submission?.resume_url?{file_url:preparedBooking.custom_answers.__bts_profile_submission.resume_url}:{}),...((submittedExperience || preparedBooking.custom_answers?.__bts_profile_submission?.experience) ? {experience:submittedExperience || preparedBooking.custom_answers.__bts_profile_submission.experience} : {}),profile_id:preparedBooking.profile_id||null,custom_answers:{...applicationPayload.custom_answers,...preparedBooking.custom_answers}};
         _bkState.request_id ||= BTSAuditionAccess.requestId();
         _bkSaveState();
         const receipt = await BTSAuditionAccess.confirm(sb,_bkState.request_id,preparedBooking,preparedApplication,extraSessions);
@@ -5066,7 +5357,7 @@
         };
         refreshBookingTab();
         clearInterval(_bkTimerInterval);
-        try { sessionStorage.removeItem('bts_bk_'+_bkAccountId+'_'+_bkState.session_id); } catch {}
+        _bkClearSavedState();
         document.getElementById('bk-steps-wrap').style.display = 'none';
         document.getElementById('bk-body').style.display = 'none';
         document.getElementById('bk-footer').style.display = 'none';
@@ -5098,10 +5389,19 @@
         const emailNote = document.getElementById('bk-success-email-note');
         if (emailNote) emailNote.innerHTML = `Your booking is saved. If the confirmation email does not arrive, check your junk or spam folder.${_bkOrgEmail ? ` If you still can't find it, email <a href="mailto:${esc(_bkOrgEmail)}" style="color:#572e88;font-weight:700;">${esc(_bkOrgEmail)}</a>.` : ''}`;
         document.getElementById('bk-success').classList.add('active');
+        if (!receipt.replayed) {
+          const profileAnswers = Object.fromEntries(BTSAuditionQuestions.profileFields
+            .filter(({ question }) => bkQuestionShown(BTSAuditionQuestions.defaults[question][0], question))
+            .map(({ question }) => [question, submittedState[question]]));
+          void offerAuditionProfileUpdates(submittedState.request_id, preparedBooking.profile_id, profileAnswers)
+            .catch(error => console.warn('[BTS] Could not check for profile updates:', error.message));
+        }
       } catch (err) {
         console.error('[BTS] Booking submit error:', err);
         _bkErr(err?.message ? 'Booking failed: ' + err.message : 'Something went wrong. Please try again.');
         if (next) { next.disabled=false; next.textContent='Confirm Booking'; }
+      } finally {
+        if (performerPicker) performerPicker.disabled = false;
       }
     }
 
@@ -5965,6 +6265,13 @@
         <div class="bk-success-bookings" id="bk-success-bookings"></div>
         <div class="bk-success-sub" id="bk-success-sub">Can't wait to see you!</div>
         <div class="bk-success-email-note" id="bk-success-email-note">Your booking is saved. If the confirmation email does not arrive, check your junk or spam folder.</div>
+        <section class="bk-success-email-note" id="bk-profile-update" aria-labelledby="bk-profile-update-title" hidden>
+          <h3 id="bk-profile-update-title"></h3>
+          <div data-profile-changes class="bk-profile-changes"></div>
+          <p role="status"></p>
+          <button type="button" class="btn-primary" data-save-profile>Save to profile</button>
+          <button type="button" class="btn-secondary" data-skip-profile>Just for this audition</button>
+        </section>
         <div class="bk-success-email-status" id="bk-success-email-status"></div>
         <button class="bk-btn-next" onclick="closeBookModal()">Done</button>
       </div>

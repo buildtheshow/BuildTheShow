@@ -30696,6 +30696,7 @@ See you soon!
         input.checked = auditionConfig.question_visibility?.[input.dataset.audQuestion] !== false;
       });
       renderStandardAuditionQuestions();
+      renderCustomQuestions();
 
     } else {
       if (linkCard)   linkCard.style.display   = 'none';
@@ -30825,19 +30826,29 @@ See you soon!
   function autoSaveAudSections() {
     showSaveStatus('saving');
     clearTimeout(_audSecSaveTimer);
-    _audSecSaveTimer = setTimeout(saveAuditionSections, 700);
+    _audSecSaveTimer = setTimeout(() => { _audSecSaveTimer = null; void saveAuditionSections(); }, 700);
   }
 
   let auditionQuestionsSave = Promise.resolve();
 
-  function saveAuditionSections() {
-    const pending = auditionQuestionsSave.then(() => persistAuditionSections());
-    auditionQuestionsSave = pending.catch(() => {});
+  function saveAuditionSections(updateCustomSections) {
+    const pending = auditionQuestionsSave.then(() => persistAuditionSections(updateCustomSections));
+    auditionQuestionsSave = pending.catch(() => false);
     return pending;
   }
 
-  async function persistAuditionSections() {
+  async function persistAuditionSections(updateCustomSections) {
     const sec = key => { const el = document.getElementById('aud-sec-'+key); return el ? el.checked : true; };
+    const details = { ...auditionConfig?.question_visibility?._details };
+    document.querySelectorAll('[data-aud-required]').forEach(select => {
+      const key = select.dataset.audRequired;
+      if (select.value) details[key] = { ...details[key], required: select.value === 'required' };
+      else if (details[key]) {
+        const { required, ...retained } = details[key];
+        if (Object.keys(retained).length) details[key] = retained;
+        else delete details[key];
+      }
+    });
     const payload = {
       section_actor: true, section_guardian: true,
       section_acting: sec('acting'),
@@ -30847,6 +30858,8 @@ See you soon!
       section_headshot: sec('headshot'),
       question_visibility: {
         ...auditionConfig?.question_visibility,
+        ...(updateCustomSections ? { _custom_sections: updateCustomSections(BTSAuditionQuestions.customSections(auditionConfig)) } : {}),
+        _details: details,
         ...Object.fromEntries([...document.querySelectorAll('[data-aud-question]')].map(input => [
           input.dataset.audQuestion, input.checked,
         ])),
@@ -30865,7 +30878,31 @@ See you soon!
       showSaveStatus('error');
       console.error('[BTS] saveAuditionSections failed:', error.message);
       const statusEl = document.getElementById('aud-q-status');
-      if (statusEl) { statusEl.textContent = 'Save failed. Check the browser console for details.'; statusEl.style.color = '#b91c1c'; }
+      if (statusEl) { statusEl.textContent = 'Could not save question settings. Try changing the setting again.'; statusEl.style.color = '#b91c1c'; }
+      return false;
+    }
+  }
+
+  async function openAuditionFormPreview(button) {
+    const dialog = document.getElementById('aud-question-form-preview');
+    const frame = dialog.querySelector('iframe');
+    const status = document.getElementById('aud-q-status');
+    button.disabled = true;
+    try {
+      if (_audSecSaveTimer) {
+        clearTimeout(_audSecSaveTimer);
+        _audSecSaveTimer = null;
+        if (!await saveAuditionSections()) return;
+      } else {
+        if (await auditionQuestionsSave === false) return;
+      }
+      frame.src = '/audition-info?' + new URLSearchParams({ id: prodId, preview: '1', form: '1' });
+      dialog.showModal();
+      dialog.addEventListener('close', () => { frame.removeAttribute('src'); }, { once: true });
+    } catch {
+      if (status) status.textContent = 'Could not open the preview. Try again.';
+    } finally {
+      button.disabled = false;
     }
   }
 
@@ -31026,6 +31063,10 @@ See you soon!
     const key = container.dataset.audQuestionSummary;
     const question = BTSAuditionQuestions.get(auditionConfig, key);
     const choices = BTSAuditionQuestions.choices(auditionConfig, key);
+    const override = auditionConfig?.question_visibility?._details?.[key]?.required;
+    const tapeRequired = BTSAuditionQuestions.get(null, key, true).required;
+    const defaultRequired = BTSAuditionQuestions.get(null, key).required;
+    const defaultLabel = defaultRequired === tapeRequired ? (defaultRequired ? 'Required' : 'Optional') : 'Required for booking, optional for self-tape';
     const answerType = key.startsWith('availability_') ? 'Date selection' : {
       headshot: 'Photo upload', vocal_type: 'Dropdown', role_decline_other: 'Dropdown',
       role_gender: 'Checkboxes', dance_styles: 'Checkboxes', casting_preference: 'Multiple choice',
@@ -31034,6 +31075,13 @@ See you soon!
       <div class="aud-inline-title">
         <strong>${esc(question.title)}</strong>
         <span data-required-marker>${question.required ? '*' : '(optional)'}</span>
+        <label class="aud-built-in-requirement">Answer
+          <select aria-label="Answer requirement for ${esc(question.title)}" data-aud-required="${key}">
+            <option value="">Default · ${esc(defaultLabel)}</option>
+            <option value="required" ${override === true ? 'selected' : ''}>Required</option>
+            <option value="optional" ${override === false ? 'selected' : ''}>Optional</option>
+          </select>
+        </label>
       </div>
       ${question.body ? `<div class="aud-question-help">${esc(question.body)}</div>` : ''}
       ${choices ? `<select class="form-input" aria-label="Example answer"><option value="">Select...</option>
@@ -31057,7 +31105,16 @@ See you soon!
     if (file) file.onchange = () => {
       file.parentElement.querySelector('strong').textContent = file.files[0]?.name || 'Tap or drag & drop a headshot';
     };
-    return addAudQuestionPicker(form, answerType, question);
+    const select = form.querySelector('[data-aud-required]');
+    const picker = addAudQuestionPicker(form, answerType, question);
+    select.addEventListener('change', () => {
+      const required = select.value ? select.value === 'required' : BTSAuditionQuestions.get(null, key).required;
+      question.required = required;
+      form.querySelector('[data-required-marker]').textContent = required ? '*' : '(optional)';
+      form.dispatchEvent(new Event('input'));
+      autoSaveAudSections();
+    });
+    return picker;
   }
 
   function autoSaveSelfTapeInstructions() {
@@ -31693,6 +31750,12 @@ See you soon!
   function applicantRequestedRoleList(app) {
     const ca = applicantCustomAnswers(app);
     return normalizeRequestedRoles(app?.roles_requested || ca['Requested Roles']);
+  }
+
+  function applicantRequestedRoleIds(app) {
+    const snapshot = applicantCustomAnswers(app).__bts_role_snapshot;
+    if (Array.isArray(snapshot)) return snapshot.map(role => role?.id).filter(Boolean);
+    return applicantRequestedRoleList(app).map(role => findCharacterForRequestedRole(role)?.id).filter(Boolean);
   }
 
   function normalizeRoleMatchName(value) {
@@ -36219,8 +36282,60 @@ See you soon!
     renderCustomQuestions();
   }
 
+  function editAuditionCustomSection(id = null) {
+    const dialog = document.getElementById('aud-custom-section-dialog');
+    const form = dialog.querySelector('form');
+    const current = BTSAuditionQuestions.customSections(auditionConfig).find(section => section.id === id);
+    const status = form.querySelector('[role="status"]');
+    const submit = form.querySelector('button[type="submit"]');
+    form.elements.section_title.value = current?.title || '';
+    form.elements.section_description.value = current?.description || '';
+    status.textContent = '';
+    dialog.querySelector('h3').textContent = current ? 'Edit section' : 'Add a section';
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const title = form.elements.section_title.value.trim();
+      const description = form.elements.section_description.value.trim();
+      if (!title) { status.textContent = 'Enter a section title.'; return; }
+      submit.disabled = true;
+      try {
+        const ok = await saveAuditionSections(sections => current
+          ? sections.map(section => section.id === id ? { ...section, title, description } : section)
+          : [...sections, { id: crypto.randomUUID(), title, description, questionIds: [] }]);
+        if (!ok) throw new Error();
+        dialog.close();
+        renderCustomQuestions();
+      } catch {
+        status.textContent = 'Could not save the section. Try again.';
+      } finally {
+        submit.disabled = false;
+      }
+    };
+    dialog.showModal();
+  }
+
+  async function moveAuditionCustomQuestion(control, question) {
+    const wanted = control.value;
+    const original = BTSAuditionQuestions.customQuestionGroup(auditionConfig, question) || '';
+    control.disabled = true;
+    try {
+      const ok = await saveAuditionSections(sections => sections.map(section => ({
+        ...section,
+        questionIds: [...(section.questionIds || []).filter(id => id !== question.id), ...(section.id === wanted ? [question.id] : [])],
+      })));
+      if (!ok) throw new Error();
+      renderCustomQuestions();
+    } catch {
+      control.value = original;
+      showToast('Could not move the question. Try again.', true);
+    } finally {
+      control.disabled = false;
+    }
+  }
+
   function renderCustomQuestions() {
     if (activeAudQuestion?.form.dataset.customQuestionId) closeAudQuestionInspector(false);
+    const groups = BTSAuditionQuestions.customSections(auditionConfig);
     const tiles = questions => questions.map(q => `
       <form class="aud-standard-inline" data-custom-question-id="${esc(q.id)}">
         <div class="aud-inline-title">
@@ -36236,20 +36351,42 @@ See you soon!
         <div class="aud-inline-save" hidden><span role="status"></span><button type="submit" class="btn-secondary">Save question</button></div>
         <div class="aud-form-section-actions">
           <button type="button" class="btn-secondary" onclick="openAddQuestionModal('${q.id}')">Question settings</button>
+          ${!q.question_section && groups.length ? `<label>Section <select data-custom-group aria-label="Move question to section">
+            <option value="">Additional Questions</option>
+            ${groups.map(group => `<option value="${esc(group.id)}" ${group.questionIds?.includes(q.id) ? 'selected' : ''}>${esc(group.title)}</option>`).join('')}
+          </select></label>` : ''}
           <button type="button" class="cq-tile-del" onclick="deleteCustomQuestion('${q.id}')" aria-label="Delete question">×</button>
         </div>
       </form>`).join('');
     document.querySelectorAll('[data-aud-custom-section]').forEach(container => {
       container.innerHTML = tiles(customQuestions.filter(q => q.question_section === container.dataset.audCustomSection));
     });
-    const extras = customQuestions.filter(q => !q.question_section);
+    const extras = customQuestions.filter(q => !BTSAuditionQuestions.customQuestionGroup(auditionConfig, q));
     const el = document.getElementById('custom-questions-list');
-    if (el) el.innerHTML = extras.length ? tiles(extras) : '';
+    if (el) {
+      el.innerHTML = tiles(extras) + groups.map(group => `<section class="aud-custom-form-group">
+        <header><h4>${esc(group.title)}</h4><button type="button" class="btn-secondary" data-edit-custom-section="${esc(group.id)}">Edit section</button></header>
+        ${group.description ? `<p>${esc(group.description)}</p>` : ''}
+        ${tiles(customQuestions.filter(q => BTSAuditionQuestions.customQuestionGroup(auditionConfig, q) === group.id)) || '<p>Move an additional question here using its Section menu.</p>'}
+      </section>`).join('');
+      el.querySelectorAll('[data-edit-custom-section]').forEach(button => {
+        button.onclick = () => editAuditionCustomSection(button.dataset.editCustomSection);
+      });
+    }
     document.querySelectorAll('[data-custom-question-id]').forEach(form => {
       const question = customQuestions.find(item => item.id === form.dataset.customQuestionId);
       const types = { text: 'Short answer', textarea: 'Long answer', select: 'Dropdown', checkbox: 'Checkboxes', radio: 'Multiple choice' };
       addAudQuestionPicker(form, types[question.question_type] || 'Short answer');
+      const group = form.querySelector('[data-custom-group]');
       const save = form.querySelector('.aud-inline-save');
+      if (group) group.onchange = () => {
+        if (!save.hidden && save.querySelector('[role="status"]').textContent !== 'Saved') {
+          group.value = BTSAuditionQuestions.customQuestionGroup(auditionConfig, question) || '';
+          showToast('Save your question changes before moving it.', true);
+          return;
+        }
+        void moveAuditionCustomQuestion(group, question);
+      };
       form.oninput = event => {
         if (![form.elements.title, form.elements.body, form.elements.required].includes(event.target)) return;
         form.querySelector('[data-required-marker]').textContent = form.elements.required.value === 'yes' ? '*' : '(optional)';
@@ -36474,7 +36611,8 @@ See you soon!
   }
 
   function applicantRequestedRoles(app) {
-    return applicantRequestedRoleList(app).join(', ');
+    const snapshot = applicantCustomAnswers(app).__bts_role_snapshot;
+    return (Array.isArray(snapshot) ? snapshot.map(role => role?.name).filter(Boolean) : applicantRequestedRoleList(app)).join(', ');
   }
 
   function applicantOtherRolesPreference(app) {
@@ -36482,18 +36620,20 @@ See you soon!
     const explicit = ca['Other Roles'];
     if (explicit) return explicit;
     const rp = String(app?.role_preference || ca['Casting Preference'] || '').toLowerCase();
-    if (rp === 'specific_only' || rp.includes('specific')) return 'No — selected roles only';
-    return 'Yes';
+    if (rp === 'specific_only') return 'No';
+    return rp === 'any' ? 'Yes' : '—';
   }
 
   function applicantAvailabilitySummary(app) {
     const conflicts = app?.date_conflicts && typeof app.date_conflicts === 'string'
       ? (() => { try { return JSON.parse(app.date_conflicts || '{}') || {}; } catch { return {}; } })()
       : (app?.date_conflicts || {});
-    const count = Object.keys(conflicts || {}).length;
+    const count = Object.values(conflicts).filter(value => value === true || value === 'true' || value?.conflict === true).length;
     if (count) return `${count} conflict${count === 1 ? '' : 's'}`;
     if (app?.conflicts) return String(app.conflicts);
-    return 'No Conflicts';
+    const answers = applicantCustomAnswers(app);
+    const confirmed = Object.values(answers.__bts_availability_snapshot || {}).some(event => event?.conflict === false);
+    return confirmed ? 'No conflicts on confirmed dates' : 'Availability unconfirmed';
   }
 
   function applicantConflictDetails(app) {
@@ -36667,7 +36807,7 @@ See you soon!
 
   function applicantAvailabilityDetails(app) {
     const details = applicantConflictDetails(app);
-    return details === '—' ? 'No Conflicts' : details;
+    return details === '—' ? applicantAvailabilitySummary(app) : details;
   }
 
   // Returns the plain-English conflict text for display in card back and modal.
@@ -36753,6 +36893,7 @@ See you soon!
     ]);
     const hiddenKeysNormalized = new Set([...hiddenKeys].map(key => String(key).trim().toLowerCase()));
     const entries = Object.entries(ca).filter(([key, value]) =>
+      !key.startsWith('__bts_') &&
       !hiddenKeys.has(key) &&
       !hiddenKeysNormalized.has(String(key || '').trim().toLowerCase()) &&
       !isInRoomSessionScoreKey(key) &&
@@ -36764,7 +36905,7 @@ See you soon!
     if (!entries.length) return '—';
     return entries.map(([key, value]) => {
       const normalized = Array.isArray(value) ? value.join(', ') : (typeof value === 'object' ? JSON.stringify(value) : String(value));
-      return `${key}: ${normalized}`;
+      return `${ca.__bts_question_snapshot?.[key]?.title || key}: ${normalized}`;
     }).join(' | ');
   }
 
@@ -36834,7 +36975,8 @@ See you soon!
     (allApplicants || []).forEach(app => {
       const ca = applicantCustomAnswers(app);
       Object.keys(ca || {}).forEach(key => {
-        const label = String(key || '').trim();
+        if (key.startsWith('__bts_')) return;
+        const label = String(ca.__bts_question_snapshot?.[key]?.title || key || '').trim();
         const normalizedLabel = label.toLowerCase();
         if (
           !label ||
@@ -37194,7 +37336,8 @@ See you soon!
     }
     if (key.startsWith('cq:')) {
       const q = key.slice(3);
-      const value = ca[q];
+      const snapshotKey = Object.keys(ca.__bts_question_snapshot || {}).find(id => ca.__bts_question_snapshot[id]?.title === q);
+      const value = snapshotKey ? ca[snapshotKey] : ca[q];
       if (value === null || value === undefined || value === '' || value === false) return '—';
       if (Array.isArray(value)) return value.join(', ');
       if (typeof value === 'object') return JSON.stringify(value);
@@ -40627,6 +40770,8 @@ See you soon!
 
   // Returns true only if the performer specifically requested this role when they applied.
   function cbv2AppWantsRole(app, char) {
+    const snapshot = applicantCustomAnswers(app).__bts_role_snapshot;
+    if (Array.isArray(snapshot)) return snapshot.some(role => role?.id === char.id);
     const charName = normalizeRoleMatchName(char.name || '');
     return applicantRequestedRoleList(app).some(r => normalizeRoleMatchName(r) === charName);
   }
@@ -41394,7 +41539,7 @@ See you soon!
     const app = allApplicants.find(a => a.id === appId);
     const assignment = cbv2Assignments.find(a => a.character_id === charId && a.applicant_id === appId);
     if (!assignment) return;
-    const requested = applicantRequestedRoleList(app || {}).some(role => findCharacterForRequestedRole(role)?.id === charId);
+    const requested = applicantRequestedRoleIds(app).includes(charId);
     if (requested) {
       assignment.state = 'applied';
       try { await sb.from('casting_assignments').update({ state: 'applied' }).eq('id', assignment.id); } catch {}
@@ -44146,11 +44291,7 @@ See you soon!
   function renderInRoomRoleChips(app, filterType = '', sortMode = 'type', sessionIdOverride = null) {
     const session = getCurrentInRoomSession();
     const sessionId = sessionIdOverride || session?.id || null;
-    const requestedRoles = applicantRequestedRoleList(app);
-    const requestedSet = new Set(requestedRoles.map(role => {
-      const char = findCharacterForRequestedRole(role);
-      return char?.id || '';
-    }).filter(Boolean));
+    const requestedSet = new Set(applicantRequestedRoleIds(app));
     const list = getInRoomRoleList(app, session, filterType, sortMode);
     return list.map(char => {
       const stateClass = getInRoomRoleChipStateClass(app, session, sessionId, char.id, requestedSet);
@@ -44175,10 +44316,7 @@ See you soon!
   }
 
   function getInRoomRoleChipStateClass(app, session, sessionId, charId, requestedSet = null) {
-    const requestedRoles = requestedSet || new Set(applicantRequestedRoleList(app).map(role => {
-      const char = findCharacterForRequestedRole(role);
-      return char?.id || '';
-    }).filter(Boolean));
+    const requestedRoles = requestedSet || new Set(applicantRequestedRoleIds(app));
     const requested = requestedRoles.has(charId);
     const choice = applicantInRoomRoleChoice(app, sessionId, charId);
     const callbackAssigned = session?.type === 'callback' && isCallbackRoleForApplicant(app.id, charId);

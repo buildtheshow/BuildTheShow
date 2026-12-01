@@ -1,6 +1,11 @@
 UPDATE public.productions SET page_status='live' WHERE id='fdb2ec7b-a107-41e6-b960-7e6b89e8ca96';
 INSERT INTO public.audition_sessions(id,production_id,name,enabled,show_to_applicants) VALUES('ef072543-8703-49a6-90d7-6f14ed5a2b41','fdb2ec7b-a107-41e6-b960-7e6b89e8ca96','Booking fixture',true,true);
 INSERT INTO public.audition_time_slots(id,session_id,slot_time,capacity) VALUES('03f1a8af-1b48-4a55-ab10-9ced63588dda','ef072543-8703-49a6-90d7-6f14ed5a2b41','10:00',1),('03f1a8af-1b48-4a55-ab10-9ced63588ddb','ef072543-8703-49a6-90d7-6f14ed5a2b41','10:15',1);
+INSERT INTO public.audition_configs(production_id,is_open,question_visibility)
+VALUES('fdb2ec7b-a107-41e6-b960-7e6b89e8ca96',true,'{"headshot":false,"acting_details":false,"special_skills":false,"role_any":false,"role_gender":false,"availability_rehearsals":false}');
+INSERT INTO public.production_events (id,production_id,title,event_type,start_time,is_public) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa10','fdb2ec7b-a107-41e6-b960-7e6b89e8ca96','Rehearsal to exclude','rehearsal','2026-12-01T09:00:00Z',true),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11','fdb2ec7b-a107-41e6-b960-7e6b89e8ca96','Performance to retain','performance','2026-12-02T09:00:00Z',true);
 CREATE TEMP TABLE booking_test(profile uuid,hold uuid,result jsonb);
 INSERT INTO booking_test DEFAULT VALUES;GRANT ALL ON booking_test TO authenticated,anon;
 SET LOCAL ROLE authenticated;
@@ -17,6 +22,12 @@ END $$;
 SELECT set_config('request.jwt.claims','{"sub":"4180925a-80f5-443d-aed7-9792e5e96172","role":"authenticated"}',true);
 DO $$ DECLARE payload jsonb;receipt jsonb;BEGIN
  payload:=jsonb_build_object('production_id','fdb2ec7b-a107-41e6-b960-7e6b89e8ca96','session_id','ef072543-8703-49a6-90d7-6f14ed5a2b41','slot_id','03f1a8af-1b48-4a55-ab10-9ced63588dda','profile_id',(SELECT profile FROM booking_test),'name','Booking child','email','ignored@example.invalid','custom_answers',jsonb_build_object('Date of Birth','2015-01-01','Guardian Name','Booking guardian','__bts_guardian_confirmed',true));
+ payload := payload || jsonb_build_object(
+   'headshot_url', 'https://example.invalid/private.jpg',
+   'experience', 'excluded experience', 'skills', 'excluded skills',
+   'role_preference','any', 'role_interest','any', 'gender_preference','excluded gender',
+   'date_conflicts','{"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa10":{"conflict":true},"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11":{"conflict":true}}'::jsonb,
+   'custom_answers', (payload->'custom_answers') || '{"Acting Experience Details":"excluded experience","Special Skills":"excluded skills","Previous Experience":"shared experience","aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaf":"unknown question","Casting Preference":"any","Role Gender Preferences":"excluded gender","Available for all rehearsals?":false,"Available for all performances?":false,"__bts_availability_snapshot":{"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa10":{"conflict":true},"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11":{"conflict":true}}}'::jsonb);
  BEGIN PERFORM public.bts_confirm_audition('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',payload,payload,'[{"session_id":"ffffffff-ffff-4fff-8fff-ffffffffffff","slot_id":"03f1a8af-1b48-4a55-ab10-9ced63588ddb"}]');RAISE EXCEPTION 'TEST FAILED: invalid extra session committed';EXCEPTION WHEN raise_exception THEN IF SQLERRM LIKE 'TEST FAILED:%' THEN RAISE;END IF;END;
  IF EXISTS(SELECT 1 FROM public.bts_participant_bookings WHERE profile_id=(SELECT profile FROM booking_test)) THEN RAISE EXCEPTION 'TEST FAILED: failed batch left primary booking';END IF;
  receipt:=public.bts_confirm_audition('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',payload,payload);UPDATE booking_test SET result=receipt;
@@ -25,6 +36,24 @@ DO $$ DECLARE payload jsonb;receipt jsonb;BEGIN
 END $$;
 RESET ROLE;
 DO $$ BEGIN
+ IF NOT EXISTS (
+   SELECT 1 FROM public.audition_applications app, booking_test fixture
+   WHERE app.id = (fixture.result->>'application_id')::uuid
+     AND app.headshot_url IS NULL AND app.experience = 'shared experience' AND app.skills IS NULL AND app.role_interest IS NULL
+     AND NOT (app.date_conflicts ? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa10')
+     AND app.date_conflicts ? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11'
+     AND NOT (app.custom_answers->'__bts_availability_snapshot' ? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa10')
+     AND app.custom_answers->'__bts_availability_snapshot' ? 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa11'
+     AND NOT (app.custom_answers ?| ARRAY['Available for all rehearsals?','Casting Preference','Role Gender Preferences'])
+     AND app.custom_answers ? 'Available for all performances?'
+     AND NOT (app.custom_answers ?| ARRAY['Acting Experience Details','Special Skills','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaf'])
+ ) THEN RAISE EXCEPTION 'TEST FAILED: excluded data reached application or an included answer was lost'; END IF;
+ IF NOT EXISTS (
+   SELECT 1 FROM public.audition_bookings booking, booking_test fixture
+   WHERE booking.id = (fixture.result->>'booking_id')::uuid AND booking.headshot_url IS NULL AND booking.role_preference IS NULL AND booking.gender_preference IS NULL
+     AND booking.custom_answers->>'Previous Experience' = 'shared experience'
+     AND NOT (booking.custom_answers ?| ARRAY['Acting Experience Details','Special Skills','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaf'])
+ ) THEN RAISE EXCEPTION 'TEST FAILED: excluded data reached booking or an included answer was lost'; END IF;
  IF EXISTS(SELECT 1 FROM bts_private.audition_holds) THEN RAISE EXCEPTION 'TEST FAILED: successful commit retained reservation';END IF;
  IF NOT EXISTS(SELECT 1 FROM public.audition_bookings WHERE profile_id=(SELECT profile FROM booking_test) AND guardian_user_id='4180925a-80f5-443d-aed7-9792e5e96172' AND guardian_consent_at IS NOT NULL) THEN RAISE EXCEPTION 'TEST FAILED: invoker RPC bypassed guardian guard';END IF;
 END $$;
