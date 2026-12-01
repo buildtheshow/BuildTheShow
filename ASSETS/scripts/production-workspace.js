@@ -30915,7 +30915,6 @@ See you soon!
     const layout = document.getElementById('aud-question-layout');
     panel.hidden = true;
     layout.append(panel);
-    layout.classList.remove('has-question');
     activeAudQuestion = null;
     if (restoreFocus) button.focus();
   }
@@ -30929,9 +30928,7 @@ See you soon!
     const panel = document.getElementById('aud-question-inspector');
     document.getElementById('aud-question-inspector-body').append(form);
     activeAudQuestion = { form, button };
-    const layout = document.getElementById('aud-question-layout');
-    layout.classList.add('has-question');
-    if (matchMedia('(max-width: 1050px)').matches) button.after(panel);
+    button.after(panel);
     button.setAttribute('aria-expanded', 'true');
     panel.hidden = false;
     form.hidden = false;
@@ -31041,7 +31038,7 @@ See you soon!
       </div>
       <textarea name="body" aria-label="Helper text" placeholder="Add helper text" rows="1" maxlength="1000"></textarea>
       ${choices ? `<select class="form-input" aria-label="Example answer" data-choice-preview></select>
-        <details><summary>Answer choices</summary><div data-aud-inline-choices></div><button type="button" class="btn-secondary" data-add-choice>+ Add choice</button></details>` : auditionAnswerPreview(key)}
+        <div class="aud-inline-choice-editor"><div data-aud-inline-choices></div><button type="button" class="btn-secondary" data-add-choice>+ Add option</button></div>` : auditionAnswerPreview(key)}
       <div class="aud-inline-save" hidden><span role="status"></span><button type="submit" class="btn-secondary">Save question</button></div>
     </form>`;
     const form = container.querySelector('form');
