@@ -64,7 +64,8 @@ function field(parent, path, label, options = {}) {
     for (const [value, text] of choices) input.add(new Option(text, value));
   } else if (options.rows) input.rows = options.rows;
   else input.type = options.type || 'text';
-  input.value = readPath(profile, path) ?? '';
+  const value = readPath(profile, path) ?? '';
+  input.value = path === 'pronouns' ? String(value).replace(/\s*\/\s*/g, '/') : value;
   input.placeholder = options.placeholder || '';
   input.maxLength = options.rows ? 10000 : 1000;
   const identity = ['credit_name'].includes(path);

@@ -17852,7 +17852,7 @@ See you soon!
       first_name: 'Katharine',
       last_name: 'Hepburn',
       preferred_name: 'Kate',
-      pronouns: 'She / Her',
+      pronouns: 'She/Her',
       date_of_birth: '1907-05-12',
       email: 'kate.hepburn@example.com',
       phone: '(555) 555-1907',
@@ -33499,13 +33499,14 @@ See you soon!
   }
 
   function characterPronounLabel(value = '') {
-    const key = String(value).trim().toLowerCase();
+    const formatted = String(value || '').trim().replace(/\s*\/\s*/g, '/');
+    const key = formatted.toLowerCase();
     return ({
-      male: 'He/him', 'man / boy': 'He/him', man: 'He/him', boy: 'He/him', 'he/him': 'He/him',
-      female: 'She/her', 'woman / girl': 'She/her', woman: 'She/her', girl: 'She/her', 'she/her': 'She/her',
-      'non-binary / gender-neutral': 'They/them', nonbinary: 'They/them', 'non-binary': 'They/them', 'they/them': 'They/them',
+      male: 'He/Him', 'man/boy': 'He/Him', man: 'He/Him', boy: 'He/Him', 'he/him': 'He/Him',
+      female: 'She/Her', 'woman/girl': 'She/Her', woman: 'She/Her', girl: 'She/Her', 'she/her': 'She/Her',
+      'non-binary/gender-neutral': 'They/Them', nonbinary: 'They/Them', 'non-binary': 'They/Them', 'they/them': 'They/Them',
       any: 'Any pronouns', 'any gender': 'Any pronouns',
-    })[key] || value;
+    })[key] || formatted;
   }
 
   function characterLooksLikeEnsemble(c = {}) {
@@ -35629,8 +35630,8 @@ See you soon!
       select.className = 'form-select';
       select.setAttribute('aria-label', `Pronouns for ${name}`);
       const selectedLabel = characterPronounLabel(role.written_as);
-      for (const [value, label] of [['', 'Not specified'], ['Woman', 'She/her'], ['Man', 'He/him'],
-        ['Nonbinary', 'They/them'], ['Any Gender', 'Any pronouns']]) {
+      for (const [value, label] of [['', 'Not specified'], ['Woman', 'She/Her'], ['Man', 'He/Him'],
+        ['Nonbinary', 'They/Them'], ['Any Gender', 'Any pronouns']]) {
         const option = document.createElement('option');
         option.value = value;
         option.textContent = label;
@@ -36536,7 +36537,7 @@ See you soon!
 
   function applicantPronouns(app) {
     const ca = applicantCustomAnswers(app);
-    return app?.pronouns || ca['Pronouns'] || '';
+    return String(app?.pronouns || ca['Pronouns'] || '').replace(/\s*\/\s*/g, '/');
   }
 
   function applicantDisplaySortName(app) {
@@ -36604,9 +36605,9 @@ See you soon!
     const explicit = app?.gender_preference || ca['Role Gender Preferences'] || ca['Gender of Roles'] || ca['gender_preference'] || ca['Gender Preference'] || '';
     if (explicit) return explicit;
     const picked = [];
-    if (ca['Roles written as girls / women'] === true || app?.gender_girls) picked.push('Girls / women');
-    if (ca['Roles written as boys / men'] === true || app?.gender_boys) picked.push('Boys / men');
-    if (ca['Roles written as non-binary / gender-neutral'] === true || app?.gender_nonbinary) picked.push('Non-binary / neutral');
+    if (ca['Roles written as girls / women'] === true || app?.gender_girls) picked.push('Girls/women');
+    if (ca['Roles written as boys / men'] === true || app?.gender_boys) picked.push('Boys/men');
+    if (ca['Roles written as non-binary / gender-neutral'] === true || app?.gender_nonbinary) picked.push('Non-binary/neutral');
     return picked.join(', ');
   }
 
@@ -37395,7 +37396,7 @@ See you soon!
       case 'inroom_presence': return ca[INROOM_SCORE_CA_KEYS.presence] || '—';
       case 'inroom_energy': return ca[INROOM_SCORE_CA_KEYS.energy] || '—';
       case 'inroom_notes': return ca[INROOM_SCORE_CA_KEYS.notes] || '—';
-      case 'gender_roles': return applicantGenderRoles(app) || '—';
+      case 'gender_roles': return applicantGenderRoles(app).replace(/\s*\/\s*/g, '/') || '—';
       case 'casting_preference': return applicantRolePrefLabel(app);
       case 'requested_roles': return applicantRequestedRoles(app) || 'Any';
       case 'other_roles': return applicantOtherRolesPreference(app);
@@ -38743,9 +38744,9 @@ See you soon!
             <div class="app-modal-section-title">Audition</div>
               ${buildApplicantInlineField('Gender Preferences', 'app-edit-gender-preference', edit.genderPreference, { options: [
                 { value: '',                                          label: 'Not specified' },
-                { value: 'Roles written as girls / women',            label: 'Girls / women' },
-                { value: 'Roles written as boys / men',               label: 'Boys / men' },
-                { value: 'Roles written as non-binary / gender-neutral', label: 'Non-binary / neutral' },
+                { value: 'Roles written as girls / women',            label: 'Girls/women' },
+                { value: 'Roles written as boys / men',               label: 'Boys/men' },
+                { value: 'Roles written as non-binary / gender-neutral', label: 'Non-binary/neutral' },
                 { value: 'Roles written as girls / women, Roles written as boys / men', label: 'Girls/Women + Boys/Men' },
                 { value: 'Roles written as girls / women, Roles written as non-binary / gender-neutral', label: 'Girls/Women + Non-binary' },
                 { value: 'Roles written as boys / men, Roles written as non-binary / gender-neutral', label: 'Boys/Men + Non-binary' },
@@ -48698,7 +48699,7 @@ See you soon!
       'ANY':                       'Any Gender',
       'Any Gender':                'Any Gender',
     };
-    return map[raw] ?? raw;
+    return map[raw]?.replace(/\s*\/\s*/g, '/') ?? String(raw).replace(/\s*\/\s*/g, '/');
   }
 
   function displayVocalUsage(raw) {

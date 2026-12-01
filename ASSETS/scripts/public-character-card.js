@@ -13,7 +13,9 @@
       'non-binary / gender-neutral': 'They/Them', nonbinary: 'They/Them',
       any: 'Any pronouns', 'any gender': 'Any pronouns',
     };
-    return map[key] || raw;
+    const formatted = String(raw).trim().replace(/\s*\/\s*/g, '/');
+    const canonical = { 'she/her': 'She/Her', 'he/him': 'He/Him', 'they/them': 'They/Them' };
+    return map[key] || canonical[formatted.toLowerCase()] || formatted;
   }
 
   function displayVocalUsage(raw) {
