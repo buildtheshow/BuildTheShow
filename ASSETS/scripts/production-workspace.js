@@ -30875,6 +30875,7 @@ See you soon!
     button.setAttribute('aria-expanded', String(!expanded));
     const panel = document.getElementById(button.getAttribute('aria-controls'));
     panel.hidden = expanded;
+    if (expanded && panel.contains(activeAudQuestion?.button)) closeAudQuestionInspector(false);
     if (!expanded && panel.querySelector('[data-aud-availability]')) loadAuditionQuestionEvents();
   }
 
@@ -30898,9 +30899,63 @@ See you soon!
     return [...new Set([...container.querySelectorAll('input')].map(input => input.value.trim()).filter(Boolean))];
   }
 
+  let activeAudQuestion = null;
+
+  function closeAudQuestionInspector(restoreFocus = true) {
+    if (!activeAudQuestion) return;
+    const { form, button } = activeAudQuestion;
+    button.after(form);
+    form.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    document.getElementById('aud-question-inspector').hidden = true;
+    document.getElementById('aud-question-layout').classList.remove('has-question');
+    activeAudQuestion = null;
+    if (restoreFocus) button.focus();
+  }
+
+  function openAudQuestionInspector(form, button, focus = true) {
+    if (activeAudQuestion?.form === form) {
+      closeAudQuestionInspector();
+      return;
+    }
+    closeAudQuestionInspector(false);
+    const panel = document.getElementById('aud-question-inspector');
+    document.getElementById('aud-question-inspector-body').append(form);
+    activeAudQuestion = { form, button };
+    document.getElementById('aud-question-layout').classList.add('has-question');
+    button.setAttribute('aria-expanded', 'true');
+    panel.hidden = false;
+    form.hidden = false;
+    if (focus) form.elements.title.focus();
+  }
+
+  function addAudQuestionPicker(form, type) {
+    if (!document.getElementById('aud-question-inspector')) return null;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'aud-question-picker';
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', 'aud-question-inspector');
+    button.innerHTML = '<span><strong></strong><small></small></span><span class="aud-question-picker-meta"><small></small><small></small></span>';
+    const [helper, answerType, requirement] = button.querySelectorAll('small');
+    const sync = () => {
+      button.querySelector('strong').textContent = form.elements.title.value || 'Untitled question';
+      helper.textContent = form.elements.body.value;
+      helper.hidden = !helper.textContent;
+      answerType.textContent = type;
+      requirement.textContent = form.elements.required.value === 'yes' ? 'Required' : 'Optional';
+    };
+    sync();
+    form.addEventListener('input', sync);
+    button.onclick = () => openAudQuestionInspector(form, button);
+    form.before(button);
+    form.hidden = true;
+    return button;
+  }
+
   function renderStandardAuditionQuestions() {
     document.querySelectorAll('[data-aud-question-summary]').forEach(container => {
-      if (!container.querySelector('.aud-inline-save:not([hidden])')) renderStandardAuditionQuestion(container);
+      if (!container.contains(activeAudQuestion?.button) && !container.querySelector('.aud-inline-save:not([hidden])')) renderStandardAuditionQuestion(container);
     });
   }
 
@@ -30965,6 +31020,10 @@ See you soon!
     const key = container.dataset.audQuestionSummary;
     const question = BTSAuditionQuestions.get(auditionConfig, key);
     const choices = BTSAuditionQuestions.choices(auditionConfig, key);
+    const answerType = key.startsWith('availability_') ? 'Date selection' : {
+      headshot: 'Photo upload', vocal_type: 'Dropdown', role_decline_other: 'Dropdown',
+      role_gender: 'Checkboxes', dance_styles: 'Checkboxes', casting_preference: 'Multiple choice',
+    }[key] || (choices ? 'Dropdown' : 'Long answer');
     container.innerHTML = `<form class="aud-standard-inline">
       <div class="aud-inline-title">
         <input name="title" aria-label="Question title" maxlength="200" required>
@@ -31023,6 +31082,7 @@ See you soon!
     };
     renderMarker();
     form.onsubmit = event => saveStandardAuditionQuestion(event, container);
+    return addAudQuestionPicker(form, answerType);
   }
 
   async function saveStandardAuditionQuestion(event, container) {
@@ -31047,8 +31107,11 @@ See you soon!
     try {
       if (!await saveAuditionSections({ key, details })) throw new Error();
       if (revision === form.dataset.editRevision) {
-        renderStandardAuditionQuestion(container);
-        container.querySelector('[name=title]').focus();
+        const wasOpen = activeAudQuestion?.form === form;
+        if (wasOpen) closeAudQuestionInspector(false);
+        const picker = renderStandardAuditionQuestion(container);
+        if (wasOpen) openAudQuestionInspector(container.querySelector('form'), picker, false);
+        (picker || container.querySelector('[name=title]')).focus({ preventScroll: true });
       }
     } catch {
       status.textContent = 'Could not save this question. Please try again.';
@@ -36217,6 +36280,7 @@ See you soon!
   }
 
   function renderCustomQuestions() {
+    if (activeAudQuestion?.form.dataset.customQuestionId) closeAudQuestionInspector(false);
     const tiles = questions => questions.map(q => `
       <form class="aud-standard-inline" data-custom-question-id="${esc(q.id)}">
         <div class="aud-inline-title">
@@ -36243,6 +36307,8 @@ See you soon!
     if (el) el.innerHTML = extras.length ? tiles(extras) : '';
     document.querySelectorAll('[data-custom-question-id]').forEach(form => {
       const question = customQuestions.find(item => item.id === form.dataset.customQuestionId);
+      const types = { text: 'Short answer', textarea: 'Long answer', select: 'Dropdown', checkbox: 'Checkboxes', radio: 'Multiple choice' };
+      addAudQuestionPicker(form, types[question.question_type] || 'Short answer');
       const save = form.querySelector('.aud-inline-save');
       form.oninput = event => {
         if (![form.elements.title, form.elements.body, form.elements.required].includes(event.target)) return;
