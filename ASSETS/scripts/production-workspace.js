@@ -34370,18 +34370,12 @@ See you soon!
                 </div>
               </div>`).join('')}</div>`
           : '';
-        return `<details class="mat-slot" id="${esc(fileId)}"${openSlots.has(fileId) ? ' open' : ''}
-          ondragover="allowMaterialFileDrop(event)" ondragleave="if (!this.contains(event.relatedTarget)) this.classList.remove('is-drop-target')"
-          ondrop="dropMaterialFiles(event, '${esc(c.id)}', '${esc(type)}', '${esc(slot.key)}')">
+        return `<details class="mat-slot" id="${esc(fileId)}"${openSlots.has(fileId) ? ' open' : ''}>
           <summary class="mat-slot-header">
             <span class="mat-slot-label">${esc(slot.label.replace(/\s*\/\s*/g, '/'))}</span>
-            <span class="mat-slot-count">${files.length ? `${files.length} ${files.length === 1 ? 'item' : 'items'}` : 'Add materials'}</span>
+            <span class="mat-slot-count">${files.length ? `${files.length} ${files.length === 1 ? 'link' : 'links'}` : 'Add link'}</span>
           </summary>
           <div class="mat-slot-body">
-            <div class="mat-file-upload">
-              <button type="button" class="btn-secondary" onclick="this.nextElementSibling.click()">Choose files</button>
-              <input type="file" multiple hidden onchange="uploadMatFile('${esc(c.id)}','${esc(type)}','${esc(slot.key)}',this)">
-            </div>
             <div class="mat-file-row">
               <div class="mat-external-link-form">
                 <label for="${esc(linkId)}">Shared link</label>
@@ -34716,7 +34710,7 @@ See you soon!
       const ids = `mat-shared-${type}`;
       detailHtml = `<div class="mat-shared-link-panel"><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button></li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</div>`;
     } else if (organization === 'by_role') {
-      detailHtml = characters.length ? '<p class="mat-role-sharing-note">Drop files onto a material row or open it to choose files or add a shared link. Set shared links to “Anyone with the link can view”.</p>' + materialRows(type) : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
+      detailHtml = characters.length ? '<p class="mat-role-sharing-note">Set shared links to “Anyone with the link can view”.</p>' + materialRows(type) : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
     } else {
       detailHtml = '<div class="materials-empty">No link is needed. Have sides, music, or dance instructions ready to hand out at the audition.</div>';
     }
@@ -34839,33 +34833,9 @@ See you soon!
     }
   }
 
-  function allowMaterialFileDrop(event) {
-    if (!event.dataTransfer.types.includes('Files')) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    event.currentTarget.classList.add('is-drop-target');
-  }
-
-  function dropMaterialFiles(event, charId, type, slot) {
-    const row = event.currentTarget;
-    row.classList.remove('is-drop-target');
-    if (!event.dataTransfer.files.length) return;
-    event.preventDefault();
-    row.open = true;
-    uploadMatFile(charId, type, slot, row.querySelector('input[type="file"]'), event.dataTransfer.files);
-  }
-
-  let materialUploadInProgress = false;
-  async function uploadMatFile(charId, type, slot, inputEl, selectedFiles = inputEl.files) {
-    const files = Array.from(selectedFiles || []);
-    inputEl.value = '';
+  async function uploadMatFile(charId, type, slot, inputEl) {
+    const files = Array.from(inputEl.files || []);
     if (!files.length) return;
-    if (materialUploadInProgress) {
-      showToast('Wait for the current upload to finish, then try again.', true);
-      return;
-    }
-    materialUploadInProgress = true;
-    const savedRows = [];
     const btn = inputEl.previousElementSibling;
     const originalBtnText = btn?.textContent || 'Upload';
     if (btn) { btn.disabled = true; btn.textContent = files.length > 1 ? `Uploading ${files.length}...` : 'Uploading...'; }
@@ -34876,9 +34846,10 @@ See you soon!
       if (!slotMeta) throw new Error('Unknown material slot: ' + slot);
       const materialsFolder = await ensureProductionFolder('Materials', '#7FAF8B');
       if (!materialsFolder?.id) throw new Error('Could not find or create the Materials folder.');
+      const savedRows = [];
       for (const file of files) {
         const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').replace(/-+/g, '-');
-        const path = `${prodId}/${materialsFolder.id}/${crypto.randomUUID()}_${type}_${slot}_${charId}_${safeName}`;
+        const path = `${prodId}/${materialsFolder.id}/${Date.now()}_${type}_${slot}_${charId}_${safeName}`;
         const { error: upErr } = await sb.storage.from('production-files').upload(path, file, {
           upsert: false,
           contentType: file.type || 'application/octet-stream'
@@ -34899,16 +34870,13 @@ See you soon!
         };
         uploadPhase = 'file record';
         const { data: savedFile, error: fileErr } = await sb.from('production_files').insert(fileRow).select().single();
-        if (fileErr) {
-          await sb.storage.from('production-files').remove([path]);
-          throw fileErr;
-        }
-        if (savedFile) {
-          savedRows.push(savedFile);
-          prodFiles.unshift(savedFile);
-          materialFilesLoadedOnce = true;
-        }
+        if (fileErr) throw fileErr;
+        if (savedFile) savedRows.push(savedFile);
       }
+      savedRows.forEach(row => {
+        if (row && !prodFiles.some(f => f.id === row.id)) prodFiles.unshift(row);
+      });
+      materialFilesLoadedOnce = true;
       const c = characters.find(x => x.id === charId);
       const shouldSetLegacy = c && !c[slotMeta.urlField] && savedRows[0];
       if (shouldSetLegacy) {
@@ -34923,16 +34891,15 @@ See you soon!
         Object.assign(c, updates);
       }
       showToast(`${files.length} file${files.length === 1 ? '' : 's'} uploaded.`);
+      renderMaterialsList();
     } catch(err) {
       const prefix = uploadPhase === 'upload' ? 'Upload failed'
         : uploadPhase === 'character' ? 'File uploaded, but character save failed'
         : 'File uploaded, but file record save failed';
-      const completed = savedRows.length ? `${savedRows.length} saved. ` : '';
-      showToast(completed + prefix + ': ' + (err.message || 'Unknown error'), true);
+      showToast(prefix + ': ' + (err.message || 'Unknown error'), true);
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = originalBtnText; }
-      materialUploadInProgress = false;
-      if (savedRows.length && document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
+      inputEl.value = '';
     }
   }
 
