@@ -31069,8 +31069,10 @@ See you soon!
         ${question.body ? `<p>${esc(question.body)}</p>` : ''}
       </div>
       <div class="aud-built-in-answer">
-        <strong>${possibleAnswers ? 'Possible answers' : 'Answer type'}</strong>
-        <p>${possibleAnswers ? possibleAnswers.map(esc).join(' · ') : esc(answerType)}</p>
+        ${possibleAnswers ? `<details class="aud-answer-choices">
+          <summary>See choices (${possibleAnswers.length})</summary>
+          <ul>${possibleAnswers.map(answer => `<li>${esc(answer)}</li>`).join('')}</ul>
+        </details>` : `<p>${esc(answerType)}</p>`}
         ${key.startsWith('availability_') ? `<div class="aud-inline-dates" data-aud-availability="${key}"></div>` : ''}
       </div>
       <div class="aud-built-in-requirement">
