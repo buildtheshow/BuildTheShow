@@ -27671,9 +27671,7 @@ See you soon!
 
     function dayplannerGuide() {
       return `
-        <details class="ap-setup-dayplanner-guide"${state.plannerGuideOpen ? ' open' : ''}>
-          <summary><span class="ap-setup-dayplanner-help-icon" aria-hidden="true"></span>How to use Dayplanner</summary>
-          <div class="ap-setup-schedule-guide">
+          <div class="ap-setup-schedule-guide" id="ap-dayplanner-help-content"${state.plannerGuideOpen ? '' : ' hidden'}>
             <div class="ap-setup-schedule-guide-card">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/break-block.svg?v=a201957dfa78')"></span></div>
               <div>
@@ -27702,8 +27700,7 @@ See you soon!
                 <p>Drag a 5-minute break onto an audition column or onto the time labels to give everyone a break at once.</p>
               </div>
             </div>
-          </div>
-        </details>`;
+          </div>`;
     }
 
     function editor(record) {
@@ -28371,6 +28368,9 @@ See you soon!
                   <p>Open <button type="button" data-planner-audition-cards>Audition Cards</button> and check the date, audition hours and slot length.</p>
                 </div>`
               : scheduled.some(lane => lane.slots.length) ? dayplannerSlotNote() : ''}
+            <button type="button" class="ap-setup-dayplanner-help-toggle" aria-expanded="${state.plannerGuideOpen}" aria-controls="ap-dayplanner-help-content">
+              How to use Dayplanner<span class="ap-setup-dayplanner-help-icon" aria-hidden="true"></span>
+            </button>
             ${dayplannerGuide()}
             <aside class="ap-setup-schedule-reminder">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
@@ -28378,8 +28378,13 @@ See you soon!
             </aside>
           </div>
         </div>`;
-      const guide = heading.querySelector('.ap-setup-dayplanner-guide');
-      guide.ontoggle = () => { state.plannerGuideOpen = guide.open; };
+      const helpToggle = heading.querySelector('.ap-setup-dayplanner-help-toggle');
+      const helpContent = heading.querySelector('#ap-dayplanner-help-content');
+      helpToggle.onclick = () => {
+        state.plannerGuideOpen = !state.plannerGuideOpen;
+        helpToggle.setAttribute('aria-expanded', String(state.plannerGuideOpen));
+        helpContent.hidden = !state.plannerGuideOpen;
+      };
       host.innerHTML = `<section class="ap-setup-dayplanner-shell">
         <div class="ap-setup-editor ap-setup-schedule-builder" style="--ap-accent:#572e88">
           <div class="ap-setup-dayplanner-timeline">
