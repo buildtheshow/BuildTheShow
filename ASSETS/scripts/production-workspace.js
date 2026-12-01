@@ -35502,9 +35502,28 @@ See you soon!
   let charDisplayDraftDirty = false;
 
   function readCharDisplaySettings() {
-    return Object.fromEntries(charDisplayFields.map(field => [
-      field, document.getElementById('cd-' + field).checked,
-    ]));
+    const settings = {};
+    for (const field of charDisplayFields) {
+      const input = document.getElementById('cd-' + field);
+      if (!input.disabled) settings[field] = input.checked;
+    }
+    return settings;
+  }
+
+  function characterHasDisplayDetail(role, field) {
+    switch (field) {
+      case 'written_as':
+        return [role.pronouns, role.gender, role.written_as].some(value => String(value ?? '').trim());
+      case 'casting_eligibility':
+        return ['open', 'character_gender', 'specific'].includes(role.casting_eligibility);
+      case 'performance_disciplines':
+        return Array.isArray(role.performance_disciplines)
+          && role.performance_disciplines.some(skill => String(skill ?? '').trim());
+      case 'dancing_strength':
+        return Boolean(role.dancing_strength?.trim()) && !['None', 'Non-Dancing'].includes(role.dancing_strength);
+      default:
+        return Boolean(String(role[field] ?? '').trim());
+    }
   }
 
   function renderCharDisplayPreview(event) {
@@ -35524,7 +35543,8 @@ See you soon!
   }
 
   async function saveCharDisplaySettings() {
-    const vals = readCharDisplaySettings();
+    const draft = readCharDisplaySettings();
+    const vals = { ...auditionConfig?.char_display_fields, ...draft };
     const btn = document.getElementById('char-display-save');
     const orig = 'Save Display Settings';
     btn.disabled = true;
@@ -35542,7 +35562,7 @@ See you soon!
         auditionConfig = data;
       }
       const current = readCharDisplaySettings();
-      charDisplayDraftDirty = charDisplayFields.some(field => current[field] !== vals[field]);
+      charDisplayDraftDirty = Object.keys(current).some(field => current[field] !== draft[field]);
       showToast('Display settings saved.');
     } catch (error) {
       showToast('Could not save display settings: ' + (error.message || 'Please try again.'), true);
@@ -35558,12 +35578,19 @@ See you soon!
     const save = document.getElementById('char-display-save');
     try {
       await ensureWorkspaceData(['auditionConfig', 'characters', 'auditionSessions']);
-      if (!charDisplayDraftDirty) {
-        const vals = auditionConfig?.char_display_fields || {};
-        for (const field of charDisplayFields) {
+      const vals = auditionConfig?.char_display_fields || {};
+      const visibleRoles = characters.filter(role => role.show_on_public_page === true);
+      for (const field of charDisplayFields) {
+        const input = document.getElementById('cd-' + field);
+        const available = visibleRoles.some(role => characterHasDisplayDetail(role, field));
+        if (!available) {
+          input.checked = false;
+        } else if (!charDisplayDraftDirty || input.disabled) {
           const key = field === 'written_as' && !Object.hasOwn(vals, field) ? 'gender' : field;
-          document.getElementById('cd-' + field).checked = !Object.hasOwn(vals, key) || vals[key] === true;
+          input.checked = !Object.hasOwn(vals, key) || vals[key] === true;
         }
+        input.disabled = !available;
+        input.labels[0].title = available ? '' : 'No visible characters have this detail.';
       }
       renderCharDisplayPreview();
       if (groups.inert) save.disabled = false;
