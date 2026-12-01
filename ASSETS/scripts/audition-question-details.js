@@ -24,8 +24,8 @@
     const saved = config?.question_visibility?._details?.[key];
     const defaultRequired = selfTape && ['special_skills', 'previous_experience'].includes(key) ? false : required;
     return {
-      title: typeof saved?.title === 'string' && saved.title.trim() ? saved.title : title,
-      body: typeof saved?.body === 'string' ? saved.body : body,
+      title,
+      body,
       required: typeof saved?.required === 'boolean' ? saved.required : defaultRequired,
     };
   }
@@ -59,8 +59,7 @@
 
   function choices(config, key) {
     if (!['acting_level', 'vocal_level', 'dance_level'].includes(key)) return null;
-    const saved = config?.question_visibility?._details?.[key]?.choices;
-    return Array.isArray(saved) && saved.length ? saved : experienceChoices;
+    return experienceChoices;
   }
 
   function customInSection(config, questions, section) {
