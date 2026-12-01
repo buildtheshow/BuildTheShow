@@ -28277,6 +28277,11 @@ See you soon!
       const heading = document.getElementById('aud-dayplanner-heading');
       if (!host || !heading) return;
       const panel = heading.closest('#aud-panel-setup');
+      const openAuditionCards = () => {
+        switchAudInner('settings');
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        panel.querySelector('.aud-inner-btn[data-inner="settings"]')?.focus({ preventScroll: true });
+      };
 
       const byDate = new Map();
       const oldHeader = host.querySelector('.ap-setup-dayplanner-sticky');
@@ -28300,7 +28305,11 @@ See you soon!
       }
       if (!byDate.size) {
         heading.replaceChildren();
-        host.innerHTML = '<div class="aud-sessions-empty">Set up an in-person or video call audition in Audition Cards to start planning your day.</div>';
+        host.innerHTML = `<div class="aud-sessions-empty ap-setup-dayplanner-empty">
+          <strong>No audition time slots yet.</strong>
+          <p>To generate time slots, go to <button type="button" data-planner-audition-cards>Audition Cards</button> and create an in-person or video call audition. Choose a booking type with time slots and add a date and audition hours.</p>
+        </div>`;
+        host.querySelector('[data-planner-audition-cards]').onclick = openAuditionCards;
         return;
       }
       const dates = [...byDate.keys()].sort((a, b) => a && b ? a.localeCompare(b) : Number(!a) - Number(!b));
@@ -28352,6 +28361,12 @@ See you soon!
             <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
               ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
             </div>
+            ${lanes.some(lane => usesTimeSlots(lane.record)) && !scheduled.some(lane => lane.slots.length)
+              ? `<div class="ap-setup-dayplanner-empty">
+                  <strong>No time slots for this day yet.</strong>
+                  <p>Open <button type="button" data-planner-audition-cards>Audition Cards</button> and check the date, audition hours and slot length.</p>
+                </div>`
+              : ''}
             ${dayplannerGuide()}
             <aside class="ap-setup-schedule-reminder">
               <div class="ap-setup-schedule-art" aria-hidden="true"><span style="--ap-schedule-art:url('/ASSETS/Images/Icons/coffee.svg')"></span></div>
@@ -28398,13 +28413,9 @@ See you soon!
         </div>
       </section>`;
       const focus = selector => panel.querySelector(selector)?.focus({ preventScroll: true });
-      const openAuditionCards = () => {
-        switchAudInner('settings');
-        window.scrollTo({ top: 0, behavior: 'instant' });
-        focus('.aud-inner-btn[data-inner="settings"]');
-      };
-      heading.querySelector('[data-planner-audition-cards]').onclick = openAuditionCards;
-      host.querySelector('[data-planner-audition-cards]').onclick = openAuditionCards;
+      for (const button of [...heading.querySelectorAll('[data-planner-audition-cards]'), ...host.querySelectorAll('[data-planner-audition-cards]')]) {
+        button.onclick = openAuditionCards;
+      }
       const timeline = host.querySelector('.ap-setup-timeline-scroll');
       const stickyHeader = host.querySelector('.ap-setup-dayplanner-sticky');
       const headerTrack = stickyHeader.querySelector('.ap-setup-timeline-header-scroll');
