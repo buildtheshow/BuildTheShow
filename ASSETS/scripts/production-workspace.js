@@ -31007,7 +31007,25 @@ See you soon!
       }).length;
       const total = enabled ? included + customQuestions.filter(question => question.enabled !== false && question.question_section === id).length : 0;
       count.textContent = `${total} ${total === 1 ? 'question' : 'questions'}`;
+      const header = document.querySelector(`[data-aud-section-required="${id}"]`);
+      if (!header) return;
+      const requirements = [...panel.querySelectorAll('[data-aud-required]')];
+      const required = requirements.filter(input => input.checked).length;
+      header.checked = requirements.length > 0 && required === requirements.length;
+      header.setAttribute('aria-label', 'Require all built-in questions in ' + BTSAuditionQuestions.sections[id]);
+      header.closest('label').querySelector('[data-aud-mixed-required]').hidden = required === 0 || header.checked;
     });
+  }
+
+  function setAuditionSectionRequired(header) {
+    const panel = document.getElementById('aud-question-panel-' + header.dataset.audSectionRequired);
+    const required = header.checked;
+    panel.querySelectorAll('[data-aud-required]').forEach(input => {
+      if (input.checked === required && input.dataset.requiredOverride) return;
+      input.checked = required;
+      input.dispatchEvent(new Event('change'));
+    });
+    updateAuditionQuestionCounts();
   }
 
   function renderStandardAuditionQuestions() {
