@@ -34753,7 +34753,14 @@ See you soon!
       </details>
       </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button></li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
     } else if (organization === 'by_role') {
-      detailHtml = characters.length ? '<p class="mat-role-sharing-note">Set shared links to “Anyone with the link can view”.</p>' + materialRows(type) : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
+      detailHtml = characters.length ? `<div class="mat-shared-guide"><details>
+        <summary>How to upload and share role-specific materials</summary>
+        <ol>
+          <li>Upload your audition sides, vocal cuts, backing tracks, or dance combination videos to Google Drive, Dropbox, OneDrive, or a similar service.</li>
+          <li>Set each file’s sharing permissions so anyone with the link can view it. Copy the sharing link and test it in a private browser window to make sure it opens without signing in.</li>
+          <li>On the role’s card below, open the matching section. Paste the URL into <strong>Shared link</strong>, give it a clear name such as “Dorothy - Side 1”, and select <strong>Add link</strong>. Repeat for each file.</li>
+        </ol>
+      </details></div>${materialRows(type)}` : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
     } else {
       detailHtml = '<div class="materials-empty">No link is needed. Have sides, music, or dance instructions ready to hand out at the audition.</div>';
     }
