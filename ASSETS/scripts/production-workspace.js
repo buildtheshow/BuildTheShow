@@ -13460,7 +13460,7 @@ See you soon!
     if (inner === 'materials') {
       showMaterialStages();
       ensureWorkspaceData(['auditionSessions']).then(() => {
-        if (!activeMaterialsType && document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
+        if (document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
       }).catch(error => console.warn('[BTS] Could not load sessions for materials', error));
     }
     if (inner === 'characters') {
@@ -34261,6 +34261,55 @@ See you soon!
     return (prodFiles || []).filter(file => Array.isArray(file.tags) && file.tags.includes(tag));
   }
 
+  const materialSessionTagPrefix = 'material-session:';
+
+  function renderMaterialAuditionPicker(fileId) {
+    if (!fileId) return '';
+    const file = prodFiles.find(item => item.id === fileId);
+    const sessions = audSessions.filter(session => session.type !== 'callback' && session.enabled);
+    if (!file || !sessions.length) return '';
+    const tags = file.tags || [];
+    const selected = sessions.filter(session => tags.includes(materialSessionTagPrefix + session.id));
+    const label = selected.length ? `Booked auditions (${selected.length})` : 'Attach to booked auditions';
+    return `<details class="mat-audition-picker">
+      <summary>${label}</summary>
+      <form data-material-auditions="${esc(fileId)}">
+        <fieldset><legend>Include this link in booking confirmations for</legend>
+          ${sessions.map(session => `<label><input type="checkbox" name="session" value="${esc(session.id)}"${selected.includes(session) ? ' checked' : ''}> ${esc(session.name || sessionTypeLabel(session.type))}${isAuditionSessionMaterialsEnabled(session.id) ? '' : ' (materials off)'}</label>`).join('')}
+        </fieldset>
+        <button type="submit" class="mat-upload-btn">Save auditions</button>
+      </form>
+    </details>`;
+  }
+
+  async function saveMaterialAuditions(event) {
+    event.preventDefault();
+    const form = event.target;
+    const file = prodFiles.find(item => item.id === form.dataset.materialAuditions);
+    if (!file) return;
+    const selected = new Set(new FormData(form).getAll('session'));
+    const editable = new Set(audSessions.filter(session => session.enabled && session.type !== 'callback').map(session => materialSessionTagPrefix + session.id));
+    const tags = (file.tags || []).filter(tag => !editable.has(tag));
+    for (const id of selected) {
+      const tag = materialSessionTagPrefix + id;
+      if (editable.has(tag)) tags.push(tag);
+    }
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const { data, error } = await sb.from('production_files').update({ tags }).eq('production_id', prodId).eq('id', file.id).select('tags').single();
+      if (error) throw error;
+      file.tags = data.tags;
+      form.closest('details').querySelector('summary').textContent = selected.size ? `Booked auditions (${selected.size})` : 'Attach to booked auditions';
+      showToast('Audition assignments saved.');
+    } catch (error) {
+      showToast('Could not save audition assignments: ' + error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function setMaterialOrganization(type, organization) {
     const wizardData = { ...(prod?.wizard_data || {}) };
     wizardData.materials_organization = { ...(wizardData.materials_organization || {}), [type]: organization };
@@ -34384,6 +34433,7 @@ See you soon!
                   <a class="mat-file-link" href="${esc(file.url)}" target="_blank" rel="noopener">View link</a>
                   <button type="button" class="mat-file-action" onclick="deleteMaterialFile('${esc(c.id)}','${esc(type)}','${esc(slot.key)}','${esc(file.id)}','${esc(file.path)}','${esc(file.url)}')">Remove</button>
                 </div>
+                ${type === 'audition' ? renderMaterialAuditionPicker(file.id) : ''}
               </div>`).join('')}</div>`
           : '';
         return `<details class="mat-slot" id="${esc(fileId)}"${openSlots.has(fileId) ? ' open' : ''}>
@@ -34769,7 +34819,7 @@ See you soon!
         </ul>
         <p><strong>A quick tip!</strong> Before ${type === 'callback' ? 'sending callback confirmations' : 'making auditions live'}, open the link in a private browser window. Check that you can open the folder and its files without signing in or requesting access.</p>
       </details>
-      </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button></li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
+      </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button>${type === 'audition' ? renderMaterialAuditionPicker(file.id) : ''}</li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
     } else if (organization === 'by_role') {
       detailHtml = characters.length ? `<div class="mat-shared-guide mat-role-guide"><details>
         <summary>How to add role materials</summary>
@@ -34846,6 +34896,7 @@ See you soon!
       ? `<div id="materials-content">${renderMaterialsContent(renderType, getMaterialsSettings())}</div>`
       : renderMaterialsChoicePrompt(renderType);
     el.innerHTML = `<div class="materials-theme materials-theme--${renderType}" role="region" aria-label="${stageLabel}">${back}${body}</div>`;
+    el.querySelectorAll('[data-material-auditions]').forEach(form => form.addEventListener('submit', saveMaterialAuditions));
     document.getElementById('materials-stage-back').addEventListener('click', () => {
       showMaterialStages();
       el.querySelector(`[data-material-stage="${renderType}"]`)?.focus();

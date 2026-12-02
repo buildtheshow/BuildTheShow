@@ -316,6 +316,7 @@ serve(async (req) => {
   let appSessionId    = firstDefinedString(body.session_id, directContext.session_id);
   let appSlotId       = firstDefinedString(body.slot_id, directContext.slot_id);
   let productionId    = productionIdRaw;
+  let storedApplication: Record<string, unknown> | null = null;
   let slotAssignments: Record<string, unknown>[] = Array.isArray(directContext.slot_assignments)
     ? directContext.slot_assignments.filter(isRecord) as Record<string, unknown>[]
     : [];
@@ -325,10 +326,11 @@ serve(async (req) => {
     try {
       const { data: app } = await sb
         .from('audition_applications')
-        .select('id,name,email,role_interest,custom_answers,session_id,slot_id,time_slot_id,slot_assignments,production_id')
+        .select('id,name,email,role_interest,custom_answers,session_id,slot_id,time_slot_id,slot_assignments,production_id,status')
         .eq('id', applicantIdRaw)
         .maybeSingle();
       if (app) {
+        storedApplication = app;
         if (app.email) performerEmail = String(app.email);
         if (app.name)  performerName  = String(app.name);
         customAnswers  = isRecord(app.custom_answers) ? app.custom_answers as Record<string, unknown> : {};
@@ -999,6 +1001,75 @@ serve(async (req) => {
   function normalizeTemplateBody(value: string): string {
     return String(value || '').trim();
   }
+
+  async function bookedAuditionMaterials(): Promise<{ html: string; text: string }> {
+    const empty = { html: '', text: '' };
+    const organizations = (prodWizardData.materials_organization || {}) as Record<string, unknown>;
+    const organization = organizations.audition;
+    if (organization === 'at_audition') return empty;
+
+    const bookedIds = new Set<string>();
+    if (bookingIdRaw) {
+      const { data: receipt, error } = await sb.from('audition_bookings')
+        .select('session_id,profile_id,user_id,custom_answers,status')
+        .eq('production_id', productionId).eq('id', bookingIdRaw).maybeSingle();
+      if (error) throw error;
+      if (!receipt || /cancel|withdraw/i.test(receipt.status || '')) return empty;
+      if (receipt.session_id) bookedIds.add(receipt.session_id);
+      const requestId = receipt.custom_answers?.__bts_booking_request_id;
+      if (requestId && receipt.profile_id && receipt.user_id) {
+        const { data: siblings, error: siblingError } = await sb.from('audition_bookings').select('session_id,status')
+          .eq('production_id', productionId).eq('profile_id', receipt.profile_id).eq('user_id', receipt.user_id)
+          .contains('custom_answers', { __bts_booking_request_id: requestId });
+        if (siblingError) throw siblingError;
+        for (const row of siblings || []) {
+          if (row.session_id && !/cancel|withdraw/i.test(row.status || '')) bookedIds.add(row.session_id);
+        }
+      }
+    } else if (storedApplication?.production_id === productionId && !/cancel|withdraw/i.test(String(storedApplication.status || ''))) {
+      if (storedApplication.session_id) bookedIds.add(String(storedApplication.session_id));
+      if (Array.isArray(storedApplication.slot_assignments)) {
+        for (const assignment of storedApplication.slot_assignments) {
+          if (isRecord(assignment) && assignment.session_id) bookedIds.add(String(assignment.session_id));
+        }
+      }
+    }
+
+    const enabled = (prodWizardData.materials_enabled || {}) as Record<string, unknown>;
+    const sessionSettings = (enabled.audition_sessions || {}) as Record<string, unknown>;
+    const bookedSessions = (allProductionSessions || []).filter(session => bookedIds.has(session.id) && session.type !== 'callback'
+      && (Object.hasOwn(sessionSettings, session.id) ? sessionSettings[session.id] !== false : enabled.audition !== false));
+    if (!bookedSessions.length) return empty;
+
+    const { data: files, error } = await sb.from('production_files').select('name,file_url,tags').eq('production_id', productionId)
+      .overlaps('tags', bookedSessions.map(session => `material-session:${session.id}`)).order('created_at');
+    if (error) throw error;
+    const sections = bookedSessions.flatMap(session => {
+      const links = new Map<string, string>();
+      for (const file of files || []) {
+        const tags: string[] = file.tags || [];
+        if (!tags.includes(`material-session:${session.id}`) || tags.includes('callback material')) continue;
+        const shared = tags.includes('shared-material:audition');
+        const byRole = tags.includes('audition material') && tags.some(tag => tag.startsWith('character:'));
+        if (!(shared && organization !== 'by_role') && !(byRole && organization !== 'folder' && organization !== 'packet')) continue;
+        try {
+          const url = new URL(file.file_url);
+          if (url.protocol === 'https:') links.set(url.href, file.name || 'View material');
+        } catch { /* Skip invalid links. */ }
+      }
+      if (!links.size) return [];
+      const name = String(session.name || 'Audition');
+      return [{
+        html: `<p><strong>${escHtml(name)}</strong><br>${Array.from(links, ([url, label]) => `<a href="${escAttr(url)}">${escHtml(label)}</a>`).join('<br>')}</p>`,
+        text: `${name}\n${Array.from(links, ([url, label]) => `${label} (${url})`).join('\n')}`,
+      }];
+    });
+    if (!sections.length) return empty;
+    return {
+      html: `<h2 style="font-size:1.1em">Audition materials</h2>${sections.map(section => section.html).join('')}`,
+      text: `\n\nAudition materials\n\n${sections.map(section => section.text).join('\n\n')}`,
+    };
+  }
   const sourceSubject = reviewedSubject || template?.subject || CATEGORY_SUBJECTS[category] || `Update from ${showName || 'Build The Show'}`;
   let sourceBody=normalizeTemplateBody(reviewedBody||template?.body||'').replace(/<p\b[^>]*>[^<]*(?:Production Code|Access code)[^<]*{{\s*(?:volunteer_passcode|team_access_code)\s*}}[^<]*<\/p>/gi,'').replace(/^.*{{\s*(?:volunteer_passcode|team_access_code)\s*}}.*$/gm,'');
   if (category === 'booking_confirmation' && auditionInstructions && !sourceBody.includes('{{audition_instructions}}')) {
@@ -1019,8 +1090,11 @@ serve(async (req) => {
   const rawHtmlSnippets = Object.entries(tokenValues)
     .filter(([token, value]) => (token.endsWith('_button}}') || rawHtmlTokens.has(token)) && value)
     .map(([, value]) => value);
-  const htmlBody      = styleFallbackLinksHtml(bodyLooksHtml ? substituteTemplate(sourceBody, true) : plainTextToHtml(templatedBody, rawHtmlSnippets));
-  const bodyText      = (bodyLooksHtml || rawHtmlSnippets.length) ? htmlToPlainText(templatedBody) : templatedBody;
+  const bookingMaterials = ['booking_confirmation', 'self_tape_booked'].includes(category)
+    ? await bookedAuditionMaterials()
+    : { html: '', text: '' };
+  const htmlBody      = styleFallbackLinksHtml(bodyLooksHtml ? substituteTemplate(sourceBody, true) : plainTextToHtml(templatedBody, rawHtmlSnippets)) + bookingMaterials.html;
+  const bodyText      = ((bodyLooksHtml || rawHtmlSnippets.length) ? htmlToPlainText(templatedBody) : templatedBody) + bookingMaterials.text;
 
   const fromName  = firstDefinedString(orgShortName, orgName, showName, 'Build The Show');
   const fromEmail = FROM_EMAIL || `noreply@buildtheshow.com`;
