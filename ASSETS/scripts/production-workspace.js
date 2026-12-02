@@ -27448,15 +27448,15 @@ See you soon!
       return `<label class="ap-setup-choice ${checked ? 'ap-setup-choice-selected' : ''}"><input type="checkbox" role="checkbox" aria-checked="${checked}" data-multi="${key}" value="${value}" ${checked ? 'checked' : ''}><span class="ap-setup-radio-mark" aria-hidden="true"></span><span>${label}</span></label>`;
     }
     function preparationMaterialChoices(record) {
-      const needed = isAuditionSessionMaterialsEnabled(record.id, record.type);
-      const choices = [['provided', 'Yes, share files'], ['own', 'No shared files']];
+      const needed = areAuditionMaterialsRequired(record.id, record.type);
+      const choices = [['provided', 'Yes, learn the provided materials'], ['own', 'No, prepare their own']];
       return `<fieldset class="ap-setup-full ap-preparation-materials" data-preparation-materials>
-        <legend>Will you share files with performers?</legend>
+        <legend>Do performers need to learn audition materials you provide?</legend>
         <div class="ap-preparation-materials-options">${choices.map(([value, label]) => `<label class="ap-setup-choice">
           <input type="radio" name="preparation-materials-${e(record.id)}" value="${value}"${(value === 'provided') === needed ? ' checked' : ''}>
           <span class="ap-setup-radio-mark" aria-hidden="true"></span><span>${label}</span>
         </label>`).join('')}</div>
-        <p class="ap-setup-field-help" data-preparation-materials-help${needed ? '' : ' hidden'}>Add your file links in the Materials tab. Performers can still prepare pieces of their own choosing.</p>
+        <p class="ap-setup-field-help" data-preparation-materials-help${needed ? '' : ' hidden'}>Add the materials for this audition in the Materials tab. The public audition card will tell performers they need to learn them.</p>
       </fieldset>`;
     }
     function parseDayTime(value) {
@@ -27806,7 +27806,7 @@ See you soon!
               </aside>`}
         </section>`;
       } else if (step === 3) body = `<fieldset><legend>What does this audition include?</legend><div class="ap-setup-grid">${activities.map(([key,label]) => multiChoice(label,'activities',key,record.activities.includes(key))).join('')}</div></fieldset>`;
-      else if (step === 4) body = `<div class="ap-setup-grid">${preparationMaterialChoices(record)}<label class="ap-setup-field ap-setup-full">What should they prepare?<textarea data-field="prep" rows="3">${e(record.prep)}</textarea></label>${record.methods.includes('self_tape') ? `<section class="ap-setup-self-tape ap-setup-full"><header><h3>Self-tape</h3><p>Give performers the filming instructions for this audition.</p></header><label class="ap-setup-field ap-setup-full"><span class="ap-setup-field-title">What should they film?</span><textarea data-field="selfTapeInstructions" rows="3" placeholder="For example: record a short song and a scene, then submit both using the link in your confirmation email.">${e(record.selfTapeInstructions || '')}</textarea></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they bring?<textarea data-field="bring" rows="2">${e(record.bring)}</textarea></label><label class="ap-setup-field">When can they leave?<select data-field="finish"><option ${record.finish==='After their appointment'?'selected':''}>After their appointment</option><option ${record.finish==='After the whole session'?'selected':''}>After the whole session</option><option ${record.finish==='When released by the team'?'selected':''}>When released by the team</option></select></label><label class="ap-setup-field ap-setup-full">Arrival instructions (sent after booking)<textarea data-field="access" rows="2" placeholder="For example: check in with our producer at the welcome desk, then wait to be called.">${e(record.access)}</textarea><span class="ap-setup-field-help">These instructions go in the booking confirmation email and do not appear on the public audition page.</span></label></div>`;
+      else if (step === 4) body = `<div class="ap-setup-grid">${preparationMaterialChoices(record)}<label class="ap-setup-field ap-setup-full" data-own-preparation${areAuditionMaterialsRequired(record.id, record.type) ? ' hidden' : ''}>What should they prepare?<textarea data-field="prep" rows="3">${e(record.prep)}</textarea></label>${record.methods.includes('self_tape') ? `<section class="ap-setup-self-tape ap-setup-full"><header><h3>Self-tape</h3><p>Give performers the filming instructions for this audition.</p></header><label class="ap-setup-field ap-setup-full"><span class="ap-setup-field-title">What should they film?</span><textarea data-field="selfTapeInstructions" rows="3" placeholder="For example: record a short song and a scene, then submit both using the link in your confirmation email.">${e(record.selfTapeInstructions || '')}</textarea></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they bring?<textarea data-field="bring" rows="2">${e(record.bring)}</textarea></label><label class="ap-setup-field">When can they leave?<select data-field="finish"><option ${record.finish==='After their appointment'?'selected':''}>After their appointment</option><option ${record.finish==='After the whole session'?'selected':''}>After the whole session</option><option ${record.finish==='When released by the team'?'selected':''}>When released by the team</option></select></label><label class="ap-setup-field ap-setup-full">Arrival instructions (sent after booking)<textarea data-field="access" rows="2" placeholder="For example: check in with our producer at the welcome desk, then wait to be called.">${e(record.access)}</textarea><span class="ap-setup-field-help">These instructions go in the booking confirmation email and do not appear on the public audition page.</span></label></div>`;
       else body = applicantView(record);
       return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${sections.map((name,index)=>name ? `<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${name}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>` : '').join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
     }
@@ -27818,7 +27818,7 @@ See you soon!
 
     function applicantAuditionPreview(record) {
       const attendance = record.type === 'callback' || record.audience === 'invited' ? 'Your team will send you an invitation with booking details.' : (modes.find(mode => mode[0] === record.mode)?.[2] || modes.find(mode => mode[0] === 'assigned')[2]);
-      return `<article class="ap-setup-applicant" style="--ap-accent:${colour(record)}"><header><b>${e(prod?.name || 'Production')}</b><h2>${e(record.name)}</h2><span>${e(record.audience === 'invited' || record.type === 'callback' ? 'People we invite' : 'Anyone who meets the requirements')}</span></header><div><h3>Taking part</h3><p>${e(record.methods.map(key=>({in_person:'In person',video_call:'Live video call',self_tape:'Self-tape'})[key]).join(' · '))}</p><p>${e(record.activities.map(key=>activities.find(item=>item[0]===key)?.[1]||key).join(' · '))}</p>${record.methods.length===1&&record.methods[0]==='self_tape'?`<section><h3>Submission deadline</h3><p>${e(record.deadline ? BTSFormatDateTime(new Date(record.deadline), { dateStyle: 'long' }) : 'To be confirmed')}</p></section>`:`<section><h3>Dates & locations</h3>${ensureDays(record).map(day=>`<div class="ap-setup-app-day"><strong>${e(niceDate(day.date))} · ${e(niceTimeRange(day.start, day.end))}</strong>${record.methods.includes('in_person')?`<p>${e(day.venue?.name||'Venue to be confirmed')}${day.room?' · '+e(day.room):''}</p><p>${e(day.venue?.address||'Full address to be added')}</p>${day.venue?.address?`<a href="${mapLink(day.venue)}" target="_blank" rel="noopener noreferrer">Open in maps ↗</a>`:''}${day.locationNotes?`<p>${e(day.locationNotes)}</p>`:''}`:''}${record.methods.includes('video_call')?`<p>${e(day.videoInstructions||'Joining details will be sent with your booking confirmation.')}</p>`:''}</div>`).join('')}</section><section><h3>Booking & arrival</h3><p>${e(attendance)}</p>${record.mode==='appointment'?`<p>Appointments last ${e(record.slot)} minutes.`:''}<p>${e(record.finish)}.</p></section>`}<section><h3>What to prepare</h3><p>${e(record.prep||'No preparation needed.')}</p></section>${record.methods.includes('self_tape') ? `<section><h3>Self-tape</h3>${record.selfTapeInstructions ? `<p>${e(record.selfTapeInstructions)}</p>` : '<p>Filming instructions to be confirmed.</p>'}${record.methods.length > 1 ? `<p>Submit by ${e(record.deadline ? BTSFormatDateTime(new Date(record.deadline), { dateStyle: 'long' }) : 'the deadline to be confirmed')}.</p>` : ''}</section>` : ''}${record.bring?`<section><h3>What to bring</h3><p>${e(record.bring)}</p></section>`:''}</div></article>`;
+      return `<article class="ap-setup-applicant" style="--ap-accent:${colour(record)}"><header><b>${e(prod?.name || 'Production')}</b><h2>${e(record.name)}</h2><span>${e(record.audience === 'invited' || record.type === 'callback' ? 'People we invite' : 'Anyone who meets the requirements')}</span></header><div><h3>Taking part</h3><p>${e(record.methods.map(key=>({in_person:'In person',video_call:'Live video call',self_tape:'Self-tape'})[key]).join(' · '))}</p><p>${e(record.activities.map(key=>activities.find(item=>item[0]===key)?.[1]||key).join(' · '))}</p>${record.methods.length===1&&record.methods[0]==='self_tape'?`<section><h3>Submission deadline</h3><p>${e(record.deadline ? BTSFormatDateTime(new Date(record.deadline), { dateStyle: 'long' }) : 'To be confirmed')}</p></section>`:`<section><h3>Dates & locations</h3>${ensureDays(record).map(day=>`<div class="ap-setup-app-day"><strong>${e(niceDate(day.date))} · ${e(niceTimeRange(day.start, day.end))}</strong>${record.methods.includes('in_person')?`<p>${e(day.venue?.name||'Venue to be confirmed')}${day.room?' · '+e(day.room):''}</p><p>${e(day.venue?.address||'Full address to be added')}</p>${day.venue?.address?`<a href="${mapLink(day.venue)}" target="_blank" rel="noopener noreferrer">Open in maps ↗</a>`:''}${day.locationNotes?`<p>${e(day.locationNotes)}</p>`:''}`:''}${record.methods.includes('video_call')?`<p>${e(day.videoInstructions||'Joining details will be sent with your booking confirmation.')}</p>`:''}</div>`).join('')}</section><section><h3>Booking & arrival</h3><p>${e(attendance)}</p>${record.mode==='appointment'?`<p>Appointments last ${e(record.slot)} minutes.`:''}<p>${e(record.finish)}.</p></section>`}<section><h3>What to prepare</h3><p>${e(areAuditionMaterialsRequired(record.id, record.type) ? 'Learn the materials provided for this audition.' : record.prep || 'No preparation needed.')}</p></section>${record.methods.includes('self_tape') ? `<section><h3>Self-tape</h3>${record.selfTapeInstructions ? `<p>${e(record.selfTapeInstructions)}</p>` : '<p>Filming instructions to be confirmed.</p>'}${record.methods.length > 1 ? `<p>Submit by ${e(record.deadline ? BTSFormatDateTime(new Date(record.deadline), { dateStyle: 'long' }) : 'the deadline to be confirmed')}.</p>` : ''}</section>` : ''}${record.bring?`<section><h3>What to bring</h3><p>${e(record.bring)}</p></section>`:''}</div></article>`;
     }
 
     function applicantSchedulePreview(record) {
@@ -29292,12 +29292,13 @@ See you soon!
         const choices = [...group.querySelectorAll('input')];
         group.addEventListener('change', async event => {
           const enabled = event.target.value === 'provided';
-          const previouslyEnabled = isAuditionSessionMaterialsEnabled(record.id, record.type);
+          const previouslyEnabled = areAuditionMaterialsRequired(record.id, record.type);
           group.disabled = true;
           const saved = await toggleAuditionSessionMaterials(record.id, enabled);
           const materialsNeeded = saved ? enabled : previouslyEnabled;
           choices.forEach(input => { input.checked = (input.value === 'provided') === materialsNeeded; });
           group.querySelector('[data-preparation-materials-help]').hidden = !materialsNeeded;
+          group.parentElement.querySelector('[data-own-preparation]').hidden = materialsNeeded;
           group.disabled = false;
           if (group.isConnected && document.activeElement === document.body) {
             choices.find(input => input.checked)?.focus({ preventScroll: true });
@@ -34259,6 +34260,13 @@ See you soon!
     return Object.hasOwn(perSession, sessionId) ? perSession[sessionId] !== false : saved[type] !== false;
   }
 
+  function areAuditionMaterialsRequired(sessionId, type = 'audition') {
+    const settings = prod?.wizard_data?.materials_enabled || {};
+    const perSession = settings.audition_sessions || {};
+    return Object.hasOwn(perSession, sessionId) ? perSession[sessionId] === true
+      : settings[type === 'callback' ? 'callback' : 'audition'] === true;
+  }
+
   let materialToggleSave = Promise.resolve();
 
   function toggleAuditionSessionMaterials(sessionId, checked) {
@@ -34921,7 +34929,7 @@ See you soon!
         const style = _audSetupController?.types.find(type => type.value === item.type);
         const name = item.name || style?.label || 'Audition';
         const type = item.type === 'callback' ? 'callback' : 'audition';
-        const needed = isAuditionSessionMaterialsEnabled(item.id, type);
+        const needed = areAuditionMaterialsRequired(item.id, type);
         return `<article class="mat-session-tile" data-audition-type="${esc(item.type || 'audition')}" style="--mat-session-colour:${style?.colour || '#476aaa'}">
           <h3><img src="/ASSETS/Images/Icons/${style?.icon || 'Auditions.svg'}" alt="">${esc(name)}</h3>
           <label class="mat-session-switch">Materials needed<input type="checkbox" role="switch" data-mat-needed="${esc(item.id)}" aria-label="Materials needed for ${esc(name)}"${needed ? ' checked' : ''}><span aria-hidden="true"></span></label>

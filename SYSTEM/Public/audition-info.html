@@ -2688,12 +2688,22 @@
     /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
        4 + 5. AUDITION SESSION INFO CARDS
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+    function publicAuditionPreparation(session, wizardData, globalPrepareText) {
+      const settings = wizardData?.materials_enabled || {};
+      const perSession = settings.audition_sessions || {};
+      const explicit = Object.hasOwn(perSession, session.id);
+      const stage = session.type === 'callback' ? 'callback' : 'audition';
+      const required = explicit ? perSession[session.id] === true : settings[stage] === true;
+      if (required) return `You must learn the materials provided for this ${stage}.`;
+      const instructions = String(session.prepare_text || wizardData?.audition_session_prepare?.[session.id] || '').trim();
+      return instructions || (explicit ? '' : globalPrepareText);
+    }
+
     function buildAuditionCards(sessions, slotsBySession, prod, audConfig, userBooking, venueMap, venueLabel) {
       if (!sessions || !sessions.length) return '';
 
       const isOpen = canAcceptPublicBookings(prod, audConfig);
       const sessionAccessMap = prod?.wizard_data?.audition_session_access || {};
-      const sessionPrepareMap = prod?.wizard_data?.audition_session_prepare || {};
 
       const TYPE_LABELS  = { audition: 'General Audition', dance_call: 'Dance Call', callback: 'Callback', other: 'Another audition' };
       const TYPE_COLORS  = { audition: '#476aaa', dance_call: '#dd8233', callback: '#769e7b', other: '#d1523d' };
@@ -2949,7 +2959,7 @@
           const timeRanges = inferSessionTimeRanges(session, slots);
           const slotLength = inferSlotLength(session, slots);
           const maxPerSlot = blockValues.maxCapacity || session.capacity_per_slot || slots.find(s => Number(s.capacity) > 0)?.capacity || '';
-          const prepareText = String(sessionPrepareMap?.[session.id] || '').trim() || globalPrepareText;
+          const prepareText = publicAuditionPreparation(session, prod?.wizard_data, globalPrepareText);
           const hasSlots = Array.isArray(slots) && slots.length > 0;
           const auditionKind = (() => {
             const groupSizeLabel = (Number(maxPerSlot) || 1) > 1 ? 'Group Audition' : 'Individual Audition';
