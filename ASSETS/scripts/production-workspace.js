@@ -13440,6 +13440,40 @@ See you soon!
   renderAuditionHeaderFrame(tab);
 }
 
+  function openAuditionPlanningTab(tab) {
+    switchAudInner(tab);
+    document.querySelector(`#aud-panel-setup .aud-inner-btn[data-inner="${tab}"]`)?.focus();
+  }
+
+  async function downloadAuditionPlanningWorkbook(button, fillable) {
+    const status = document.getElementById('aud-workbook-status');
+    button.disabled = true;
+    status.hidden = false;
+    status.textContent = 'Preparing your workbook…';
+    try {
+      const { saveAuditionPlanningWorkbook } = await import('/ASSETS/scripts/audition-planning-workbook.js?v=20261202');
+      const topics = [...document.querySelectorAll('.aud-hello-topic')].map(topic => ({
+        title: topic.querySelector('summary strong').textContent,
+        label: topic.querySelector('summary small').textContent,
+        description: topic.querySelector('.aud-hello-topic-body p').textContent,
+        questions: [...topic.querySelectorAll('li')].map(question => question.textContent)
+      }));
+      await saveAuditionPlanningWorkbook({
+        production: prod?.title || prod?.name || 'Your production',
+        organisation: orgName || prod?.org_name || 'Your organisation',
+        artworkUrl: prod?.poster_url,
+        topics,
+        fillable
+      });
+      status.textContent = 'Workbook ready.';
+    } catch (error) {
+      console.warn('[BTS] Workbook download failed', error);
+      status.textContent = 'Could not download the workbook. Please try again.';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   function switchAudInner(inner) {
     saveWorkspaceNavState({ auditionSetupInnerTab: inner });
     ensureAudStatusBar()?.update({ showFormPreview: inner === 'questions' });
