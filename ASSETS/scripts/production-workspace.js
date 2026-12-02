@@ -13458,8 +13458,10 @@ See you soon!
     const changeSetupButton = document.getElementById('materials-change-setup');
     if (changeSetupButton) changeSetupButton.style.display = 'none';
     if (inner === 'materials') {
-      materialsEntryChoiceConfirmed = false;
-      renderMaterialsList();
+      showMaterialStages();
+      ensureWorkspaceData(['auditionSessions']).then(() => {
+        if (!activeMaterialsType && document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
+      }).catch(error => console.warn('[BTS] Could not load sessions for materials', error));
     }
     if (inner === 'characters') {
       const list = document.getElementById('characters-list');
@@ -33029,6 +33031,13 @@ See you soon!
     );
     const blocks = [];
     if (session?.prepare_text) blocks.push(String(session.prepare_text));
+    if (getMaterialOrganization('callback') === 'folder') {
+      sharedMaterialFiles('callback').forEach(file => {
+        if (file.file_url) blocks.push(`<a href="${esc(file.file_url)}">${esc(file.name || 'Callback materials folder')}</a>`);
+      });
+      return blocks.join('<br><br>');
+    }
+    if (getMaterialOrganization('callback') === 'at_audition') return blocks.join('<br><br>');
     matchedCharacters.forEach(char => {
       const bits = [];
       if (char.callback_material) bits.push(String(char.callback_material));
@@ -33156,8 +33165,12 @@ See you soon!
     const callbackTimeRange = joinCallbackLabels(normalized.map(callbackSelectionTimeRange));
     const callbackVenue = joinCallbackLabels(normalized.map(item => item?.session?.location || prod?.venue || ''));
     const callbackSchedule = buildCallbackScheduleHtml(normalized);
+    if (!materialFilesLoadedOnce) await ensureMaterialFilesLoaded();
     const callbackMaterials = buildCallbackMaterialsForRoles(roleNames, primary.session || null);
-    const callbackMaterialsLink = typeof callbackSidesPublicLink === 'function' ? callbackSidesPublicLink() : '';
+    const callbackOrganization = getMaterialOrganization('callback');
+    const callbackMaterialsLink = callbackOrganization === 'folder'
+      ? sharedMaterialFiles('callback').find(file => file.file_url)?.file_url || ''
+      : callbackOrganization === 'at_audition' ? '' : callbackSidesPublicLink();
     const contactName = firstNameOnly(applicantContactName(app)) || firstNameOnly(app.name) || app.name || '';
     const secondaryContact = applicantSecondaryContact(app);
     return {
@@ -34117,7 +34130,8 @@ See you soon!
   }
 
   function materialTypesForProduction() {
-    return ['audition'];
+    return audSessions.some(session => session.type === 'callback' && session.enabled)
+      ? ['audition', 'callback'] : ['audition'];
   }
 
   function hasMaterialForType(type) {
@@ -34131,9 +34145,12 @@ See you soon!
   function materialFileBelongsToSlot(file, charId, type, slot) {
     if (!file || !charId || !type || !slot) return false;
     const tags = Array.isArray(file.tags) ? file.tags.map(tag => String(tag || '').toLowerCase()) : [];
-    if (tags.includes(`character:${String(charId).toLowerCase()}`) && tags.includes(String(slot).toLowerCase())) return true;
     const path = String(file.file_path || file.path || '');
-    return path.includes(`_${type}_${slot}_${charId}_`);
+    if (path.includes(`_${type}_${slot}_${charId}_`)) return true;
+    if (!tags.includes(`character:${String(charId).toLowerCase()}`) || !tags.includes(String(slot).toLowerCase())) return false;
+    const isCallback = tags.includes('callback material') || /^callback(?:_|$)/.test(file.document_type || '')
+      || path.includes(`_callback_${slot}_${charId}_`);
+    return type === 'callback' ? isCallback : !isCallback;
   }
 
   function materialFileMatchesPotSlot(file, type, slot) {
@@ -34250,7 +34267,7 @@ See you soon!
     const { error } = await sb.from('productions').update({ wizard_data: wizardData }).eq('id', prodId);
     if (error) { showToast('Could not save materials setup: ' + error.message, true); return; }
     prod.wizard_data = wizardData;
-    materialsEntryChoiceConfirmed = true;
+    if (activeMaterialsType === type) materialsEntryChoiceConfirmed = true;
     renderMaterialsList();
   }
 
@@ -34293,7 +34310,7 @@ See you soon!
     renderMaterialsList();
   }
 
-  let activeMaterialsType = 'audition';
+  let activeMaterialsType = null;
   let materialsEntryChoiceConfirmed = false;
   let materialFilesLoadPromise = null;
   let materialFilesLoadedOnce = false;
@@ -34330,20 +34347,19 @@ See you soon!
       typesField: `${p}_material_types`,
       placeholder: p === 'callback' ? 'Callback notes or additional instructions' : 'Additional notes or instructions',
       slots: [
-        { key: 'side',    label: 'Audition sides',    urlField: `${p}_side_url`,    pathField: `${p}_side_path`,    nameField: `${p}_side_name`,    notesField: `${p}_side_notes`,    placeholder: 'e.g. Scene 3, pages 12–14'           },
+        { key: 'side',    label: p === 'callback' ? 'Callback sides' : 'Audition sides', urlField: `${p}_side_url`, pathField: `${p}_side_path`, nameField: `${p}_side_name`, notesField: `${p}_side_notes`, placeholder: 'e.g. Scene 3, pages 12–14' },
         { key: 'songcut', label: 'Vocal cuts & music', urlField: `${p}_songcut_url`, pathField: `${p}_songcut_path`, nameField: `${p}_songcut_name`, notesField: `${p}_songcut_notes`, placeholder: 'Sheet music, lyrics, or accompaniment track'  },
         { key: 'other',   label: 'Dance combination / other',   urlField: `${p}_other_url`,   pathField: `${p}_other_path`,   nameField: `${p}_other_name`,   notesField: `${p}_other_notes`,   placeholder: 'Dance combination video or other prep instructions' },
       ],
     };
   }
 
-  let materialsRenderFrame = null;
   function switchMaterialsType(type) {
-    const nextType = materialPrefixForType(type);
-    if (activeMaterialsType === nextType) return;
-    activeMaterialsType = nextType;
-    materialsEntryChoiceConfirmed = Boolean(prod?.wizard_data?.materials_organization?.[nextType]);
-    renderMaterialsList({ deferRows: true });
+    if (!materialTypesForProduction().includes(type)) return;
+    activeMaterialsType = type;
+    materialsEntryChoiceConfirmed = Boolean(prod?.wizard_data?.materials_organization?.[type]);
+    renderMaterialsList();
+    document.getElementById('materials-stage-back')?.focus();
   }
 
   function materialDisabledMessage(type) {
@@ -34687,21 +34703,23 @@ See you soon!
 
   function renderMaterialsContent(type, settings) {
     const organization = getMaterialOrganization(type);
+    const stage = type === 'callback' ? 'callback' : 'audition';
+    const folderName = type === 'callback' ? 'Callback Materials' : 'Audition Materials';
     const presentations = {
       folder: {
-        title: 'Shared audition materials folder',
-        description: 'Give your performers everything they need to prepare for their audition.',
+        title: `Shared ${stage} materials folder`,
+        description: `Give your performers everything they need to prepare for their ${stage}.`,
         icon: 'Materials-shared-folder.svg?v=20261127-outline',
         color: '#572e88'
       },
       by_role: {
         title: 'Role-specific sides or music',
-        description: 'Best for smaller productions with just a few roles that need different materials. For larger casts, a shared audition materials folder is quicker to set up.',
+        description: `Best for smaller productions with just a few roles that need different materials. For larger casts, a shared ${stage} materials folder is quicker to set up.`,
         icon: 'Materials-Role-specific.svg?v=20261127-outline',
         color: '#476aaa'
       },
       at_audition: {
-        title: 'Provided at the audition',
+        title: `Provided at the ${stage}`,
         description: 'No advance link is needed. Have sides, music, or dance instructions ready to hand out at the audition.',
         icon: 'Materials-provided-at-audition.svg?v=20261127-outline',
         color: '#dd8233'
@@ -34709,10 +34727,10 @@ See you soon!
     };
     const setup = presentations[organization] || presentations.folder;
     let detailHtml = '';
-    if (!settings[type]) {
+    if (type === 'audition' && !settings[type]) {
       detailHtml = `<div class="materials-empty">${esc(materialDisabledMessage(type))} Turn them on in each audition’s Preparation section when you are ready.</div>`;
     } else if (organization === 'folder') {
-      const formatLabel = 'Shared audition materials folder';
+      const formatLabel = presentations.folder.title;
       const files = sharedMaterialFiles(type);
       const ids = `mat-shared-${type}`;
       const choreographyVideo = ['Everyone - Choreography video.mp4'];
@@ -34728,18 +34746,18 @@ See you soon!
       ];
       detailHtml = `<div class="mat-shared-guide"><details>
         <summary>How to organise and share your folder</summary>
-        <p>Upload your materials to Google Drive, Dropbox, OneDrive, or a similar service. Then copy the link to the main <strong>Audition Materials</strong> folder and add it below.</p>
+        <p>Upload your materials to Google Drive, Dropbox, OneDrive, or a similar service. Then copy the link to the main <strong>${folderName}</strong> folder and add it below.</p>
         <h4>Two ways we recommend to organise your folder</h4>
         <div class="mat-folder-examples">
           <section class="mat-folder-example">
             <h5>Group files by character</h5>
             <p>Create a folder for each character’s audition sides, vocal cuts, and backing tracks. Keep files for everyone in the main folder.</p>
-            ${renderMaterialFolderTree([['Audition Materials', byCharacter]])}
+            ${renderMaterialFolderTree([[folderName, byCharacter]])}
           </section>
           <section class="mat-folder-example">
             <h5>Group files by material type</h5>
             <p>Put all acting sides in one SIDES folder. Start each file name with the character’s name and include the side number.</p>
-            ${renderMaterialFolderTree([['Audition Materials', byMaterialType]])}
+            ${renderMaterialFolderTree([[folderName, byMaterialType]])}
           </section>
         </div>
         <h4>Before sharing your link</h4>
@@ -34749,7 +34767,7 @@ See you soon!
           <li>Use clear file names so performers know what to prepare.</li>
           <li>Only share materials you have permission to distribute.</li>
         </ul>
-        <p><strong>A quick tip!</strong> Before making auditions live, open the link in a private browser window. Check that you can open the folder and its files without signing in or requesting access.</p>
+        <p><strong>A quick tip!</strong> Before ${type === 'callback' ? 'sending callback confirmations' : 'making auditions live'}, open the link in a private browser window. Check that you can open the folder and its files without signing in or requesting access.</p>
       </details>
       </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button></li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
     } else if (organization === 'by_role') {
@@ -34762,7 +34780,7 @@ See you soon!
         </ol>
       </details></div>${materialRows(type)}` : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
     } else {
-      detailHtml = '<div class="materials-empty">No link is needed. Have sides, music, or dance instructions ready to hand out at the audition.</div>';
+      detailHtml = `<div class="materials-empty">No link is needed. Have sides, music, or dance instructions ready to hand out at the ${stage}.</div>`;
     }
     return `<section class="mat-setup-page" aria-label="${esc(setup.title)}">
       <div class="mat-setup-content"><section class="mat-detail-card" style="--mat-detail-accent:${setup.color};">
@@ -34777,11 +34795,18 @@ See you soon!
     renderMaterialsList();
   }
 
+  function showMaterialStages() {
+    activeMaterialsType = null;
+    materialsEntryChoiceConfirmed = false;
+    renderMaterialsList();
+  }
+
   function renderMaterialsChoicePrompt(type) {
+    const stage = type === 'callback' ? 'callback' : 'audition';
     const choices = [
-      ['folder', 'Shared audition materials folder', 'One folder with sides, vocal cuts or music, and dance materials.'],
-      ['by_role', 'Role-specific sides or music', 'Best for smaller productions with just a few roles that need different materials. For larger casts, a shared audition materials folder is quicker to set up.'],
-      ['at_audition', 'Provided at the audition', 'No advance link; sides or other materials are provided in the room.'],
+      ['folder', `Shared ${stage} materials folder`, 'One folder with sides, vocal cuts or music, and dance materials.'],
+      ['by_role', 'Role-specific sides or music', `Best for smaller productions with just a few roles that need different materials. For larger casts, a shared ${stage} materials folder is quicker to set up.`],
+      ['at_audition', `Provided at the ${stage}`, 'Hand out sides or other materials in the room.'],
     ];
     const icons = {
       folder: 'Materials-shared-folder.svg?v=20261127-outline',
@@ -34789,42 +34814,48 @@ See you soon!
       at_audition: 'Materials-provided-at-audition.svg?v=20261127-outline',
     };
     const options = choices.map(([value, title, copy]) => `<button type="button" class="mat-org-choice" data-material-choice="${value}" aria-label="Choose ${esc(title)}"><span class="mat-org-choice-icon" aria-hidden="true"><img src="/ASSETS/Images/Icons/${icons[value]}" alt=""></span><span class="mat-org-choice-copy"><strong>${esc(title)}</strong><small>${esc(copy)}</small></span></button>`).join('');
-    return `<section class="mat-entry-prompt" aria-label="Choose how to share audition materials"><div class="mat-organization-options">${options}</div></section>`;
+    return `<section class="mat-entry-prompt" aria-label="Choose how to share ${stage} materials"><div class="mat-organization-options">${options}</div></section>`;
   }
 
-  function renderMaterialsList(options = {}) {
+  function renderMaterialsList() {
     const el = document.getElementById('materials-character-list');
     if (!el) return;
     if (!materialFilesLoadedOnce && !materialFilesLoadPromise) {
       ensureMaterialFilesLoaded().then(() => {
-        if (document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList(options);
+        if (document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
       });
     }
 
     const materialTypes = materialTypesForProduction();
-    if (!materialTypes.includes(activeMaterialsType)) activeMaterialsType = materialTypes[0] || 'audition';
-    const settings = getMaterialsSettings();
+    if (!materialTypes.includes(activeMaterialsType)) activeMaterialsType = null;
     const renderType = activeMaterialsType;
     const changeSetupButton = document.getElementById('materials-change-setup');
-    if (changeSetupButton) changeSetupButton.style.display = materialsEntryChoiceConfirmed && document.getElementById('aud-inner-materials')?.style.display !== 'none' ? '' : 'none';
+    if (changeSetupButton) changeSetupButton.style.display = renderType && materialsEntryChoiceConfirmed && document.getElementById('aud-inner-materials')?.style.display !== 'none' ? '' : 'none';
+    if (!renderType) {
+      const options = materialTypes.map(type => `<button type="button" class="mat-org-choice" data-material-stage="${type}"><span class="mat-org-choice-icon" aria-hidden="true"><img src="/ASSETS/Images/Icons/Materials-shared-folder.svg?v=20261127-outline" alt=""></span><span class="mat-org-choice-copy"><strong>${type === 'callback' ? 'Callback materials' : 'Audition materials'}</strong></span></button>`).join('');
+      el.innerHTML = `<section class="mat-entry-prompt" aria-label="Choose which materials to set up"><div class="mat-organization-options mat-stage-options">${options}</div></section>`;
+      el.querySelectorAll('[data-material-stage]').forEach(tile => {
+        tile.addEventListener('click', () => switchMaterialsType(tile.dataset.materialStage));
+      });
+      return;
+    }
+
+    const back = '<div class="mat-entry-prompt"><button class="mat-nav-change-setup" id="materials-stage-back" type="button">← All materials</button></div>';
+    const stageLabel = renderType === 'callback' ? 'Callback materials' : 'Audition materials';
+    const body = materialsEntryChoiceConfirmed
+      ? `<div id="materials-content">${renderMaterialsContent(renderType, getMaterialsSettings())}</div>`
+      : renderMaterialsChoicePrompt(renderType);
+    el.innerHTML = `<div class="materials-theme materials-theme--${renderType}" role="region" aria-label="${stageLabel}">${back}${body}</div>`;
+    document.getElementById('materials-stage-back').addEventListener('click', () => {
+      showMaterialStages();
+      el.querySelector(`[data-material-stage="${renderType}"]`)?.focus();
+    });
     if (!materialsEntryChoiceConfirmed) {
-      el.innerHTML = `<div class="materials-theme materials-theme--${renderType}">${renderMaterialsChoicePrompt(renderType)}</div>`;
       el.querySelectorAll('[data-material-choice]').forEach(tile => {
         tile.addEventListener('click', () => setMaterialOrganization(renderType, tile.dataset.materialChoice));
       });
       requestAnimationFrame(() => requestAnimationFrame(() => { try { fitBrandTileTitles(el); } catch (_) {} }));
-      return;
     }
-    el.innerHTML = `<div class="materials-theme materials-theme--${renderType}"><div id="materials-content">${options.deferRows ? '<div class="materials-loading">Loading materials...</div>' : renderMaterialsContent(renderType, settings)}</div></div>`;
-    if (!options.deferRows) return;
-
-    if (materialsRenderFrame) cancelAnimationFrame(materialsRenderFrame);
-    materialsRenderFrame = requestAnimationFrame(() => {
-      const content = document.getElementById('materials-content');
-      if (!content || activeMaterialsType !== renderType) return;
-      content.innerHTML = renderMaterialsContent(renderType, settings);
-      materialsRenderFrame = null;
-    });
   }
 
   async function addExternalMaterialLink(charId, type, slot, urlInputId, nameInputId) {
