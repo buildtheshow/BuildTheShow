@@ -34678,6 +34678,13 @@ See you soon!
     document.body.appendChild(frame);
   }
 
+  function renderMaterialFolderTree(entries) {
+    return `<ul class="mat-folder-tree" role="list">${entries.map(([name, children]) => {
+      const icon = children ? 'Materials-shared-folder.svg?v=20261127-outline' : 'Files.svg';
+      return `<li><span class="mat-folder-node"${children ? ' data-folder' : ''}><img src="/ASSETS/Images/Icons/${icon}" alt=""><span>${esc(name)}</span></span>${children ? renderMaterialFolderTree(children) : ''}</li>`;
+    }).join('')}</ul>`;
+  }
+
   function renderMaterialsContent(type, settings) {
     const organization = getMaterialOrganization(type);
     const presentations = {
@@ -34708,16 +34715,30 @@ See you soon!
       const formatLabel = 'Shared audition materials folder';
       const files = sharedMaterialFiles(type);
       const ids = `mat-shared-${type}`;
+      const byActivity = [
+        ['Acting', [['Alex - Audition sides.pdf'], ['Sam - Audition sides.pdf']]],
+        ['Singing', [['Alex - Vocal cut.pdf'], ['Sam - Backing track.mp3']]],
+        ['Dance/Movement', [['Everyone - Choreography video.mp4']]],
+      ];
+      const withCharacterFolders = [
+        ['Acting', [['Alex', [['Audition sides.pdf']]], ['Sam', [['Audition sides.pdf']]]]],
+        ['Singing', [['Alex', [['Vocal cut.pdf']]], ['Sam', [['Backing track.mp3']]]]],
+        byActivity[2],
+      ];
       detailHtml = `<div class="mat-shared-guide">
-        <p>Put your audition materials in a shared folder on Google Drive, Dropbox, OneDrive, or a similar service. Copy the folder link and add it below.</p>
-        <p><strong>Organise materials into subfolders</strong> so performers can find what they need.</p>
-        <div class="mat-folder-example">
-          <strong>Audition Materials</strong>
-          <ul>
-            <li><strong>Acting</strong><span>Script excerpts (sides), monologues, and acting instructions.</span></li>
-            <li><strong>Singing</strong><span>Sheet music, vocal cuts, backing tracks, and practice recordings.</span></li>
-            <li><strong>Dance/Movement</strong><span>Choreography videos, practice music, and movement instructions.</span></li>
-          </ul>
+        <p>Upload your materials to Google Drive, Dropbox, OneDrive, or a similar service. Then copy the link to the main <strong>Audition Materials</strong> folder and add it below.</p>
+        <h4>Two ways to organise your folder</h4>
+        <div class="mat-folder-examples">
+          <section class="mat-folder-example">
+            <h5>Label files by character</h5>
+            <p>Put files straight into each activity folder. Start each file name with the character’s name, then say what the file is.</p>
+            ${renderMaterialFolderTree([['Audition Materials', byActivity]])}
+          </section>
+          <section class="mat-folder-example">
+            <h5>Add character subfolders</h5>
+            <p>Inside each activity folder, give each character a folder for their files. Leave files for everyone in the activity folder.</p>
+            ${renderMaterialFolderTree([['Audition Materials', withCharacterFolders]])}
+          </section>
         </div>
         <h4>Before sharing your link</h4>
         <ul>
