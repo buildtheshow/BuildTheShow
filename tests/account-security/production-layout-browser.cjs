@@ -153,7 +153,10 @@ async function check() {
           const sharedAge = page.locator('#pi-production-fields #ps-age-min');
           await sharedAge.evaluate(field => { field.value = '12'; });
           assert.equal(await page.locator('#pi-production-locations #ps-locations-field').count(), 1);
+          const auditionLocation = page.locator('#ps-aud-location-field');
+          assert.equal(await auditionLocation.evaluate(node => getComputedStyle(node).display), 'none');
           await page.evaluate(() => window.mountPublicPageProductionDetails(false));
+          assert.notEqual(await auditionLocation.evaluate(node => getComputedStyle(node).display), 'none');
           assert.equal(await page.locator('#ps-age-home #ps-age-min').inputValue(), '12');
           assert.equal(await page.locator('#ps-locations-home #ps-locations-field').count(), 1);
           const badge = page.locator('#audition-status-strip');
