@@ -34726,7 +34726,8 @@ See you soon!
         ['MUSIC', [['Dorothy - Vocal cut.pdf'], ['Scarecrow - Backing track.mp3']]],
         ['Dance/Movement', [choreographyVideo]],
       ];
-      detailHtml = `<div class="mat-shared-guide">
+      detailHtml = `<div class="mat-shared-guide"><details>
+        <summary>How to organise and share your folder</summary>
         <p>Upload your materials to Google Drive, Dropbox, OneDrive, or a similar service. Then copy the link to the main <strong>Audition Materials</strong> folder and add it below.</p>
         <h4>Two ways we recommend to organise your folder</h4>
         <div class="mat-folder-examples">
@@ -34749,6 +34750,7 @@ See you soon!
           <li>Only share materials you have permission to distribute.</li>
         </ul>
         <p><strong>A quick tip!</strong> Before making auditions live, open the link in a private browser window. Check that you can open the folder and its files without signing in or requesting access.</p>
+      </details>
       </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button></li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
     } else if (organization === 'by_role') {
       detailHtml = characters.length ? '<p class="mat-role-sharing-note">Set shared links to “Anyone with the link can view”.</p>' + materialRows(type) : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
