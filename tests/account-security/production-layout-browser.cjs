@@ -17,6 +17,61 @@ const cases = [
   ['Audition Settings and Dayplanner', production + '/auditions/settings', '#aud-setup-heading > ' + header],
 ];
 
+const approvedColours = {
+  blue: 'rgb(71, 106, 170)',
+  purple: 'rgb(87, 46, 136)',
+  green: 'rgb(118, 158, 123)',
+  pink: 'rgb(202, 126, 167)',
+  gold: 'rgb(239, 171, 69)',
+  sky: 'rgb(116, 162, 180)',
+  orange: 'rgb(221, 130, 51)',
+};
+const white = 'rgb(255, 255, 255)';
+
+async function checkBrandColours(page) {
+  const surfaces = [
+    ['.aud-hello-reminder', 'purple', 'h3, p'],
+    ['.aud-hello-workbook', 'gold', 'h2, p'],
+    ['.aud-hello-closing', 'purple', 'h2, p'],
+  ];
+  for (const colour of ['blue', 'purple', 'green', 'pink', 'gold', 'sky']) {
+    surfaces.push(
+      [`.aud-hello-step.aud-hello-${colour}`, colour, 'h3, p'],
+      [`.aud-hello-topic.aud-hello-${colour} summary`, colour, 'strong, small'],
+    );
+  }
+  for (const [selector, colour, text] of surfaces) {
+    const styles = await page.locator(selector).evaluate((element, textSelector) => ({
+      fill: getComputedStyle(element).backgroundColor,
+      text: [...element.querySelectorAll(textSelector)].map(node => getComputedStyle(node).color),
+    }), text);
+    assert.equal(styles.fill, approvedColours[colour], `${selector} uses approved ${colour}`);
+    assert.ok(styles.text.length && styles.text.every(colour => colour === white), `${selector} uses white text`);
+  }
+
+  // This page fixture runs without application scripts or a signed-in session.
+  for (const [kind, colour] of Object.entries({ about: 'purple', fees: 'orange', expectations: 'green', faq: 'blue' })) {
+    const styles = await page.locator('#pi-builder-sections').evaluate((list, kind) => {
+      list.innerHTML = `<section class="pi-builder-section" data-pi-kind="${kind}">
+        <div class="pi-builder-row"><label class="aud-toggle-wrap pi-builder-visibility">
+          <input type="checkbox" role="switch" checked><span class="aud-toggle-track"></span>
+          <span class="pi-visibility-label">Visible</span>
+        </label></div></section>`;
+      const track = getComputedStyle(list.querySelector('.aud-toggle-track'));
+      return {
+        header: getComputedStyle(list.querySelector('.pi-builder-row')).backgroundColor,
+        fill: track.backgroundColor,
+        shade: track.boxShadow,
+        text: getComputedStyle(list.querySelector('.pi-visibility-label')).color,
+      };
+    }, kind);
+    assert.equal(styles.header, approvedColours[colour], `${kind} header uses approved ${colour}`);
+    assert.equal(styles.fill, approvedColours[colour], `${kind} enabled switch uses approved ${colour}`);
+    assert.equal(styles.text, white, `${kind} visibility label is white`);
+    assert.match(styles.shade, /inset/, `${kind} switch shading is inset`);
+  }
+}
+
 async function check() {
   const source = await fs.readFile(path.join(root, 'functions/_middleware.js'), 'utf8');
   const { onRequest } = await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
@@ -80,6 +135,7 @@ async function check() {
         const location = await page.locator(selector + ':visible').first().evaluate(node => node.getBoundingClientRect().top);
         assert.equal(location, 28, `${label} primary header at ${width}px viewport width`);
         if (selector.startsWith('#aud-setup-heading')) {
+          await checkBrandColours(page);
           const badge = page.locator('#audition-status-strip');
           assert.equal(await badge.evaluate(node => getComputedStyle(node).position), 'fixed');
           const badgeTop = (await badge.boundingBox()).y;
@@ -97,7 +153,7 @@ async function check() {
         }
       }
     }
-    console.log(`Checked ${cases.length} production views at 28px on desktop, tablet and phone. The audition status badge floats.`);
+    console.log(`Checked ${cases.length} production views at 28px on desktop, tablet and phone. The audition status badge floats. Hello! surfaces and Public Page switches use approved colours.`);
   } finally {
     await browser.close();
   }
