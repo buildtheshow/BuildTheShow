@@ -6,7 +6,8 @@
 - Use the existing Build The Show palette and assigned role colours for branded UI.
 - When a card, key, or other surface represents a role type, use that role type’s current assigned colour. Use the role card’s colour mapping as the source of truth. Changing an assignment or substituting another palette colour requires an explicit request.
 - When asked to put a role and its definition in a coloured box, fill the entire box with the assigned colour and use white text for both the heading and the definition.
-- Use white text on solid brand-colour fills, including card headers. Use a darker shade of the assigned colour when the original shade needs more contrast.
+- Use the exact approved brand colour for solid fills, including cards, tiles, and headers. Use white text on those fills.
+- Reserve darker shades exclusively for shading. Never substitute a darker shade for an assigned colour on a fill, control, border, focus indicator, icon, or text, including for contrast.
 
 ## Production page headers
 
@@ -33,7 +34,7 @@
 
 ## Audition card colours
 
-- Use the audition's assigned colour and its tints or shades for accents inside the card, including controls, borders, and focus indicators.
+- Use the audition's assigned colour for accents inside the card, including controls, borders, and focus indicators. Reserve darker shades for shading only.
 - Use the referenced audition's colour when showing its overlaps or breaks on another card.
 
 ## Slash spacing
