@@ -34814,20 +34814,17 @@ See you soon!
       folder: {
         title: `Shared ${stage} materials folder`,
         description: `Give your performers everything they need to prepare for their ${stage}.`,
-        icon: 'Materials-shared-folder.svg?v=20261127-outline',
-        color: '#572e88'
+        icon: 'Materials-shared-folder.svg?v=20261127-outline'
       },
       by_role: {
         title: 'Role-specific sides or music',
         description: `Best for smaller productions with just a few roles that need different materials. For larger casts, a shared ${stage} materials folder is quicker to set up.`,
-        icon: 'Materials-Role-specific.svg?v=20261127-outline',
-        color: '#476aaa'
+        icon: 'Materials-Role-specific.svg?v=20261127-outline'
       },
       at_audition: {
         title: `Provided at the ${stage}`,
         description: 'No advance link is needed. Have sides, music, or dance instructions ready to hand out at the audition.',
-        icon: 'Materials-provided-at-audition.svg?v=20261127-outline',
-        color: '#dd8233'
+        icon: 'Materials-provided-at-audition.svg?v=20261127-outline'
       }
     };
     const setup = presentations[organization] || presentations.folder;
@@ -34886,7 +34883,7 @@ See you soon!
       detailHtml = `<div class="materials-empty">No link is needed. Have sides, music, or dance instructions ready to hand out at the ${stage}.</div>`;
     }
     return `<section class="mat-setup-page" aria-label="${esc(setup.title)}">
-      <div class="mat-setup-content"><section class="mat-detail-card" style="--mat-detail-accent:${setup.color};">
+      <div class="mat-setup-content"><section class="mat-detail-card">
         <header class="mat-detail-header"><img class="mat-detail-icon" src="/ASSETS/Images/Icons/${setup.icon}" alt="" aria-hidden="true"><div><h3 class="mat-detail-title">${esc(setup.title)}</h3><p class="mat-detail-description">${esc(setup.description)}</p></div></header>
         <div class="mat-detail-body">${detailHtml}</div>
       </section></div>
