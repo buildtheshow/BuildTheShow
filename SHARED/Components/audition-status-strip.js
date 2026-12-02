@@ -128,6 +128,19 @@
         content: none;
       }
 
+      .action-preview { display: none; }
+      :host([state="hidden"][public-preview]) .status-actions { gap: 0.35rem; }
+      :host([state="hidden"][public-preview]:not([form-preview])) .action-view { display: none !important; }
+      :host([state="hidden"][public-preview]) .action-toggle::before,
+      :host([state="hidden"][public-preview]) .action-preview::before { content: none; }
+      :host([state="hidden"][public-preview]) .action-preview {
+        display: inline-block;
+        border: 1px solid var(--bts-purple, #572e88);
+        border-radius: var(--bts-radius-control, 6px);
+        padding: 0.15rem 0.4rem;
+        color: var(--bts-purple, #572e88);
+      }
+
       @keyframes audition-status-pulse {
         0% { box-shadow: 0 0 0 0 rgba(239, 171, 69, 0.52); }
         70% { box-shadow: 0 0 0 8px rgba(239, 171, 69, 0); }
@@ -229,6 +242,7 @@
             <button type="button" class="status-action action-view" part="action action-view">View</button>
             <button type="button" class="status-action action-copy" part="action action-copy">Copy Link</button>
             <button type="button" class="status-action action-toggle" part="action action-toggle"></button>
+            <button type="button" class="status-action action-preview" part="action-preview">Preview</button>
             <button type="button" class="status-action action-build" part="action action-build">Build Through Wizard</button>
             <div class="copy-confirm" part="copy-confirm">Copied!</div>
           </div>
@@ -292,6 +306,7 @@
         if (this._state.showFormPreview) emit('audition-status-form-preview', event.currentTarget);
         else emit('audition-status-view');
       });
+      this.shadowRoot.querySelector('.action-preview')?.addEventListener('click', () => emit('audition-status-view'));
       this.shadowRoot.querySelector('.action-copy')?.addEventListener('click', () => emit('audition-status-copy'));
       this.shadowRoot.querySelector('.action-toggle')?.addEventListener('click', () => emit('audition-status-toggle'));
       this.shadowRoot.querySelector('.action-build')?.addEventListener('click', () => emit('audition-status-build'));
@@ -319,7 +334,12 @@
         toggleButton.style.display = this._state.showToggle ? '' : 'none';
         toggleButton.textContent = this._state.toggleLabel || '';
       }
-      if (viewButton) viewButton.textContent = state === 'hidden' || this._state.showFormPreview ? 'Preview' : 'View';
+      if (viewButton) {
+        const separatePublicPreview = state === 'hidden' && this.hasAttribute('public-preview');
+        viewButton.textContent = this._state.showFormPreview && separatePublicPreview
+          ? 'Preview form'
+          : state === 'hidden' || this._state.showFormPreview ? 'Preview' : 'View';
+      }
     }
   }
 

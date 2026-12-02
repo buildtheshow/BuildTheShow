@@ -128,7 +128,6 @@ async function check() {
             document.querySelector('#aud-panel-overview').style.display = 'none';
             document.querySelector('#aud-panel-setup').style.display = '';
             document.querySelector('#aud-dayplanner-heading').hidden = false;
-            document.querySelector('#audition-status-strip').textContent = 'Auditions hidden';
           });
         }
 
@@ -145,6 +144,18 @@ async function check() {
           assert.equal(await page.locator('.aud-hello-topic-body:visible').count(), 6);
           assert.equal(await page.locator('.aud-hello-downloads button:visible').count(), 2);
           const badge = page.locator('#audition-status-strip');
+          await page.addScriptTag({ path: path.join(root, 'SHARED/Components/audition-status-strip.js') });
+          await badge.evaluate(node => {
+            node.update({ state: 'hidden', title: 'Auditions hidden', showToggle: true, toggleLabel: 'Make Auditions Live' });
+            node.addEventListener('audition-status-view', () => { node.dataset.previewOpened = 'true'; });
+          });
+          const publish = await badge.getByRole('button', { name: 'Make Auditions Live' }).boundingBox();
+          const preview = badge.getByRole('button', { name: 'Preview', exact: true });
+          const previewBox = await preview.boundingBox();
+          assert.ok(previewBox && publish && previewBox.x >= publish.x + publish.width, `Preview beside publish at ${width}px`);
+          await preview.click();
+          assert.equal(await badge.getAttribute('data-preview-opened'), 'true');
+          assert.equal(await badge.getAttribute('state'), 'hidden');
           assert.equal(await badge.evaluate(node => getComputedStyle(node).position), 'fixed');
           const badgeTop = (await badge.boundingBox()).y;
           await page.evaluate(() => {
