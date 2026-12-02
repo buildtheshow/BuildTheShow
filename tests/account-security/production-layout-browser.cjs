@@ -30,12 +30,12 @@ const white = 'rgb(255, 255, 255)';
 
 async function checkBrandColours(page) {
   const surfaces = [
-    ['.aud-hello-workbook', 'gold', 'h2, p'],
+    ['.aud-hello-workbook-heading', 'gold', 'h2'],
   ];
   for (const colour of ['blue', 'purple', 'green', 'pink', 'gold', 'sky']) {
     surfaces.push(
       [`.aud-hello-step.aud-hello-${colour} .aud-hello-step-heading`, colour, '::before'],
-      [`.aud-hello-topic.aud-hello-${colour} summary`, colour, 'strong, small'],
+      [`.aud-hello-topic.aud-hello-${colour} .aud-hello-topic-heading`, colour, 'h3, small'],
     );
   }
   for (const [selector, colour, text] of surfaces) {
@@ -141,7 +141,9 @@ async function check() {
           const iconSizes = await steps.locator('img').evaluateAll(images =>
             images.map(image => parseFloat(getComputedStyle(image).width)));
           assert.ok(iconSizes.every(size => size >= 60), `Large setup icons at ${width}px`);
-          assert.equal(await page.locator('.aud-hello-team').getAttribute('open'), null);
+          assert.equal(await page.locator('.aud-hello details').count(), 0);
+          assert.equal(await page.locator('.aud-hello-topic-body:visible').count(), 6);
+          assert.equal(await page.locator('.aud-hello-downloads button:visible').count(), 2);
           const badge = page.locator('#audition-status-strip');
           assert.equal(await badge.evaluate(node => getComputedStyle(node).position), 'fixed');
           const badgeTop = (await badge.boundingBox()).y;
