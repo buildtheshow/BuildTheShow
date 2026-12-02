@@ -34807,6 +34807,12 @@ See you soon!
     }).join('')}</ul>`;
   }
 
+  const materialDeliveryIcons = {
+    folder: 'Materials-shared-folder.svg?v=20261127-outline',
+    by_role: 'Materials-Role-specific.svg?v=20261127-outline',
+    at_audition: 'Materials-provided-at-audition.svg?v=20261127-outline'
+  };
+
   function renderMaterialsContent(type, organization) {
     const stage = type === 'callback' ? 'callback' : 'audition';
     const folderName = type === 'callback' ? 'Callback Materials' : 'Audition Materials';
@@ -34814,17 +34820,17 @@ See you soon!
       folder: {
         title: `Shared ${stage} materials folder`,
         description: `Give your performers everything they need to prepare for their ${stage}.`,
-        icon: 'Materials-shared-folder.svg?v=20261127-outline'
+        icon: materialDeliveryIcons.folder
       },
       by_role: {
         title: 'Role-specific sides or music',
         description: `Best for smaller productions with just a few roles that need different materials. For larger casts, a shared ${stage} materials folder is quicker to set up.`,
-        icon: 'Materials-Role-specific.svg?v=20261127-outline'
+        icon: materialDeliveryIcons.by_role
       },
       at_audition: {
         title: `Provided at the ${stage}`,
         description: 'No advance link is needed. Have sides, music, or dance instructions ready to hand out at the audition.',
-        icon: 'Materials-provided-at-audition.svg?v=20261127-outline'
+        icon: materialDeliveryIcons.at_audition
       }
     };
     const setup = presentations[organization] || presentations.folder;
@@ -34901,6 +34907,7 @@ See you soon!
       <legend>How will performers get the materials?</legend>
       <div class="mat-delivery-options">${options.map(([value, label]) => `<label>
         <input type="radio" name="material-delivery" value="${value}"${organization === value ? ' checked' : ''}>
+        <img src="/ASSETS/Images/Icons/${materialDeliveryIcons[value]}" alt="">
         <span>${label}</span>
       </label>`).join('')}</div>
       <p class="mat-settings-status" role="status">${organization ? 'Delivery method saved' : 'Choose a delivery method.'}</p>
