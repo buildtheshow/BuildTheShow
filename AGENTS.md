@@ -39,3 +39,7 @@
 ## Slash spacing
 
 - In user-facing copy, write slashes with no spaces on either side, as in `before/after`.
+
+## Oxford commas
+
+- In user-facing copy and documentation, use the Oxford comma in lists of three or more items, before the final "and" or "or". For example, write "acting, singing, and dancing."

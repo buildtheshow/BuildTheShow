@@ -34709,14 +34709,14 @@ See you soon!
       const files = sharedMaterialFiles(type);
       const ids = `mat-shared-${type}`;
       detailHtml = `<div class="mat-shared-guide">
-        <p>Put your audition materials in a shared folder on Google Drive, Dropbox, OneDrive or a similar service. Copy the folder link and add it below.</p>
+        <p>Put your audition materials in a shared folder on Google Drive, Dropbox, OneDrive, or a similar service. Copy the folder link and add it below.</p>
         <p><strong>Organise materials into subfolders</strong> so performers can find what they need.</p>
         <div class="mat-folder-example">
           <strong>Audition Materials</strong>
           <ul>
-            <li><strong>Acting</strong><span>Script excerpts (sides), monologues and acting instructions.</span></li>
-            <li><strong>Singing</strong><span>Sheet music, vocal cuts, backing tracks and practice recordings.</span></li>
-            <li><strong>Dance/Movement</strong><span>Choreography videos, practice music and movement instructions.</span></li>
+            <li><strong>Acting</strong><span>Script excerpts (sides), monologues, and acting instructions.</span></li>
+            <li><strong>Singing</strong><span>Sheet music, vocal cuts, backing tracks, and practice recordings.</span></li>
+            <li><strong>Dance/Movement</strong><span>Choreography videos, practice music, and movement instructions.</span></li>
           </ul>
         </div>
         <h4>Before sharing your link</h4>
