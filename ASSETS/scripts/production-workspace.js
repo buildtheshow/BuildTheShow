@@ -34716,14 +34716,14 @@ See you soon!
       const files = sharedMaterialFiles(type);
       const ids = `mat-shared-${type}`;
       const byActivity = [
-        ['Acting', [['Alex - Audition sides.pdf'], ['Sam - Audition sides.pdf']]],
-        ['Singing', [['Alex - Vocal cut.pdf'], ['Sam - Backing track.mp3']]],
+        ['Acting', [['Dorothy - Side 1.pdf'], ['Scarecrow - Side 1.pdf']]],
+        ['Singing', [['Dorothy - Vocal cut.pdf'], ['Scarecrow - Backing track.mp3']]],
         ['Dance/Movement', [['Everyone - Choreography video.mp4']]],
       ];
-      const withCharacterFolders = [
-        ['Acting', [['Alex', [['Audition sides.pdf']]], ['Sam', [['Audition sides.pdf']]]]],
-        ['Singing', [['Alex', [['Vocal cut.pdf']]], ['Sam', [['Backing track.mp3']]]]],
-        byActivity[2],
+      const byMaterialType = [
+        ['SIDES', [['Dorothy - Side 1.pdf'], ['Dorothy - Side 2.pdf'], ['Scarecrow - Side 1.pdf']]],
+        ['MUSIC', byActivity[1][1]],
+        ['Dance/Movement', byActivity[2][1]],
       ];
       detailHtml = `<div class="mat-shared-guide">
         <p>Upload your materials to Google Drive, Dropbox, OneDrive, or a similar service. Then copy the link to the main <strong>Audition Materials</strong> folder and add it below.</p>
@@ -34735,9 +34735,9 @@ See you soon!
             ${renderMaterialFolderTree([['Audition Materials', byActivity]])}
           </section>
           <section class="mat-folder-example">
-            <h5>Add character subfolders</h5>
-            <p>Inside each activity folder, give each character a folder for their files. Leave files for everyone in the activity folder.</p>
-            ${renderMaterialFolderTree([['Audition Materials', withCharacterFolders]])}
+            <h5>Group files by material type</h5>
+            <p>Put all acting sides in one SIDES folder. Start each file name with the character’s name and include the side number.</p>
+            ${renderMaterialFolderTree([['Audition Materials', byMaterialType]])}
           </section>
         </div>
         <h4>Before sharing your link</h4>
