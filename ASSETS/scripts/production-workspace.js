@@ -13435,7 +13435,7 @@ See you soon!
   if (tab === 'setup') {
     const inner = document.querySelector('#aud-panel-setup .aud-inner-btn.active');
     const savedNav = loadWorkspaceNavState();
-    switchAudInner(inner?.dataset.inner || savedNav.auditionSetupInnerTab || 'settings');
+    switchAudInner(savedNav.auditionSetupInnerTab || inner?.dataset.inner || 'hello');
   }
   renderAuditionHeaderFrame(tab);
 }
@@ -13450,7 +13450,7 @@ See you soon!
     document.querySelectorAll('.aud-inner-btn[data-inner]').forEach(el => {
       el.classList.toggle('active', el.dataset.inner === inner);
     });
-    ['settings','dayplanner','characters','materials','questions','prodinfo'].forEach(i => {
+    ['hello','settings','dayplanner','characters','materials','questions','prodinfo'].forEach(i => {
       const el = document.getElementById('aud-inner-' + i);
       if (el) el.style.display = (i === inner) ? '' : 'none';
     });
@@ -22788,7 +22788,7 @@ See you soon!
       switchAudDayTab('dashboard');
     } else if (subTab === 'setup') {
       switchAudTab('setup');
-      switchAudInner(options.inner || 'settings');
+      if (options.inner) switchAudInner(options.inner);
     } else if (subTab === 'files') {
       switchAudTab('files');
     } else if (subTab === 'schedule') {
@@ -36236,7 +36236,7 @@ See you soon!
       const open = openPublicPageSections.has(section.id);
       const id = esc(section.id);
       const title = esc(section.title);
-      return `<section class="pi-builder-section" data-pi-section="${id}">
+      return `<section class="pi-builder-section" data-pi-kind="${esc(section.kind)}" data-pi-section="${id}">
         <div class="pi-builder-row">
           <button type="button" class="pi-builder-edit" data-pi-action="edit" aria-expanded="${open}" aria-controls="pi-body-${id}">
             <span class="pi-builder-edit-icon" style="--pi-icon:url('/ASSETS/Images/Icons/${encodeURIComponent(icon)}')" aria-hidden="true"></span>
