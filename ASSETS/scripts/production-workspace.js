@@ -27447,6 +27447,18 @@ See you soon!
     function multiChoice(label, key, value, checked) {
       return `<label class="ap-setup-choice ${checked ? 'ap-setup-choice-selected' : ''}"><input type="checkbox" role="checkbox" aria-checked="${checked}" data-multi="${key}" value="${value}" ${checked ? 'checked' : ''}><span class="ap-setup-radio-mark" aria-hidden="true"></span><span>${label}</span></label>`;
     }
+    function preparationMaterialChoices(record) {
+      const needed = isAuditionSessionMaterialsEnabled(record.id, record.type);
+      const choices = [['provided', 'Materials needed'], ['own', 'Please prepare your own']];
+      return `<fieldset class="ap-setup-full ap-preparation-materials" data-preparation-materials>
+        <legend>Preparation materials</legend>
+        <div class="ap-preparation-materials-options">${choices.map(([value, label]) => `<label class="ap-setup-choice">
+          <input type="radio" name="preparation-materials-${e(record.id)}" value="${value}"${(value === 'provided') === needed ? ' checked' : ''}>
+          <span class="ap-setup-radio-mark" aria-hidden="true"></span><span>${label}</span>
+        </label>`).join('')}</div>
+        <p class="ap-setup-field-help" data-preparation-materials-help${needed ? '' : ' hidden'}>Add links for this audition in the Materials tab.</p>
+      </fieldset>`;
+    }
     function parseDayTime(value) {
       const match = value.trim().match(/^(\d{1,2})(?::([0-5]\d))?\s*(am|pm)?$/i);
       if (!match) return null;
@@ -27794,7 +27806,7 @@ See you soon!
               </aside>`}
         </section>`;
       } else if (step === 3) body = `<fieldset><legend>What does this audition include?</legend><div class="ap-setup-grid">${activities.map(([key,label]) => multiChoice(label,'activities',key,record.activities.includes(key))).join('')}</div></fieldset>`;
-      else if (step === 4) body = `<div class="ap-setup-grid">${record.type !== 'callback' ? `<section class="aud-materials-setting ap-setup-full"><div class="aud-materials-setting-copy"><strong>Audition materials</strong><span>${isAuditionSessionMaterialsEnabled(record.id) ? 'Performers can see the materials you share for this audition.' : 'No materials will be shared for this audition.'}</span></div><label class="aud-materials-setting-toggle"><span>${isAuditionSessionMaterialsEnabled(record.id) ? 'On' : 'Off'}</span><input type="checkbox" data-materials-session="${e(record.id)}" ${isAuditionSessionMaterialsEnabled(record.id) ? 'checked' : ''} aria-label="Audition materials for ${e(record.name)} ${isAuditionSessionMaterialsEnabled(record.id) ? 'on' : 'off'}"><span class="aud-materials-setting-track" aria-hidden="true"></span></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they prepare?<textarea data-field="prep" rows="3">${e(record.prep)}</textarea></label>${record.methods.includes('self_tape') ? `<section class="ap-setup-self-tape ap-setup-full"><header><h3>Self-tape</h3><p>Give performers the filming instructions for this audition.</p></header><label class="ap-setup-field ap-setup-full"><span class="ap-setup-field-title">What should they film?</span><textarea data-field="selfTapeInstructions" rows="3" placeholder="For example: record a short song and a scene, then submit both using the link in your confirmation email.">${e(record.selfTapeInstructions || '')}</textarea></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they bring?<textarea data-field="bring" rows="2">${e(record.bring)}</textarea></label><label class="ap-setup-field">When can they leave?<select data-field="finish"><option ${record.finish==='After their appointment'?'selected':''}>After their appointment</option><option ${record.finish==='After the whole session'?'selected':''}>After the whole session</option><option ${record.finish==='When released by the team'?'selected':''}>When released by the team</option></select></label><label class="ap-setup-field ap-setup-full">Arrival instructions (sent after booking)<textarea data-field="access" rows="2" placeholder="For example: check in with our producer at the welcome desk, then wait to be called.">${e(record.access)}</textarea><span class="ap-setup-field-help">These instructions go in the booking confirmation email and do not appear on the public audition page.</span></label><p class="ap-setup-full">Add shared links to audition materials under Materials. Files stay in your own storage; set links so anyone with the link can view.</p></div>`;
+      else if (step === 4) body = `<div class="ap-setup-grid">${preparationMaterialChoices(record)}<label class="ap-setup-field ap-setup-full">What should they prepare?<textarea data-field="prep" rows="3">${e(record.prep)}</textarea></label>${record.methods.includes('self_tape') ? `<section class="ap-setup-self-tape ap-setup-full"><header><h3>Self-tape</h3><p>Give performers the filming instructions for this audition.</p></header><label class="ap-setup-field ap-setup-full"><span class="ap-setup-field-title">What should they film?</span><textarea data-field="selfTapeInstructions" rows="3" placeholder="For example: record a short song and a scene, then submit both using the link in your confirmation email.">${e(record.selfTapeInstructions || '')}</textarea></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they bring?<textarea data-field="bring" rows="2">${e(record.bring)}</textarea></label><label class="ap-setup-field">When can they leave?<select data-field="finish"><option ${record.finish==='After their appointment'?'selected':''}>After their appointment</option><option ${record.finish==='After the whole session'?'selected':''}>After the whole session</option><option ${record.finish==='When released by the team'?'selected':''}>When released by the team</option></select></label><label class="ap-setup-field ap-setup-full">Arrival instructions (sent after booking)<textarea data-field="access" rows="2" placeholder="For example: check in with our producer at the welcome desk, then wait to be called.">${e(record.access)}</textarea><span class="ap-setup-field-help">These instructions go in the booking confirmation email and do not appear on the public audition page.</span></label></div>`;
       else body = applicantView(record);
       return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${sections.map((name,index)=>name ? `<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${name}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>` : '').join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
     }
@@ -29276,18 +29288,22 @@ See you soon!
           save(record);
         }
       }
-      root.querySelectorAll('[data-materials-session]').forEach(input=>input.addEventListener('change',async()=>{
-        const enabled=input.checked;
-        input.disabled = true;
-        const saved = await toggleAuditionSessionMaterials(record.id, enabled);
-        input.checked = saved ? enabled : !enabled;
-        input.disabled = false;
-        const label=input.closest('.aud-materials-setting-toggle')?.querySelector('span:first-child');
-        if(label) label.textContent=input.checked?'On':'Off';
-        const copy=input.closest('.aud-materials-setting')?.querySelector('.aud-materials-setting-copy span');
-        if(copy) copy.textContent=input.checked?'Performers can see the materials you share for this audition.':'No materials will be shared for this audition.';
-        input.setAttribute('aria-label', `Audition materials for ${record.name} ${input.checked ? 'on' : 'off'}`);
-      }));
+      root.querySelectorAll('[data-preparation-materials]').forEach(group => {
+        const choices = [...group.querySelectorAll('input')];
+        group.addEventListener('change', async event => {
+          const enabled = event.target.value === 'provided';
+          const previouslyEnabled = isAuditionSessionMaterialsEnabled(record.id, record.type);
+          group.disabled = true;
+          const saved = await toggleAuditionSessionMaterials(record.id, enabled);
+          const materialsNeeded = saved ? enabled : previouslyEnabled;
+          choices.forEach(input => { input.checked = (input.value === 'provided') === materialsNeeded; });
+          group.querySelector('[data-preparation-materials-help]').hidden = !materialsNeeded;
+          group.disabled = false;
+          if (group.isConnected && document.activeElement === document.body) {
+            choices.find(input => input.checked)?.focus({ preventScroll: true });
+          }
+        });
+      });
       root.querySelectorAll('[data-step]').forEach(button => button.onclick = () => {
         flushDraft(record);
         state.step = Number(button.dataset.step);
