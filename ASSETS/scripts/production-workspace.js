@@ -34715,24 +34715,25 @@ See you soon!
       const formatLabel = 'Shared audition materials folder';
       const files = sharedMaterialFiles(type);
       const ids = `mat-shared-${type}`;
-      const byActivity = [
-        ['Acting', [['Dorothy - Side 1.pdf'], ['Scarecrow - Side 1.pdf']]],
-        ['Singing', [['Dorothy - Vocal cut.pdf'], ['Scarecrow - Backing track.mp3']]],
-        ['Dance/Movement', [['Everyone - Choreography video.mp4']]],
+      const choreographyVideo = ['Everyone - Choreography video.mp4'];
+      const byCharacter = [
+        ['Dorothy', [['Dorothy - Side 1.pdf'], ['Dorothy - Vocal Cut 1.pdf']]],
+        ['Scarecrow', [['Scarecrow - Side 1.pdf'], ['Scarecrow - Backing Track 1.mp3']]],
+        choreographyVideo,
       ];
       const byMaterialType = [
         ['SIDES', [['Dorothy - Side 1.pdf'], ['Dorothy - Side 2.pdf'], ['Scarecrow - Side 1.pdf']]],
-        ['MUSIC', byActivity[1][1]],
-        ['Dance/Movement', byActivity[2][1]],
+        ['MUSIC', [['Dorothy - Vocal cut.pdf'], ['Scarecrow - Backing track.mp3']]],
+        ['Dance/Movement', [choreographyVideo]],
       ];
       detailHtml = `<div class="mat-shared-guide">
         <p>Upload your materials to Google Drive, Dropbox, OneDrive, or a similar service. Then copy the link to the main <strong>Audition Materials</strong> folder and add it below.</p>
-        <h4>Two ways to organise your folder</h4>
+        <h4>Two ways we recommend to organise your folder</h4>
         <div class="mat-folder-examples">
           <section class="mat-folder-example">
-            <h5>Label files by character</h5>
-            <p>Put files straight into each activity folder. Start each file name with the character’s name, then say what the file is.</p>
-            ${renderMaterialFolderTree([['Audition Materials', byActivity]])}
+            <h5>Group files by character</h5>
+            <p>Create a folder for each character’s audition sides, vocal cuts, and backing tracks. Keep files for everyone in the main folder.</p>
+            ${renderMaterialFolderTree([['Audition Materials', byCharacter]])}
           </section>
           <section class="mat-folder-example">
             <h5>Group files by material type</h5>
