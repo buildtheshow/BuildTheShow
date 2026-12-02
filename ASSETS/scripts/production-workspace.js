@@ -34976,8 +34976,10 @@ See you soon!
     }).join('');
     el.innerHTML = `<div class="mat-session-tabs" role="tablist" aria-label="Materials by audition">${tabs}</div>
       <section id="materials-session-panel" class="mat-session-panel materials-theme materials-theme--${type}" role="tabpanel" aria-labelledby="materials-active-tab" style="--mat-session-colour:${color}">
-        <label class="mat-session-switch">${type === 'callback' ? 'Callback materials needed' : 'Audition materials needed'}<input type="checkbox" role="switch" data-mat-needed${needed ? ' checked' : ''}><span aria-hidden="true"></span></label>
-        <p class="mat-settings-status" role="status">${needed ? 'Materials required' : 'Materials off'}</p>
+        <div class="mat-session-requirement">
+          <label class="mat-session-switch">${type === 'callback' ? 'Callback materials needed' : 'Audition materials needed'}<input type="checkbox" role="switch" data-mat-needed${needed ? ' checked' : ''}><span aria-hidden="true"></span></label>
+          <p class="mat-settings-status" role="status">${needed ? 'Materials required' : 'Materials off'}</p>
+        </div>
         ${needed ? renderMaterialsDelivery(type, organization) + (organization ? `<div id="materials-content">${renderMaterialsContent(type, organization)}</div>` : '') : ''}
         ${needed && selfTape ? renderSelfTapeMaterials(type, selfTapeSetup, organization) : ''}
       </section>`;
