@@ -2534,7 +2534,7 @@
   function mountPublicPageProductionDetails(inPublicPage) {
     for (const [field, home, destination] of [
       ['ps-age-field', 'ps-age-home', 'pi-production-fields'],
-      ['ps-description-field', 'ps-description-home', 'pi-production-fields'],
+      ['ps-description-field', 'ps-description-home', 'pi-production-description'],
       ['ps-locations-field', 'ps-locations-home', 'pi-production-locations'],
     ]) {
       const control = document.getElementById(field);
