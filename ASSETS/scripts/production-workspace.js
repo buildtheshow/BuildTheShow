@@ -34753,12 +34753,12 @@ See you soon!
       </details>
       </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button></li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
     } else if (organization === 'by_role') {
-      detailHtml = characters.length ? `<div class="mat-shared-guide"><details>
-        <summary>How to upload and share role-specific materials</summary>
+      detailHtml = characters.length ? `<div class="mat-shared-guide mat-role-guide"><details>
+        <summary>How to add role materials</summary>
         <ol>
-          <li>Upload your audition sides, vocal cuts, backing tracks, or dance combination videos to Google Drive, Dropbox, OneDrive, or a similar service.</li>
-          <li>Set each file’s sharing permissions so anyone with the link can view it. Copy the sharing link and test it in a private browser window to make sure it opens without signing in.</li>
-          <li>On the role’s card below, open the matching section. Paste the URL into <strong>Shared link</strong>, give it a clear name such as “Dorothy - Side 1”, and select <strong>Add link</strong>. Repeat for each file.</li>
+          <li><strong>Upload your files.</strong> Use Google Drive, Dropbox, OneDrive, or a similar service.</li>
+          <li><strong>Share each file.</strong> Let anyone with the link view it. Copy the link and check that it opens in a private browser window.</li>
+          <li><strong>Add the link to the role.</strong> Open the matching section on the role’s card. Paste the URL into <strong>Shared link</strong>, name it, and select <strong>Add link</strong>.</li>
         </ol>
       </details></div>${materialRows(type)}` : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
     } else {
