@@ -34680,7 +34680,7 @@ See you soon!
 
   function renderMaterialFolderTree(entries) {
     return `<ul class="mat-folder-tree" role="list">${entries.map(([name, children]) => {
-      const icon = children ? 'Materials-shared-folder.svg?v=20261127-outline' : 'Files.svg';
+      const icon = children ? 'folder.svg' : 'Files.svg';
       return `<li><span class="mat-folder-node"${children ? ' data-folder' : ''}><img src="/ASSETS/Images/Icons/${icon}" alt=""><span>${esc(name)}</span></span>${children ? renderMaterialFolderTree(children) : ''}</li>`;
     }).join('')}</ul>`;
   }
