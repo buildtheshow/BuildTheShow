@@ -85,6 +85,11 @@ async function check() {
       cases.push([tool, url, header]);
     }
   }
+  const workspaceScript = await fs.readFile(path.join(root, 'ASSETS/scripts/production-workspace.js'), 'utf8');
+  const mountDetails = workspaceScript.slice(
+    workspaceScript.indexOf('  function mountPublicPageProductionDetails('),
+    workspaceScript.indexOf('  function flushProductionSettings('),
+  );
   const browser = await chromium.launch({ executablePath: process.env.BTS_CHROMIUM_EXECUTABLE });
   try {
     const page = await browser.newPage();
@@ -143,6 +148,14 @@ async function check() {
           assert.equal(await page.locator('.aud-hello details').count(), 0);
           assert.equal(await page.locator('.aud-hello-topic-body:visible').count(), 6);
           assert.equal(await page.locator('.aud-hello-downloads button:visible').count(), 2);
+          await page.addScriptTag({ content: mountDetails });
+          await page.evaluate(() => window.mountPublicPageProductionDetails(true));
+          const sharedAge = page.locator('#pi-production-fields #ps-age-min');
+          await sharedAge.evaluate(field => { field.value = '12'; });
+          assert.equal(await page.locator('#pi-production-locations #ps-locations-field').count(), 1);
+          await page.evaluate(() => window.mountPublicPageProductionDetails(false));
+          assert.equal(await page.locator('#ps-age-home #ps-age-min').inputValue(), '12');
+          assert.equal(await page.locator('#ps-locations-home #ps-locations-field').count(), 1);
           const badge = page.locator('#audition-status-strip');
           await page.addScriptTag({ path: path.join(root, 'SHARED/Components/audition-status-strip.js') });
           await badge.evaluate(node => {

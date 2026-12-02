@@ -2529,12 +2529,38 @@
 
   // ── Settings autosave ──────────────────────────────────
   let _settingsSaveTimer = null;
+  let productionSettingsSaveRequest;
+
+  function mountPublicPageProductionDetails(inPublicPage) {
+    for (const [field, home, destination] of [
+      ['ps-age-field', 'ps-age-home', 'pi-production-fields'],
+      ['ps-description-field', 'ps-description-home', 'pi-production-fields'],
+      ['ps-locations-field', 'ps-locations-home', 'pi-production-locations'],
+    ]) {
+      const control = document.getElementById(field);
+      const target = document.getElementById(inPublicPage ? destination : home);
+      if (control && target && control.parentElement !== target) target.append(control);
+    }
+  }
+
+  function flushProductionSettings() {
+    if (_settingsSaveTimer !== null) {
+      clearTimeout(_settingsSaveTimer);
+      _settingsSaveTimer = null;
+      return saveProdSettings();
+    }
+    return productionSettingsSaveRequest;
+  }
+
   function scheduleSettingsSave() {
     showSaveStatus('saving');
     clearTimeout(_settingsSaveTimer);
     const active = document.activeElement;
     const delay = active?.matches?.('textarea,[contenteditable="true"],.rich-editor') ? 1400 : 500;
-    _settingsSaveTimer = setTimeout(saveProdSettings, delay);
+    _settingsSaveTimer = setTimeout(() => {
+      _settingsSaveTimer = null;
+      saveProdSettings();
+    }, delay);
   }
   let events   = [];
   let _rehearsalStartDateCache = '';
@@ -13475,6 +13501,7 @@ See you soon!
   }
 
   function switchAudInner(inner) {
+    mountPublicPageProductionDetails(inner === 'prodinfo');
     saveWorkspaceNavState({ auditionSetupInnerTab: inner });
     ensureAudStatusBar()?.update({ showFormPreview: inner === 'questions' });
     const dayplannerHeading = document.getElementById('aud-dayplanner-heading');
@@ -24973,6 +25000,7 @@ See you soon!
       showProductionAccessBlocked(pageKey);
       return;
     }
+    if (id === 'settings') mountPublicPageProductionDetails(false);
     const routeToken = beginWorkspaceRoute(id);
     // If the wizard iframe is open, close it before navigating away
     const wizPanel = document.getElementById('wizard-iframe-panel');
@@ -25700,9 +25728,25 @@ See you soon!
   });
 
   // ── Save prod settings ────────────────────────────────
-  async function saveProdSettings() {
+  function saveProdSettings() {
+    const request = Promise.resolve(productionSettingsSaveRequest).then(persistProdSettings);
+    productionSettingsSaveRequest = request;
+    request.finally(() => {
+      if (productionSettingsSaveRequest === request) productionSettingsSaveRequest = null;
+    });
+    return request;
+  }
+
+  async function persistProdSettings() {
     const errEl = document.getElementById('ps-error');
-    errEl.classList.remove('visible');
+    const publicError = document.getElementById('pi-production-details-error');
+    const reportError = message => {
+      for (const field of [errEl, publicError]) {
+        field.textContent = message;
+        field.classList.toggle('visible', Boolean(message));
+      }
+    };
+    reportError('');
 
     const title       = document.getElementById('ps-title').value.trim();
     const season_year = document.getElementById('ps-season').value.trim();
@@ -25714,10 +25758,14 @@ See you soon!
     const audition_locations    = prod.audition_locations    || [];
     const rehearsal_locations   = prod.rehearsal_locations   || [];
     const performance_locations = prod.performance_locations || [];
+    const legacyLocations = Object.fromEntries(Object.values(LOC_FIELDS)
+      .map(field => field.slice(0, -1))
+      .filter(field => Object.hasOwn(prod, field))
+      .map(field => [field, prod[field]]));
     const holiday_country = document.getElementById('ps-holiday-country').value || null;
     const holiday_region  = document.getElementById('ps-holiday-region').value  || null;
 
-    if (!title) { errEl.textContent = 'Production title is required.'; errEl.classList.add('visible'); showSaveStatus(''); return; }
+    if (!title) { reportError('Production title is required.'); showSaveStatus('error'); return false; }
 
     showSaveStatus('saving');
     let error;
@@ -25727,7 +25775,7 @@ See you soon!
       ({ error } = await sb.from('productions').update({
         title, season_year: season_year || null,
         description: description || null, age_min, age_max,
-        audition_locations, rehearsal_locations, performance_locations,
+        audition_locations, rehearsal_locations, performance_locations, ...legacyLocations,
         holiday_country, holiday_region,
         ...(nextSlug && nextSlug !== prod?.slug ? { slug: nextSlug } : {}),
       }).eq('id', prodId));
@@ -25736,13 +25784,14 @@ See you soon!
     }
 
     if (error) {
-      errEl.textContent = error.message;
-      errEl.classList.add('visible');
-      showSaveStatus('');
+      reportError(error.message || 'Could not save production details.');
+      showSaveStatus('error');
+      return false;
     } else {
       prod = { ...prod, title, season_year, description, age_min, age_max, audition_locations, rehearsal_locations, performance_locations, holiday_country, holiday_region, ...(nextSlug ? { slug: nextSlug } : {}) };
       renderProdHeader();
       showSaveStatus('saved');
+      return true;
     }
   }
 
@@ -25750,11 +25799,17 @@ See you soon!
   const LOC_LABELS = { aud: 'Audition', reh: 'Rehearsal', perf: 'Performance' };
   const LOC_FIELDS = { aud: 'audition_locations', reh: 'rehearsal_locations', perf: 'performance_locations' };
 
+  function getProductionDefaultLocations(field) {
+    const locations = prod?.[field] || [];
+    const legacy = prod?.[field.slice(0, -1)];
+    return locations.length ? locations : legacy ? [legacy] : [];
+  }
+
   function _renderLocChips(type) {
     const field     = LOC_FIELDS[type];
     const container = document.getElementById(`ps-${type}-locs`);
     if (!container) return;
-    const locs = (prod && prod[field]) || [];
+    const locs = getProductionDefaultLocations(field);
     container.innerHTML = locs.map((name, i) => `
       <span class="venue-chip">
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
@@ -25773,7 +25828,7 @@ See you soon!
     VenuePicker.render(pickerId, '', (venueName, venueId) => {
       if (!venueName) return;
       const field = LOC_FIELDS[type];
-      const locs  = [...((prod && prod[field]) || [])];
+      const locs  = [...getProductionDefaultLocations(field)];
       if (!locs.includes(venueName)) {
         locs.push(venueName);
         prod[field] = locs;
@@ -25786,9 +25841,11 @@ See you soon!
 
   function _removeLocation(type, idx) {
     const field = LOC_FIELDS[type];
-    const locs  = [...((prod && prod[field]) || [])];
+    const locs  = [...getProductionDefaultLocations(field)];
     locs.splice(idx, 1);
     prod[field] = locs;
+    const legacyField = field.slice(0, -1);
+    if (Object.hasOwn(prod, legacyField)) prod[legacyField] = locs[0] || null;
     _renderLocChips(type);
     scheduleSettingsSave();
   }
@@ -30778,7 +30835,8 @@ See you soon!
   }
 
   async function viewAudPage() {
-    if (publicPageRevision === publicPageSavedRevision) {
+    const productionSave = flushProductionSettings();
+    if (!productionSave && publicPageRevision === publicPageSavedRevision) {
       window.BTSPrivateMedia.open(currentPublicOpenLink(), '_blank');
       return;
     }
@@ -30786,10 +30844,10 @@ See you soon!
     const productionId = prodId;
     const popup = window.BTSPrivateMedia.open('about:blank', '_blank');
     if (popup) popup.opener = null;
-    const saved = await savePublicPageBuilder();
+    const saved = (await productionSave) !== false && await savePublicPageBuilder();
     if (!saved || productionId !== prodId) {
       popup?.close();
-      if (!saved && productionId === prodId) showToast('Could not save the Public Page. Retry the save before opening Preview.', true);
+      if (!saved && productionId === prodId) showToast('Could not save your changes before opening Preview.', true);
       return;
     }
     if (popup && !popup.closed) popup.location.replace(currentPublicOpenLink());
