@@ -921,6 +921,14 @@ serve(async (req) => {
     }
   }
 
+  const materialOrganizations = (prodWizardData.materials_organization || {}) as Record<string, unknown>;
+  const materialOrganizationsBySession = (materialOrganizations.sessions || {}) as Record<string, unknown>;
+  const callbackSetup = category === 'callback_confirmed' ? await savedCallbackMaterials() : null;
+  if (callbackSetup) {
+    tokenValues['{{callback_materials}}'] = callbackSetup.html;
+    tokenValues['{{callback_materials_link}}'] = callbackSetup.folder;
+    tokenValues['{{callback_materials_button}}'] = callbackSetup.folder ? emailActionButtonHtml(callbackSetup.folder, 'Open callback materials') : '';
+  }
   addEmailButtonTokens(tokenValues);
 
   const productionFieldValues: Record<string, unknown> = {
@@ -1004,9 +1012,6 @@ serve(async (req) => {
 
   async function bookedAuditionMaterials(): Promise<{ html: string; text: string }> {
     const empty = { html: '', text: '' };
-    const organizations = (prodWizardData.materials_organization || {}) as Record<string, unknown>;
-    const organization = organizations.audition;
-    if (organization === 'at_audition') return empty;
 
     const bookedIds = new Set<string>();
     if (bookingIdRaw) {
@@ -1045,6 +1050,8 @@ serve(async (req) => {
       .overlaps('tags', bookedSessions.map(session => `material-session:${session.id}`)).order('created_at');
     if (error) throw error;
     const sections = bookedSessions.flatMap(session => {
+      const organization = materialOrganizationsBySession[session.id] || materialOrganizations.audition;
+      if (organization === 'at_audition') return [];
       const links = new Map<string, string>();
       for (const file of files || []) {
         const tags: string[] = file.tags || [];
@@ -1070,6 +1077,58 @@ serve(async (req) => {
       text: `\n\nAudition materials\n\n${sections.map(section => section.text).join('\n\n')}`,
     };
   }
+
+  async function savedCallbackMaterials(): Promise<{ html: string; folder: string; text: string } | null> {
+    if (storedApplication?.production_id !== productionId) return null;
+    const callbackId = String(customAnswers.__bts_callback_session_id || '');
+    const session = (allProductionSessions || []).find(item => item.type === 'callback' && item.id === callbackId);
+    if (!session) return null;
+    const organization = materialOrganizationsBySession[callbackId];
+    if (!organization) return null;
+    const flags = (prodWizardData.materials_enabled || {}) as Record<string, unknown>;
+    const sessionFlags = (flags.audition_sessions || {}) as Record<string, unknown>;
+    const enabled = Object.hasOwn(sessionFlags, callbackId) ? sessionFlags[callbackId] !== false : flags.callback !== false;
+    if (!enabled || organization === 'at_audition') {
+      const prepare = !enabled ? htmlToPlainText(String(session.prepare_text || '')) : '';
+      return { html: escHtml(prepare).replace(/\n/g, '<br>'), folder: '', text: prepare };
+    }
+
+    const callbackRoles = new Set(String(customAnswers.__bts_callback_role_names || '').split(',').map(role => role.trim().toLowerCase()).filter(Boolean));
+    const [{ data: files, error }, { data: roles, error: roleError }] = await Promise.all([
+      sb.from('production_files').select('name,file_url,tags').eq('production_id', productionId).contains('tags', ['callback material']),
+      organization === 'by_role' && callbackRoles.size
+        ? sb.from('production_characters').select('id,name,callback_side_url,callback_side_name,callback_songcut_url,callback_songcut_name,callback_other_url,callback_other_name,callback_file_url,callback_file_name').eq('production_id', productionId)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (error || roleError) throw error || roleError;
+    const invitedRoles = (roles || []).filter(role => callbackRoles.has(String(role.name || '').trim().toLowerCase()));
+    const roleTags = new Set(invitedRoles.map(role => 'character:' + role.id));
+    const links = new Map<string, string>();
+    function addLink(rawUrl: string, label: string) {
+      try {
+        const url = new URL(rawUrl);
+        if (url.protocol === 'https:') links.set(url.href, label || 'View callback material');
+      } catch { /* Skip invalid links. */ }
+    }
+    for (const file of files || []) {
+      const tags: string[] = file.tags || [];
+      const assignments = tags.filter(tag => tag.startsWith('material-session:'));
+      if (assignments.length && !assignments.includes('material-session:' + callbackId)) continue;
+      if (organization === 'by_role' ? !tags.some(tag => roleTags.has(tag)) : !tags.includes('shared-material:callback')) continue;
+      addLink(file.file_url, file.name);
+    }
+    for (const role of invitedRoles) {
+      const mirrored = new Set((files || []).filter(file => file.tags?.includes('character:' + role.id)).map(file => file.file_url));
+      for (const [url, name] of [[role.callback_side_url, role.callback_side_name], [role.callback_songcut_url, role.callback_songcut_name], [role.callback_other_url, role.callback_other_name], [role.callback_file_url, role.callback_file_name]]) {
+        if (url && !mirrored.has(url)) addLink(url, name);
+      }
+    }
+    return {
+      html: Array.from(links, ([url, label]) => `<a href="${escAttr(url)}">${escHtml(label)}</a>`).join('<br>'),
+      folder: organization === 'folder' || organization === 'packet' ? links.keys().next().value || '' : '',
+      text: Array.from(links, ([url, label]) => `${label} (${url})`).join('\n'),
+    };
+  }
   const sourceSubject = reviewedSubject || template?.subject || CATEGORY_SUBJECTS[category] || `Update from ${showName || 'Build The Show'}`;
   let sourceBody=normalizeTemplateBody(reviewedBody||template?.body||'').replace(/<p\b[^>]*>[^<]*(?:Production Code|Access code)[^<]*{{\s*(?:volunteer_passcode|team_access_code)\s*}}[^<]*<\/p>/gi,'').replace(/^.*{{\s*(?:volunteer_passcode|team_access_code)\s*}}.*$/gm,'');
   if (category === 'booking_confirmation' && auditionInstructions && !sourceBody.includes('{{audition_instructions}}')) {
@@ -1093,8 +1152,9 @@ serve(async (req) => {
   const bookingMaterials = ['booking_confirmation', 'self_tape_booked'].includes(category)
     ? await bookedAuditionMaterials()
     : { html: '', text: '' };
-  const htmlBody      = styleFallbackLinksHtml(bodyLooksHtml ? substituteTemplate(sourceBody, true) : plainTextToHtml(templatedBody, rawHtmlSnippets)) + bookingMaterials.html;
-  const bodyText      = ((bodyLooksHtml || rawHtmlSnippets.length) ? htmlToPlainText(templatedBody) : templatedBody) + bookingMaterials.text;
+  const extraCallback = callbackSetup?.html && !sourceBody.includes('{{callback_materials}}') ? `<p>${callbackSetup.html}</p>` : '';
+  const htmlBody      = styleFallbackLinksHtml(bodyLooksHtml ? substituteTemplate(sourceBody, true) : plainTextToHtml(templatedBody, rawHtmlSnippets)) + bookingMaterials.html + extraCallback;
+  const bodyText      = ((bodyLooksHtml || rawHtmlSnippets.length) ? htmlToPlainText(templatedBody) : templatedBody) + bookingMaterials.text + (callbackSetup?.text ? '\n\n' + callbackSetup.text : '');
 
   const fromName  = firstDefinedString(orgShortName, orgName, showName, 'Build The Show');
   const fromEmail = FROM_EMAIL || `noreply@buildtheshow.com`;
