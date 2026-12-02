@@ -26287,7 +26287,7 @@ See you soon!
           </div>
           <div class="aud-block-step" style="background:#dd8233;border-color:#dd8233;">
             <div class="aud-block-step-head">
-              <div class="aud-block-step-icon-wrap"><img src="/ASSETS/Images/Icons/Checklist.svg" alt=""></div>
+              <div class="aud-block-step-icon-wrap"><img src="/ASSETS/Images/Icons/Checklist.svg?v=20261202-artwork" alt=""></div>
               <div><div class="aud-block-step-title">Break between auditions?</div><div class="aud-block-step-sub">Time for notes or a quick breather.</div></div>
             </div>
             <select class="form-select aud-block-step-input" onchange="updateBlock('${sessionId}','${block.id}','buffer',+this.value)">
@@ -26341,7 +26341,7 @@ See you soon!
           <!-- Step 3: Buffer -->
           <div class="aud-block-step" style="background:#dd8233;border-color:#dd8233;">
             <div class="aud-block-step-head">
-              <div class="aud-block-step-icon-wrap"><img src="/ASSETS/Images/Icons/Checklist.svg" alt=""></div>
+              <div class="aud-block-step-icon-wrap"><img src="/ASSETS/Images/Icons/Checklist.svg?v=20261202-artwork" alt=""></div>
               <div><div class="aud-block-step-title">Break between auditions?</div><div class="aud-block-step-sub">Time for notes or a quick breather.</div></div>
             </div>
             <select class="form-select aud-block-step-input" onchange="updateBlock('${sessionId}','${block.id}','buffer',+this.value)">
@@ -36273,7 +36273,7 @@ See you soon!
       return `<section class="pi-builder-section" data-pi-kind="${esc(section.kind)}" data-pi-section="${id}">
         <div class="pi-builder-row">
           <button type="button" class="pi-builder-edit" data-pi-action="edit" aria-expanded="${open}" aria-controls="pi-body-${id}">
-            <span class="pi-builder-edit-icon" style="--pi-icon:url('/ASSETS/Images/Icons/${encodeURIComponent(icon)}')" aria-hidden="true"></span>
+            <span class="pi-builder-edit-icon" style="--pi-icon:url('/ASSETS/Images/Icons/${encodeURIComponent(icon)}${icon === 'Checklist.svg' ? '?v=20261202-artwork' : ''}')" aria-hidden="true"></span>
             <span><strong class="pi-builder-edit-title">${title}</strong><span class="pi-builder-edit-desc">${esc(description)}</span></span>
             <span class="pi-builder-chevron" aria-hidden="true"></span>
           </button>

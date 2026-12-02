@@ -2342,7 +2342,7 @@
       var b = allBookings[i];
       if (b.booking_status !== 'approved') {
         var tbl = b.price_cents !== undefined ? 'programme_ads' : 'sponsor_packages';
-        return { html: '<button class="spn-crm-action-btn spn-crm-action-btn--approve" onclick="MarketingSponsorsModule.crmToggleField(\'' + tbl + '\',\'' + b.id + '\',\'booking_status\',\'approved\')"><img src="/ASSETS/Images/Icons/Checklist.svg" alt="" /> Accept Booking</button>' };
+        return { html: '<button class="spn-crm-action-btn spn-crm-action-btn--approve" onclick="MarketingSponsorsModule.crmToggleField(\'' + tbl + '\',\'' + b.id + '\',\'booking_status\',\'approved\')"><img src="/ASSETS/Images/Icons/Checklist.svg?v=20261202-artwork" alt="" /> Accept Booking</button>' };
       }
     }
     for (var j = 0; j < allBookings.length; j++) {
@@ -2368,10 +2368,10 @@
     for (var n = 0; n < bizAds.length; n++) {
       var a2 = bizAds[n];
       if (a2.artwork_status === 'received' && a2.approval_status !== 'approved') {
-        return { html: '<button class="spn-crm-action-btn spn-crm-action-btn--approve" onclick="MarketingSponsorsModule.crmToggleField(\'programme_ads\',\'' + a2.id + '\',\'approval_status\',\'approved\')"><img src="/ASSETS/Images/Icons/Checklist.svg" alt="" /> Approve Artwork</button>' };
+        return { html: '<button class="spn-crm-action-btn spn-crm-action-btn--approve" onclick="MarketingSponsorsModule.crmToggleField(\'programme_ads\',\'' + a2.id + '\',\'approval_status\',\'approved\')"><img src="/ASSETS/Images/Icons/Checklist.svg?v=20261202-artwork" alt="" /> Approve Artwork</button>' };
       }
     }
-    return { html: '<div class="spn-crm-action-complete"><img src="/ASSETS/Images/Icons/Checklist.svg" alt="" /> All Complete</div>' };
+    return { html: '<div class="spn-crm-action-complete"><img src="/ASSETS/Images/Icons/Checklist.svg?v=20261202-artwork" alt="" /> All Complete</div>' };
   }
 
   function crmToggleField(table, id, field, value) {
