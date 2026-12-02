@@ -34689,7 +34689,7 @@ See you soon!
       },
       by_role: {
         title: 'Role-specific sides or music',
-        description: 'Use this when performers need different material for different roles.',
+        description: 'Best for smaller productions with just a few roles that need different materials. For larger casts, a shared audition materials folder is quicker to set up.',
         icon: 'Materials-Role-specific.svg?v=20261127-outline',
         color: '#476aaa'
       },
@@ -34730,7 +34730,7 @@ See you soon!
   function renderMaterialsChoicePrompt(type) {
     const choices = [
       ['folder', 'Shared audition materials folder', 'One folder with sides, vocal cuts or music, and dance materials.'],
-      ['by_role', 'Role-specific sides or music', 'Use this when performers need different material for different roles.'],
+      ['by_role', 'Role-specific sides or music', 'Best for smaller productions with just a few roles that need different materials. For larger casts, a shared audition materials folder is quicker to set up.'],
       ['at_audition', 'Provided at the audition', 'No advance link; sides or other materials are provided in the room.'],
     ];
     const icons = {
