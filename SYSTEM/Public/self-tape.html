@@ -339,6 +339,7 @@
       </div>
 
       <div id="st-wizard-body">
+        <label id="st-session-field" hidden style="margin:1rem;">Which audition are you submitting for? <select id="st-session"></select></label>
         <div class="st-body">
           <div class="st-panel active" id="st-panel-0">
 
@@ -1611,6 +1612,12 @@
     const btn = document.getElementById('st-btn-next');
     if (btn) { btn.disabled = true; stStartDotsAnim(btn, 'Submitting'); }
     try {
+      const sessionPicker = document.getElementById('st-session');
+      const sessionId = sessionPicker.value;
+      if (sessionPicker.options.length && !sessionId) {
+        sessionPicker.focus();
+        throw new Error('Choose an audition for your self-tape.');
+      }
       stAutoSave(6);
       let headshotUrl = null;
       if (BTSAuditionQuestions.visible(_audConfig, 'headshot') && _headshotFile) {
@@ -1691,6 +1698,7 @@
         custom_answers: customAnswersPayload,
         date_conflicts: Object.keys(_stState.date_conflicts).length ? _stState.date_conflicts : null,
         headshot_url: headshotUrl,
+        session_id: sessionId || null,
         audition_method: 'self_tape',
         status: 'pending',
       };
@@ -1712,7 +1720,7 @@
       if (_showNameEl && _prod?.title) _showNameEl.textContent = _prod.title;
     } catch (err) {
       console.error('[Self Tape] submit error:', err);
-      stShowError(6, 'Something went wrong. Please try again or contact the production.');
+      stShowError(6, err.message === 'Choose an audition for your self-tape.' ? err.message : 'Something went wrong. Please try again or contact the production.');
       stStopDotsAnim(btn, 'Confirm'); if (btn) btn.disabled = false;
     }
   }
@@ -1785,11 +1793,12 @@
       return;
     }
     try {
-      const [prodRes, cfgRes, eventsRes, charRes, qRes] = await Promise.all([
+      const [prodRes, cfgRes, eventsRes, charRes, sessionsRes, qRes] = await Promise.all([
         sb.from('bts_visible_productions').select('*').eq('id', prodId).maybeSingle(),
         sb.from('bts_visible_audition_configs').select('*').eq('production_id', prodId).maybeSingle(),
         sb.from('bts_visible_production_events').select('id,event_type,title,start_time,end_time,all_day,venue,notes,is_public').eq('production_id', prodId).order('start_time'),
         sb.from('bts_visible_characters').select('*').eq('production_id', prodId).eq('show_on_public_page', true).order('sort_order'),
+        sb.from('bts_visible_audition_sessions').select('id,name,type,format,slot_blocks').eq('production_id', prodId).eq('enabled', true).eq('show_to_applicants', true).order('sort_order'),
         sb.from('bts_visible_audition_custom_questions').select('*').eq('production_id', prodId).eq('enabled', true).order('sort_order'),
       ]);
       if (!prodRes.data) {
@@ -1798,6 +1807,17 @@
       }
       _prod = prodRes.data;
       _audConfig = cfgRes.data || {};
+      if (sessionsRes.error) throw sessionsRes.error;
+      const tapeSessions = (sessionsRes.data || []).filter(session => {
+        const methods = session.slot_blocks?.[0]?.audition_setup?.methods;
+        return session.type !== 'callback' && (Array.isArray(methods)
+          ? methods.includes('self_tape') : ['hybrid', 'virtual', 'self_tape'].includes(session.format));
+      });
+      const sessionPicker = document.getElementById('st-session');
+      if (tapeSessions.length > 1) sessionPicker.add(new Option('Choose an audition', ''));
+      tapeSessions.forEach(session => sessionPicker.add(new Option(session.name || 'Audition', session.id)));
+      document.getElementById('st-session-field').hidden = tapeSessions.length < 2;
+
       _prodEvents = eventsRes.data || [];
       _characters = charRes.data || [];
       _customQs = (qRes.data || []).filter(question => !question.question_section || _audConfig?.['section_' + question.question_section] !== false);

@@ -34201,7 +34201,7 @@ See you soon!
       }))
       .filter(file => file.url);
     const legacyUrl = char[slotMeta.urlField] || '';
-    if (legacyUrl && !records.some(file => file.url === legacyUrl)) {
+    if (legacyUrl && !records.some(file => file.url === legacyUrl && !file.tags.some(tag => String(tag).endsWith(':self_tape')))) {
       records.unshift({
         id: '',
         url: legacyUrl,
@@ -34298,15 +34298,17 @@ See you soon!
     return savedMaterialOrganization(type, sessionId) || (hasMaterialForType(type) ? 'by_role' : 'packet');
   }
 
-  function materialFileFitsSession(tags, sessionId, showUnassigned = false) {
+  function materialFileFitsSession(tags, sessionId, showUnassigned = false, selfTape = false) {
     const sessionTags = (tags || []).filter(tag => String(tag).startsWith(materialSessionTagPrefix));
+    if (selfTape) return sessionTags.includes(materialSessionTagPrefix + sessionId + ':self_tape');
+    if (sessionTags.some(tag => tag.endsWith(':self_tape'))) return false;
     return !sessionId || !sessionTags.length || sessionTags.includes(materialSessionTagPrefix + sessionId)
       || (showUnassigned && sessionTags.includes(materialSessionTagPrefix + 'unassigned'));
   }
 
-  function sharedMaterialFiles(type, sessionId, showUnassigned = false) {
+  function sharedMaterialFiles(type, sessionId, showUnassigned = false, selfTape = false) {
     const tag = `shared-material:${materialPrefixForType(type)}`;
-    return (prodFiles || []).filter(file => Array.isArray(file.tags) && file.tags.includes(tag) && materialFileFitsSession(file.tags, sessionId, showUnassigned));
+    return (prodFiles || []).filter(file => Array.isArray(file.tags) && file.tags.includes(tag) && materialFileFitsSession(file.tags, sessionId, showUnassigned, selfTape));
   }
 
   const materialSessionTagPrefix = 'material-session:';
@@ -34362,12 +34364,22 @@ See you soon!
     }
   }
 
-  function setMaterialOrganization(sessionId, organization) {
+  function setMaterialOrganization(sessionId, organization, selfTape = false) {
+    if (selfTape) return saveSelfTapeMaterialSetup(sessionId, { organization });
     return saveMaterialSettings(wizardData => {
       const saved = { ...(wizardData.materials_organization || {}) };
       saved.sessions = { ...(saved.sessions || {}), [sessionId]: organization };
       wizardData.materials_organization = saved;
     }, 'Could not save materials setup: ');
+  }
+
+  function saveSelfTapeMaterialSetup(sessionId, update) {
+    return saveMaterialSettings(wizardData => {
+      const saved = { ...(wizardData.materials_organization || {}) };
+      const selfTape = { ...(saved.self_tape_sessions || {}) };
+      selfTape[sessionId] = { ...(selfTape[sessionId] || {}), ...update };
+      wizardData.materials_organization = { ...saved, self_tape_sessions: selfTape };
+    }, 'Could not save self-tape materials: ');
   }
 
   async function addSharedMaterialLink(type, format, urlId, nameId) {
@@ -34386,10 +34398,11 @@ See you soon!
     const stageLabel = prefix === 'callback' ? 'callback' : 'audition';
     const formatLabel = format === 'folder' ? `Shared ${stageLabel} materials folder` : `${stageLabel[0].toUpperCase()}${stageLabel.slice(1)} packet`;
     const name = (nameInput?.value || '').trim() || formatLabel;
+    const selfTape = Boolean(urlInput?.closest('[data-self-tape-materials]'));
     const row = {
       production_id: prodId, folder_id: null, name, file_url: url.href, file_path: null,
       file_type: 'external-link', file_size: null,
-      tags: [`${prefix} material`, `shared-material:${prefix}`, `shared-format:${format}`, 'external link', ...selectedAuditionMaterialTags(type)],
+      tags: [`${prefix} material`, `shared-material:${prefix}`, `shared-format:${format}`, 'external link', ...selectedAuditionMaterialTags(type, selfTape)],
     };
     const { data, error } = await sb.from('production_files').insert(row).select().single();
     if (error) { showToast('Could not add shared link: ' + error.message, true); return; }
@@ -34452,10 +34465,10 @@ See you soon!
     };
   }
 
-  function selectedAuditionMaterialTags(type) {
+  function selectedAuditionMaterialTags(type, selfTape = false) {
     const session = materialSessionsForProduction().find(item => item.id === activeMaterialsSessionId);
     return session && (session.type === 'callback' ? 'callback' : 'audition') === type
-      ? [materialSessionTagPrefix + activeMaterialsSessionId] : [];
+      ? [materialSessionTagPrefix + activeMaterialsSessionId + (selfTape ? ':self_tape' : '')] : [];
   }
 
   function switchMaterialsSession(sessionId) {
@@ -34467,13 +34480,13 @@ See you soon!
     document.getElementById('materials-active-tab')?.focus();
   }
 
-  function materialRows(type) {
+  function materialRows(type, selfTape = false) {
     const meta = materialTypeMeta(type);
     const openSlots = new Set([...document.querySelectorAll('#materials-character-list .mat-slot[open]')].map(slot => slot.id));
     return `<div class="mat-list">${characters.map(c => {
       const slotsHTML = meta.slots.map(slot => {
-        const fileId  = `${meta.fileIdPrefix}-${slot.key}-${c.id}`;
-        const files = materialFileRecordsForSlot(c, type, slot).filter(file => materialFileFitsSession(file.tags, activeMaterialsSessionId, true));
+        const fileId  = `${meta.fileIdPrefix}-${slot.key}-${c.id}${selfTape ? '-self-tape' : ''}`;
+        const files = materialFileRecordsForSlot(c, type, slot).filter(file => materialFileFitsSession(file.tags, activeMaterialsSessionId, true, selfTape));
         const linkId = `${fileId}-url`;
         const nameId = `${fileId}-name`;
         const fileHTML = files.length
@@ -34482,9 +34495,9 @@ See you soon!
                 <span class="mat-file-name" title="${esc(file.name)}">${esc(file.name)}</span>
                 <div class="mat-file-actions">
                   <a class="mat-file-link" href="${esc(file.url)}" target="_blank" rel="noopener">View link</a>
-                  <button type="button" class="mat-file-action" onclick="deleteMaterialFile('${esc(c.id)}','${esc(type)}','${esc(slot.key)}','${esc(file.id)}','${esc(file.path)}','${esc(file.url)}')">Remove</button>
+                  <button type="button" class="mat-file-action" onclick="deleteMaterialFile('${esc(c.id)}','${esc(type)}','${esc(slot.key)}','${esc(file.id)}','${esc(file.path)}','${esc(file.url)}',${selfTape})">Remove</button>
                 </div>
-                ${renderMaterialAuditionPicker(file.id)}
+                ${selfTape ? '' : renderMaterialAuditionPicker(file.id)}
               </div>`).join('')}</div>`
           : '';
         return `<details class="mat-slot" id="${esc(fileId)}"${openSlots.has(fileId) ? ' open' : ''}>
@@ -34813,7 +34826,7 @@ See you soon!
     at_audition: 'Materials-provided-at-audition.svg?v=20261127-outline'
   };
 
-  function renderMaterialsContent(type, organization) {
+  function renderMaterialsContent(type, organization, selfTape = false) {
     const stage = type === 'callback' ? 'callback' : 'audition';
     const folderName = type === 'callback' ? 'Callback Materials' : 'Audition Materials';
     const presentations = {
@@ -34837,8 +34850,8 @@ See you soon!
     let detailHtml = '';
     if (organization === 'folder') {
       const formatLabel = presentations.folder.title;
-      const files = sharedMaterialFiles(type, activeMaterialsSessionId, true);
-      const ids = `mat-shared-${type}`;
+      const files = sharedMaterialFiles(type, activeMaterialsSessionId, true, selfTape);
+      const ids = `mat-shared-${type}${selfTape ? '-self-tape' : ''}`;
       const choreographyVideo = ['Everyone - Choreography video.mp4'];
       const byCharacter = [
         ['Dorothy', [['Dorothy - Side 1.pdf'], ['Dorothy - Vocal Cut 1.pdf']]],
@@ -34875,7 +34888,7 @@ See you soon!
         </ul>
         <p><strong>A quick tip!</strong> Before ${type === 'callback' ? 'sending callback confirmations' : 'making auditions live'}, open the link in a private browser window. Check that you can open the folder and its files without signing in or requesting access.</p>
       </details>
-      </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button>${renderMaterialAuditionPicker(file.id)}</li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
+      </div><section class="mat-shared-link-panel" aria-labelledby="${ids}-heading"><h4 id="${ids}-heading">Shared folder link</h4><div class="mat-shared-link-form"><label class="sr-only" for="${ids}-url">${formatLabel}</label><input id="${ids}-url" type="url" inputmode="url" placeholder="Paste a Google Drive, Dropbox, or other folder link"/><label class="sr-only" for="${ids}-name">Link name</label><input id="${ids}-name" type="text" placeholder="Folder name (optional)"/><button type="button" class="mat-upload-btn" onclick="addSharedMaterialLink('${esc(type)}','${organization}','${ids}-url','${ids}-name')">Add folder link</button></div>${files.length ? `<ul class="mat-shared-link-list">${files.map(file => `<li><a href="${esc(file.file_url)}" target="_blank" rel="noopener">${esc(file.name || 'View materials')}</a><button type="button" onclick="removeSharedMaterialLink('${esc(file.id)}')">Remove</button>${selfTape ? '' : renderMaterialAuditionPicker(file.id)}</li>`).join('')}</ul>` : '<div class="mat-file-missing">No folder link added yet.</div>'}</section>`;
     } else if (organization === 'by_role') {
       detailHtml = characters.length ? `<div class="mat-shared-guide mat-role-guide"><details>
         <summary>How to add role materials</summary>
@@ -34884,7 +34897,7 @@ See you soon!
           <li><strong>Share each file.</strong> Let anyone with the link view it. Copy the link and check that it opens in a private browser window.</li>
           <li><strong>Add the link to the role.</strong> Open the matching section on the role’s card. Paste the URL into <strong>Shared link</strong>, name it, and select <strong>Add link</strong>.</li>
         </ol>
-      </details></div>${materialRows(type)}` : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
+      </details></div>${materialRows(type, selfTape)}` : '<div class="materials-empty">Add roles in the Roles tab before adding role-specific sides or music.</div>';
     } else {
       detailHtml = `<div class="materials-empty">No link is needed. Have sides, music, or dance instructions ready to hand out at the ${stage}.</div>`;
     }
@@ -34896,22 +34909,37 @@ See you soon!
     </section>`;
   }
 
-  function renderMaterialsDelivery(type, organization) {
+  function renderMaterialsDelivery(type, organization, selfTape = false) {
     const stage = type === 'callback' ? 'callback' : 'audition';
     const options = [
       ['folder', 'Shared materials folder'],
       ['by_role', 'Role-specific sides or music'],
       ['at_audition', `Provided at the ${stage}`],
     ];
-    return `<fieldset class="mat-delivery">
-      <legend>How will performers get the materials?</legend>
-      <div class="mat-delivery-options">${options.map(([value, label]) => `<label>
-        <input type="radio" name="material-delivery" value="${value}"${organization === value ? ' checked' : ''}>
+    return `<fieldset class="mat-delivery"${selfTape ? ' data-self-tape-delivery' : ''}>
+      <legend>${selfTape ? 'How will self-tape performers get their materials?' : 'How will performers get the materials?'}</legend>
+      <div class="mat-delivery-options">${options.filter(([value]) => !selfTape || value !== 'at_audition').map(([value, label]) => `<label>
+        <input type="radio" name="material-delivery${selfTape ? '-self-tape' : ''}" value="${value}"${organization === value ? ' checked' : ''}>
         <img src="/ASSETS/Images/Icons/${materialDeliveryIcons[value]}" alt="">
         <span>${label}</span>
       </label>`).join('')}</div>
       <p class="mat-settings-status" role="status">${organization ? 'Delivery method saved' : 'Choose a delivery method.'}</p>
     </fieldset>`;
+  }
+
+  function renderSelfTapeMaterials(type, setup, organization) {
+    const different = setup?.mode === 'different';
+    return `<section class="mat-self-tape" data-self-tape-materials>
+      <fieldset class="mat-delivery" data-self-tape-mode>
+        <legend>Self-tape materials</legend>
+        <div class="mat-delivery-options">
+          <label><input type="radio" name="self-tape-material-mode" value="same"${different ? '' : ' checked'}> Same for self-tape</label>
+          <label><input type="radio" name="self-tape-material-mode" value="different"${different ? ' checked' : ''}> Different for self-tape</label>
+        </div>
+      </fieldset>
+      ${different ? renderMaterialsDelivery(type, setup.organization, true) + (setup.organization ? renderMaterialsContent(type, setup.organization, true) : '')
+        : organization === 'at_audition' ? '<p class="mat-settings-status">Choose different materials to share links with self-tape performers.</p>' : ''}
+    </section>`;
   }
 
   function renderMaterialsList() {
@@ -34936,6 +34964,8 @@ See you soon!
     const needed = areAuditionMaterialsRequired(session.id, type);
     const saved = savedMaterialOrganization(type, session.id);
     const organization = saved === 'packet' ? 'folder' : saved;
+    const selfTape = Array.isArray(session.methods) ? session.methods.includes('self_tape') : getSessionAccessOptions(session).self_tape;
+    const selfTapeSetup = prod?.wizard_data?.materials_organization?.self_tape_sessions?.[session.id];
     const color = styleFor(session)?.colour || '#476aaa';
     const tabs = sessions.map(item => {
       const style = styleFor(item);
@@ -34949,6 +34979,7 @@ See you soon!
         <label class="mat-session-switch">${type === 'callback' ? 'Callback materials needed' : 'Audition materials needed'}<input type="checkbox" role="switch" data-mat-needed${needed ? ' checked' : ''}><span aria-hidden="true"></span></label>
         <p class="mat-settings-status" role="status">${needed ? 'Materials required' : 'Materials off'}</p>
         ${needed ? renderMaterialsDelivery(type, organization) + (organization ? `<div id="materials-content">${renderMaterialsContent(type, organization)}</div>` : '') : ''}
+        ${needed && selfTape ? renderSelfTapeMaterials(type, selfTapeSetup, organization) : ''}
       </section>`;
 
     const tabButtons = [...el.querySelectorAll('[data-material-session]')];
@@ -34972,23 +35003,25 @@ See you soon!
         el.querySelector('[data-mat-needed]')?.focus();
       }
     });
-    const delivery = el.querySelector('.mat-delivery');
-    delivery?.addEventListener('change', async event => {
+    el.querySelectorAll('.mat-delivery').forEach(delivery => delivery.addEventListener('change', async event => {
       const input = event.target;
       delivery.disabled = true;
-      delivery.querySelector('[role="status"]').textContent = 'Saving delivery method…';
-      const saved = await setMaterialOrganization(session.id, input.value);
+      const status = delivery.querySelector('[role="status"]');
+      if (status) status.textContent = 'Saving delivery method…';
+      if (delivery.hasAttribute('data-self-tape-mode')) await saveSelfTapeMaterialSetup(session.id, { mode: input.value });
+      else await setMaterialOrganization(session.id, input.value, delivery.hasAttribute('data-self-tape-delivery'));
       if (activeMaterialsSessionId === session.id) {
         renderMaterialsList();
-        el.querySelector(`input[name="material-delivery"][value="${saved ? input.value : organization}"]`)?.focus();
+        el.querySelector(`input[name="${input.name}"]:checked`)?.focus();
       }
-    });
+    }));
     el.querySelectorAll('[data-material-auditions]').forEach(form => form.addEventListener('submit', saveMaterialAuditions));
   }
 
   async function addExternalMaterialLink(charId, type, slot, urlInputId, nameInputId) {
     const urlInput = document.getElementById(urlInputId);
     const nameInput = document.getElementById(nameInputId);
+    const selfTape = Boolean(urlInput?.closest('[data-self-tape-materials]'));
     const rawUrl = (urlInput?.value || '').trim();
     let parsedUrl;
     try {
@@ -35012,7 +35045,7 @@ See you soon!
       file_path: null,
       file_type: 'external-link',
       file_size: null,
-      tags: [type === 'callback' ? 'callback material' : 'audition material', slot, `character:${charId}`, 'external link', ...selectedAuditionMaterialTags(type)],
+      tags: [type === 'callback' ? 'callback material' : 'audition material', slot, `character:${charId}`, 'external link', ...selectedAuditionMaterialTags(type, selfTape)],
     };
     const addButton = urlInput?.parentElement?.querySelector('button');
     if (addButton) { addButton.disabled = true; addButton.textContent = 'Adding…'; }
@@ -35028,9 +35061,11 @@ See you soon!
         [slotMeta.nameField]: name,
         ...(!char[legacyUrlField] ? { [legacyUrlField]: parsedUrl.href, [legacyNameField]: name } : {}),
       };
-      const { error: characterError } = await sb.from('production_characters').update(updates).eq('id', charId);
-      if (characterError) throw characterError;
-      Object.assign(char, updates);
+      if (!selfTape) {
+        const { error: characterError } = await sb.from('production_characters').update(updates).eq('id', charId);
+        if (characterError) throw characterError;
+        Object.assign(char, updates);
+      }
       if (urlInput) urlInput.value = '';
       if (nameInput) nameInput.value = '';
       showToast('Shared link added. Make sure its sharing settings let performers view it.');
@@ -35159,7 +35194,7 @@ See you soon!
     }
   }
 
-  async function deleteMaterialFile(charId, type, slot, fileId = '', filePath = '', fileUrl = '') {
+  async function deleteMaterialFile(charId, type, slot, fileId = '', filePath = '', fileUrl = '', selfTape = false) {
     if (!confirm('Remove this file?')) return;
     const meta = materialTypeMeta(type);
     const slotMeta = meta.slots.find(s => s.key === slot);
@@ -35175,7 +35210,7 @@ See you soon!
       if (!stillReferenced) await sb.storage.from('production-files').remove([filePath]).catch(() => {});
     }
     const c = characters.find(x => x.id === charId);
-    const isLegacyMatch = c && (
+    const isLegacyMatch = !selfTape && c && (
       (!fileUrl && !fileId) ||
       (fileUrl && c[slotMeta.urlField] === fileUrl) ||
       (filePath && c[slotMeta.pathField] === filePath)

@@ -923,7 +923,8 @@ serve(async (req) => {
 
   const materialOrganizations = (prodWizardData.materials_organization || {}) as Record<string, unknown>;
   const materialOrganizationsBySession = (materialOrganizations.sessions || {}) as Record<string, unknown>;
-  const callbackSetup = category === 'callback_confirmed' ? await savedCallbackMaterials() : null;
+  const selfTapeMaterialsBySession = (materialOrganizations.self_tape_sessions || {}) as Record<string, { mode?: string; organization?: string }>;
+  const callbackSetup = ['callback_confirmed', 'callback_self_tape'].includes(category) ? await savedCallbackMaterials() : null;
   if (callbackSetup) {
     tokenValues['{{callback_materials}}'] = callbackSetup.html;
     tokenValues['{{callback_materials_link}}'] = callbackSetup.folder;
@@ -1013,6 +1014,7 @@ serve(async (req) => {
   async function bookedAuditionMaterials(): Promise<{ html: string; text: string }> {
     const empty = { html: '', text: '' };
 
+    const selfTape = category === 'self_tape_booked';
     const bookedIds = new Set<string>();
     if (bookingIdRaw) {
       const { data: receipt, error } = await sb.from('audition_bookings')
@@ -1046,16 +1048,20 @@ serve(async (req) => {
       && (Object.hasOwn(sessionSettings, session.id) ? sessionSettings[session.id] !== false : enabled.audition !== false));
     if (!bookedSessions.length) return empty;
 
+    const assignmentTag = (id: string) => `material-session:${id}${selfTape && selfTapeMaterialsBySession[id]?.mode === 'different' ? ':self_tape' : ''}`;
     const { data: files, error } = await sb.from('production_files').select('name,file_url,tags').eq('production_id', productionId)
-      .overlaps('tags', bookedSessions.map(session => `material-session:${session.id}`)).order('created_at');
+      .overlaps('tags', bookedSessions.map(session => assignmentTag(session.id))).order('created_at');
     if (error) throw error;
     const sections = bookedSessions.flatMap(session => {
-      const organization = materialOrganizationsBySession[session.id] || materialOrganizations.audition;
+      const separate = selfTape && selfTapeMaterialsBySession[session.id]?.mode === 'different';
+      const organization = separate ? selfTapeMaterialsBySession[session.id]?.organization
+        : materialOrganizationsBySession[session.id] || materialOrganizations.audition;
+      if (separate && !organization) return [];
       if (organization === 'at_audition') return [];
       const links = new Map<string, string>();
       for (const file of files || []) {
         const tags: string[] = file.tags || [];
-        if (!tags.includes(`material-session:${session.id}`) || tags.includes('callback material')) continue;
+        if (!tags.includes(assignmentTag(session.id)) || tags.includes('callback material')) continue;
         const shared = tags.includes('shared-material:audition');
         const byRole = tags.includes('audition material') && tags.some(tag => tag.startsWith('character:'));
         if (!(shared && organization !== 'by_role') && !(byRole && organization !== 'folder' && organization !== 'packet')) continue;
@@ -1083,8 +1089,10 @@ serve(async (req) => {
     const callbackId = String(customAnswers.__bts_callback_session_id || '');
     const session = (allProductionSessions || []).find(item => item.type === 'callback' && item.id === callbackId);
     if (!session) return null;
-    const organization = materialOrganizationsBySession[callbackId];
-    if (!organization) return null;
+    const separate = category === 'callback_self_tape' && selfTapeMaterialsBySession[callbackId]?.mode === 'different';
+    const organization = separate ? selfTapeMaterialsBySession[callbackId]?.organization
+      : materialOrganizationsBySession[callbackId] || (category === 'callback_self_tape' ? materialOrganizations.callback : undefined);
+    if (!organization) return separate ? { html: '', folder: '', text: '' } : null;
     const flags = (prodWizardData.materials_enabled || {}) as Record<string, unknown>;
     const sessionFlags = (flags.audition_sessions || {}) as Record<string, unknown>;
     const enabled = Object.hasOwn(sessionFlags, callbackId) ? sessionFlags[callbackId] !== false : flags.callback !== false;
@@ -1113,11 +1121,12 @@ serve(async (req) => {
     for (const file of files || []) {
       const tags: string[] = file.tags || [];
       const assignments = tags.filter(tag => tag.startsWith('material-session:'));
-      if (assignments.length && !assignments.includes('material-session:' + callbackId)) continue;
+      const assignment = 'material-session:' + callbackId + (separate ? ':self_tape' : '');
+      if ((separate || assignments.length) && !assignments.includes(assignment)) continue;
       if (organization === 'by_role' ? !tags.some(tag => roleTags.has(tag)) : !tags.includes('shared-material:callback')) continue;
       addLink(file.file_url, file.name);
     }
-    for (const role of invitedRoles) {
+    for (const role of separate ? [] : invitedRoles) {
       const mirrored = new Set((files || []).filter(file => file.tags?.includes('character:' + role.id)).map(file => file.file_url));
       for (const [url, name] of [[role.callback_side_url, role.callback_side_name], [role.callback_songcut_url, role.callback_songcut_name], [role.callback_other_url, role.callback_other_name], [role.callback_file_url, role.callback_file_name]]) {
         if (url && !mirrored.has(url)) addLink(url, name);
