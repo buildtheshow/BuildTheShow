@@ -34448,8 +34448,7 @@ See you soon!
     const type = session.type === 'callback' ? 'callback' : 'audition';
     activeMaterialsSessionId = session.id;
     activeMaterialsType = type;
-    materialsEntryChoiceConfirmed = Boolean(prod?.wizard_data?.materials_organization?.[type]);
-    renderMaterialsList();
+    showMaterialChoices();
     document.getElementById('materials-stage-back')?.focus();
   }
 
@@ -34896,6 +34895,7 @@ See you soon!
 
   function renderMaterialsChoicePrompt(type) {
     const stage = type === 'callback' ? 'callback' : 'audition';
+    const saved = prod?.wizard_data?.materials_organization?.[type];
     const choices = [
       ['folder', `Shared ${stage} materials folder`, 'One folder with sides, vocal cuts or music, and dance materials.'],
       ['by_role', 'Role-specific sides or music', `Best for smaller productions with just a few roles that need different materials. For larger casts, a shared ${stage} materials folder is quicker to set up.`],
@@ -34906,7 +34906,7 @@ See you soon!
       by_role: 'Materials-Role-specific.svg?v=20261127-outline',
       at_audition: 'Materials-provided-at-audition.svg?v=20261127-outline',
     };
-    const options = choices.map(([value, title, copy]) => `<button type="button" class="mat-org-choice" data-material-choice="${value}" aria-label="Choose ${esc(title)}"><span class="mat-org-choice-icon" aria-hidden="true"><img src="/ASSETS/Images/Icons/${icons[value]}" alt=""></span><span class="mat-org-choice-copy"><strong>${esc(title)}</strong><small>${esc(copy)}</small></span></button>`).join('');
+    const options = choices.map(([value, title, copy]) => `<button type="button" class="mat-org-choice" data-material-choice="${value}" aria-label="Choose ${esc(title)}${value === saved ? ', current setup' : ''}"><span class="mat-org-choice-icon" aria-hidden="true"><img src="/ASSETS/Images/Icons/${icons[value]}" alt=""></span><span class="mat-org-choice-copy"><strong>${esc(title)}</strong><small>${esc(copy)}</small>${value === saved ? '<small>Current setup</small>' : ''}</span></button>`).join('');
     return `<section class="mat-entry-prompt" aria-label="Choose how to share ${stage} materials"><div class="mat-organization-options">${options}</div></section>`;
   }
 
@@ -34968,7 +34968,15 @@ See you soon!
     });
     if (!materialsEntryChoiceConfirmed) {
       el.querySelectorAll('[data-material-choice]').forEach(tile => {
-        tile.addEventListener('click', () => setMaterialOrganization(renderType, tile.dataset.materialChoice));
+        tile.addEventListener('click', () => {
+          const choice = tile.dataset.materialChoice;
+          if (prod?.wizard_data?.materials_organization?.[renderType] === choice) {
+            materialsEntryChoiceConfirmed = true;
+            renderMaterialsList();
+          } else {
+            setMaterialOrganization(renderType, choice);
+          }
+        });
       });
       requestAnimationFrame(() => requestAnimationFrame(() => { try { fitBrandTileTitles(el); } catch (_) {} }));
     }
