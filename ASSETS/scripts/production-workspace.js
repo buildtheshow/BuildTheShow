@@ -30777,8 +30777,23 @@ See you soon!
     renderAudOverviewStats();
   }
 
-  function viewAudPage() {
-    window.BTSPrivateMedia.open(currentPublicOpenLink(), '_blank');
+  async function viewAudPage() {
+    if (publicPageRevision === publicPageSavedRevision) {
+      window.BTSPrivateMedia.open(currentPublicOpenLink(), '_blank');
+      return;
+    }
+
+    const productionId = prodId;
+    const popup = window.BTSPrivateMedia.open('about:blank', '_blank');
+    if (popup) popup.opener = null;
+    const saved = await savePublicPageBuilder();
+    if (!saved || productionId !== prodId) {
+      popup?.close();
+      if (!saved && productionId === prodId) showToast('Could not save the Public Page. Retry the save before opening Preview.', true);
+      return;
+    }
+    if (popup && !popup.closed) popup.location.replace(currentPublicOpenLink());
+    else if (!popup) window.BTSPrivateMedia.open(currentPublicOpenLink(), '_blank');
   }
 
   async function saveAuditionConfig() {
@@ -31276,6 +31291,15 @@ See you soon!
   async function toggleAuditions() {
     const current = currentPublicPageStatus();
     const next = current === 'live' ? 'hidden' : 'live';
+    const productionId = prodId;
+    if (next === 'live' && publicPageRevision !== publicPageSavedRevision) {
+      const saved = await savePublicPageBuilder();
+      if (productionId !== prodId) return;
+      if (!saved) {
+        showToast('Could not save the Public Page. Retry the save before making auditions live.', true);
+        return;
+      }
+    }
     const { error } = await sb.from('productions').update({
       page_status: next,
       is_public: next !== 'draft',
@@ -36223,12 +36247,18 @@ See you soon!
 
   let publicPageDraft = null;
   let publicPageDraftProduction = null;
-  let publicPageSaving = false;
+  let publicPageSaveTimer;
+  let publicPageSaveRequest;
+  let publicPageRevision = 0;
+  let publicPageSavedRevision = 0;
   const openPublicPageSections = new Set();
 
   function publicPageChanged() {
-    if (!publicPageSaving) document.getElementById('pi-builder-save').disabled = false;
-    document.getElementById('prodinfo-status').textContent = 'Unsaved changes';
+    publicPageRevision += 1;
+    document.getElementById('prodinfo-status').textContent = 'Saving changes…';
+    document.getElementById('pi-builder-save').hidden = true;
+    clearTimeout(publicPageSaveTimer);
+    publicPageSaveTimer = setTimeout(savePublicPageBuilder, 600);
   }
 
   function renderPublicPageEditor(section, prompt) {
@@ -36452,6 +36482,11 @@ See you soon!
       if (productionId !== prodId || publicPageDraftProduction === prodId) return;
       publicPageDraft = BTSAuditionPublicPage.load(auditionConfig);
       publicPageDraftProduction = prodId;
+      clearTimeout(publicPageSaveTimer);
+      publicPageRevision = 0;
+      publicPageSavedRevision = 0;
+      document.getElementById('prodinfo-status').textContent = '';
+      document.getElementById('pi-builder-save').hidden = true;
       openPublicPageSections.clear();
       const list = document.getElementById('pi-builder-sections');
       list.onclick = onPublicPageSectionClick;
@@ -36464,33 +36499,51 @@ See you soon!
   }
 
   async function savePublicPageBuilder() {
-    if (!publicPageDraft || publicPageSaving) return;
-    publicPageSaving = true;
-    const button = document.getElementById('pi-builder-save');
-    const status = document.getElementById('prodinfo-status');
-    const draft = structuredClone(publicPageDraft);
-    button.disabled = true;
-    status.textContent = 'Saving…';
-    try {
-      if (!auditionConfig) {
-        const { data, error } = await sb.from('audition_configs')
-          .insert({ production_id: prodId, is_open: false, public_page_builder: draft }).select().single();
-        if (error) throw error;
-        auditionConfig = data;
-      } else {
-        const { error } = await sb.from('audition_configs')
-          .update({ public_page_builder: draft }).eq('id', auditionConfig.id);
-        if (error) throw error;
-        auditionConfig.public_page_builder = draft;
+    clearTimeout(publicPageSaveTimer);
+    const productionId = prodId;
+    while (publicPageDraftProduction === productionId && prodId === productionId
+      && publicPageSavedRevision !== publicPageRevision) {
+      if (!publicPageSaveRequest) {
+        const revision = publicPageRevision;
+        const draft = structuredClone(publicPageDraft);
+        publicPageSaveRequest = persistPublicPageDraft(productionId, draft, revision)
+          .finally(() => { publicPageSaveRequest = null; });
       }
-      const dirty = JSON.stringify(draft) !== JSON.stringify(publicPageDraft);
-      button.disabled = !dirty;
-      status.textContent = dirty ? 'Unsaved changes' : 'Public page saved';
+      if (!await publicPageSaveRequest) return false;
+    }
+    return prodId === productionId;
+  }
+
+  async function persistPublicPageDraft(productionId, draft, revision) {
+    const status = document.getElementById('prodinfo-status');
+    const retry = document.getElementById('pi-builder-save');
+    retry.hidden = true;
+    status.textContent = 'Saving changes…';
+    try {
+      const config = auditionConfig;
+      if (config) {
+        const { error } = await sb.from('audition_configs')
+          .update({ public_page_builder: draft }).eq('id', config.id).select('id').single();
+        if (error) throw error;
+      } else {
+        const { data, error } = await sb.from('audition_configs')
+          .insert({ production_id: productionId, is_open: false, public_page_builder: draft }).select().single();
+        if (error) throw error;
+        if (prodId === productionId) auditionConfig = data;
+      }
+      if (prodId === productionId && publicPageDraftProduction === productionId) {
+        auditionConfig.public_page_builder = draft;
+        publicPageSavedRevision = revision;
+        if (revision === publicPageRevision) status.textContent = 'All changes saved';
+      }
+      return true;
     } catch (error) {
-      button.disabled = false;
-      status.textContent = error.message || 'Could not save the public page. Please try again.';
-    } finally {
-      publicPageSaving = false;
+      console.error('Could not save the public audition page', error);
+      if (prodId === productionId && publicPageDraftProduction === productionId) {
+        status.textContent = 'Could not save changes.';
+        retry.hidden = false;
+      }
+      return false;
     }
   }
 
