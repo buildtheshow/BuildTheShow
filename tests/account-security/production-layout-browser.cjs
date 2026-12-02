@@ -30,20 +30,20 @@ const white = 'rgb(255, 255, 255)';
 
 async function checkBrandColours(page) {
   const surfaces = [
-    ['.aud-hello-reminder', 'purple', 'h3, p'],
     ['.aud-hello-workbook', 'gold', 'h2, p'],
-    ['.aud-hello-closing', 'purple', 'h2, p'],
   ];
   for (const colour of ['blue', 'purple', 'green', 'pink', 'gold', 'sky']) {
     surfaces.push(
-      [`.aud-hello-step.aud-hello-${colour}`, colour, 'h3, p'],
+      [`.aud-hello-step.aud-hello-${colour} .aud-hello-step-heading`, colour, '::before'],
       [`.aud-hello-topic.aud-hello-${colour} summary`, colour, 'strong, small'],
     );
   }
   for (const [selector, colour, text] of surfaces) {
     const styles = await page.locator(selector).evaluate((element, textSelector) => ({
       fill: getComputedStyle(element).backgroundColor,
-      text: [...element.querySelectorAll(textSelector)].map(node => getComputedStyle(node).color),
+      text: textSelector === '::before'
+        ? [getComputedStyle(element, '::before').color]
+        : [...element.querySelectorAll(textSelector)].map(node => getComputedStyle(node).color),
     }), text);
     assert.equal(styles.fill, approvedColours[colour], `${selector} uses approved ${colour}`);
     assert.ok(styles.text.length && styles.text.every(colour => colour === white), `${selector} uses white text`);
@@ -136,6 +136,12 @@ async function check() {
         assert.equal(location, 28, `${label} primary header at ${width}px viewport width`);
         if (selector.startsWith('#aud-setup-heading')) {
           await checkBrandColours(page);
+          const steps = page.locator('.aud-hello-steps > li');
+          assert.equal(await steps.count(), 6);
+          const iconSizes = await steps.locator('img').evaluateAll(images =>
+            images.map(image => parseFloat(getComputedStyle(image).width)));
+          assert.ok(iconSizes.every(size => size >= 60), `Large setup icons at ${width}px`);
+          assert.equal(await page.locator('.aud-hello-team').getAttribute('open'), null);
           const badge = page.locator('#audition-status-strip');
           assert.equal(await badge.evaluate(node => getComputedStyle(node).position), 'fixed');
           const badgeTop = (await badge.boundingBox()).y;
