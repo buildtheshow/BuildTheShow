@@ -385,7 +385,13 @@
       });
     }
 
-    async function callbackMaterialsHtml() {
+    async function callbackMaterialsHtml(activeSession) {
+      const prepare = activeSession?.prepare_text || '';
+      const settings = prod?.wizard_data?.materials_enabled || {};
+      const sessions = settings.audition_sessions || {};
+      const sessionId = activeSession?.id || invite.sessionId;
+      const needed = Object.hasOwn(sessions, sessionId) ? sessions[sessionId] !== false : settings.callback !== false;
+      if (!needed) return prepare;
       try {
         const roleNames = String(invite.roleNames || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
         const { data: chars } = await sb.from('bts_visible_characters')
@@ -393,7 +399,7 @@
           .eq('production_id', prodId);
         const matched = (chars || []).filter(char => !roleNames.length || roleNames.some(role => String(char.name || '').toLowerCase() === role));
         const lines = [];
-        if (session?.prepare_text) lines.push(String(session.prepare_text));
+        if (prepare) lines.push(String(prepare));
         matched.forEach(char => {
           const bits = [];
           if (char.callback_material) bits.push(String(char.callback_material));
@@ -410,7 +416,7 @@
         });
         return lines.join('<br><br>') || 'The production team will share any additional preparation notes separately.';
       } catch {
-        return session?.prepare_text || 'The production team will share any additional preparation notes separately.';
+        return prepare || 'The production team will share any additional preparation notes separately.';
       }
     }
 
@@ -438,8 +444,8 @@
         .join('\n');
     }
 
-    async function callbackMaterialsText() {
-      return htmlToEmailText(await callbackMaterialsHtml());
+    async function callbackMaterialsText(activeSession) {
+      return htmlToEmailText(await callbackMaterialsHtml(activeSession));
     }
 
     function contactFirstName() {
@@ -457,9 +463,9 @@
 
     async function sendConfirmation(kind) {
       const isDecline = kind === 'declined';
-      const materials = isDecline ? '' : await callbackMaterialsText();
       const activeSlot = slots.find(s => s.id === invite.slotId) || slot;
       const activeSession = activeSlot?.session || session;
+      const materials = isDecline ? '' : await callbackMaterialsText(activeSession);
       const category = isDecline ? 'callback_declined' : 'callback_confirmed';
       const showName = prod?.title || prod?.name || '';
       const { data } = await sb.functions.invoke('send-email', {
@@ -504,7 +510,7 @@
         await saveResponse('accepted', invite.sessionId, invite.slotId);
         await sendConfirmation('accepted');
         $('actions').classList.add('hidden');
-        setStatus('Accepted. Your confirmed callback details and materials have been emailed to you.');
+        setStatus('Accepted. Your confirmed callback details have been emailed to you.');
       } catch (err) {
         setStatus(err.message || 'Could not accept this callback.', true);
       } finally {
@@ -543,7 +549,7 @@
         await saveResponse('rescheduled', next.session_id, next.id, oldSlot);
         await sendConfirmation('rescheduled');
         $('reschedule-panel').classList.add('hidden');
-        setStatus('Rescheduled. Your confirmed callback details and materials have been emailed to you.');
+        setStatus('Rescheduled. Your confirmed callback details have been emailed to you.');
         renderDetails();
         $('actions').classList.add('hidden');
       } catch (err) {

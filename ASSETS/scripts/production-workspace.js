@@ -13459,6 +13459,7 @@ See you soon!
     if (changeSetupButton) changeSetupButton.style.display = 'none';
     if (inner === 'materials') {
       showMaterialStages();
+      if (!_audSetupController?.state.loaded) renderAudSessions();
       ensureWorkspaceData(['auditionSessions']).then(() => {
         if (document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
       }).catch(error => console.warn('[BTS] Could not load sessions for materials', error));
@@ -27402,12 +27403,14 @@ See you soon!
         state.openId = state.records.find(r => r.type === 'audition')?.id || state.records[0].id;
         state.loaded = true;
         render();
+        if (document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
         const rowsWithoutDraft = new Set(rows.filter(row => !row.draft || typeof row.draft !== 'object').map(row => String(row.id)));
         state.records.filter(record => rowsWithoutDraft.has(record.id)).forEach(record => save(record, true));
       } catch (error) {
         console.error('[BTS] audition draft load failed', error);
         state.error = error?.message || 'Could not load audition drafts.';
         renderError();
+        if (document.getElementById('aud-inner-materials')?.style.display !== 'none') renderMaterialsList();
       } finally { state.loading = false; }
     }
 
@@ -29273,13 +29276,17 @@ See you soon!
           save(record);
         }
       }
-      root.querySelectorAll('[data-materials-session]').forEach(input=>input.addEventListener('change',()=>{
+      root.querySelectorAll('[data-materials-session]').forEach(input=>input.addEventListener('change',async()=>{
         const enabled=input.checked;
+        input.disabled = true;
+        const saved = await toggleAuditionSessionMaterials(record.id, enabled);
+        input.checked = saved ? enabled : !enabled;
+        input.disabled = false;
         const label=input.closest('.aud-materials-setting-toggle')?.querySelector('span:first-child');
-        if(label) label.textContent=enabled?'On':'Off';
+        if(label) label.textContent=input.checked?'On':'Off';
         const copy=input.closest('.aud-materials-setting')?.querySelector('.aud-materials-setting-copy span');
-        if(copy) copy.textContent=enabled?'Performers can see the materials you share for this audition.':'No materials will be shared for this audition.';
-        toggleAuditionSessionMaterials(record.id,enabled);
+        if(copy) copy.textContent=input.checked?'Performers can see the materials you share for this audition.':'No materials will be shared for this audition.';
+        input.setAttribute('aria-label', `Audition materials for ${record.name} ${input.checked ? 'on' : 'off'}`);
       }));
       root.querySelectorAll('[data-step]').forEach(button => button.onclick = () => {
         flushDraft(record);
@@ -29567,7 +29574,7 @@ See you soon!
       }
     }
 
-    return { state, render, load, addAudition, retry:()=>{state.loading=false;state.loaded=false;state.error='';load();} };
+    return { state, types, render, load, addAudition, retry:()=>{state.loading=false;state.loaded=false;state.error='';load();} };
   }
 
   window.BTSAuditionSetupAdd = () => _audSetupController?.addAudition();
@@ -33031,6 +33038,7 @@ See you soon!
     );
     const blocks = [];
     if (session?.prepare_text) blocks.push(String(session.prepare_text));
+    if (!isAuditionSessionMaterialsEnabled(session?.id, 'callback')) return blocks.join('<br><br>');
     if (getMaterialOrganization('callback') === 'folder') {
       sharedMaterialFiles('callback').forEach(file => {
         if (file.file_url) blocks.push(`<a href="${esc(file.file_url)}">${esc(file.name || 'Callback materials folder')}</a>`);
@@ -33168,9 +33176,11 @@ See you soon!
     if (!materialFilesLoadedOnce) await ensureMaterialFilesLoaded();
     const callbackMaterials = buildCallbackMaterialsForRoles(roleNames, primary.session || null);
     const callbackOrganization = getMaterialOrganization('callback');
-    const callbackMaterialsLink = callbackOrganization === 'folder'
-      ? sharedMaterialFiles('callback').find(file => file.file_url)?.file_url || ''
-      : callbackOrganization === 'at_audition' ? '' : callbackSidesPublicLink();
+    let callbackMaterialsLink = '';
+    if (isAuditionSessionMaterialsEnabled(primary.session?.id, 'callback')) {
+      if (callbackOrganization === 'folder') callbackMaterialsLink = sharedMaterialFiles('callback').find(file => file.file_url)?.file_url || '';
+      else if (callbackOrganization !== 'at_audition') callbackMaterialsLink = callbackSidesPublicLink();
+    }
     const contactName = firstNameOnly(applicantContactName(app)) || firstNameOnly(app.name) || app.name || '';
     const secondaryContact = applicantSecondaryContact(app);
     return {
@@ -34129,9 +34139,8 @@ See you soon!
     return sessionTypeLabel(type || 'audition');
   }
 
-  function materialTypesForProduction() {
-    return audSessions.some(session => session.type === 'callback' && session.enabled)
-      ? ['audition', 'callback'] : ['audition'];
+  function materialSessionsForProduction() {
+    return _audSetupController?.state.loaded ? _audSetupController.state.records : audSessions;
   }
 
   function hasMaterialForType(type) {
@@ -34228,26 +34237,26 @@ See you soon!
     return settings;
   }
 
-  function isAuditionSessionMaterialsEnabled(sessionId) {
+  function isAuditionSessionMaterialsEnabled(sessionId, type = 'audition') {
     const saved = prod?.wizard_data?.materials_enabled || {};
     const perSession = saved.audition_sessions || {};
-    return Object.hasOwn(perSession, sessionId) ? perSession[sessionId] !== false : saved.audition !== false;
+    return Object.hasOwn(perSession, sessionId) ? perSession[sessionId] !== false : saved[type] !== false;
   }
 
-  async function toggleAuditionSessionMaterials(sessionId, checked) {
-    const wizardData = { ...(prod?.wizard_data || {}) };
-    const materialsEnabled = { ...(wizardData.materials_enabled || {}) };
-    materialsEnabled.audition_sessions = { ...(materialsEnabled.audition_sessions || {}), [sessionId]: checked === true };
-    wizardData.materials_enabled = materialsEnabled;
-    const { error } = await sb.from('productions').update({ wizard_data: wizardData }).eq('id', prodId);
-    if (error) {
-      showToast('Could not save material settings: ' + error.message, true);
-      const input = document.querySelector(`[data-materials-session="${CSS.escape(String(sessionId))}"]`);
-      if (input) input.checked = !checked;
-      return;
-    }
-    prod.wizard_data = wizardData;
-    renderMaterialsList();
+  let materialToggleSave = Promise.resolve();
+
+  function toggleAuditionSessionMaterials(sessionId, checked) {
+    const save = materialToggleSave.then(async () => {
+      const wizardData = { ...(prod?.wizard_data || {}) };
+      const materialsEnabled = { ...(wizardData.materials_enabled || {}) };
+      materialsEnabled.audition_sessions = { ...(materialsEnabled.audition_sessions || {}), [sessionId]: checked === true };
+      wizardData.materials_enabled = materialsEnabled;
+      const { error } = await sb.from('productions').update({ wizard_data: wizardData }).eq('id', prodId);
+      if (error) throw error;
+      prod.wizard_data = wizardData;
+    });
+    materialToggleSave = save.catch(error => showToast('Could not save material settings: ' + error.message, true));
+    return save.then(() => true, () => false);
   }
 
   function getMaterialOrganization(type) {
@@ -34266,7 +34275,7 @@ See you soon!
   function renderMaterialAuditionPicker(fileId) {
     if (!fileId) return '';
     const file = prodFiles.find(item => item.id === fileId);
-    const sessions = audSessions.filter(session => session.type !== 'callback' && session.enabled);
+    const sessions = materialSessionsForProduction().filter(session => session.type !== 'callback');
     if (!file || !sessions.length) return '';
     const tags = file.tags || [];
     const selected = sessions.filter(session => tags.includes(materialSessionTagPrefix + session.id));
@@ -34288,7 +34297,7 @@ See you soon!
     const file = prodFiles.find(item => item.id === form.dataset.materialAuditions);
     if (!file) return;
     const selected = new Set(new FormData(form).getAll('session'));
-    const editable = new Set(audSessions.filter(session => session.enabled && session.type !== 'callback').map(session => materialSessionTagPrefix + session.id));
+    const editable = new Set(materialSessionsForProduction().filter(session => session.type !== 'callback').map(session => materialSessionTagPrefix + session.id));
     const tags = (file.tags || []).filter(tag => !editable.has(tag));
     for (const id of selected) {
       const tag = materialSessionTagPrefix + id;
@@ -34339,7 +34348,7 @@ See you soon!
     const row = {
       production_id: prodId, folder_id: null, name, file_url: url.href, file_path: null,
       file_type: 'external-link', file_size: null,
-      tags: [`${prefix} material`, `shared-material:${prefix}`, `shared-format:${format}`, 'external link'],
+      tags: [`${prefix} material`, `shared-material:${prefix}`, `shared-format:${format}`, 'external link', ...selectedAuditionMaterialTags(type)],
     };
     const { data, error } = await sb.from('production_files').insert(row).select().single();
     if (error) { showToast('Could not add shared link: ' + error.message, true); return; }
@@ -34359,6 +34368,7 @@ See you soon!
     renderMaterialsList();
   }
 
+  let activeMaterialsSessionId = null;
   let activeMaterialsType = null;
   let materialsEntryChoiceConfirmed = false;
   let materialFilesLoadPromise = null;
@@ -34403,8 +34413,16 @@ See you soon!
     };
   }
 
-  function switchMaterialsType(type) {
-    if (!materialTypesForProduction().includes(type)) return;
+  function selectedAuditionMaterialTags(type) {
+    return type === 'audition' && activeMaterialsSessionId
+      ? [materialSessionTagPrefix + activeMaterialsSessionId] : [];
+  }
+
+  function switchMaterialsSession(sessionId) {
+    const session = materialSessionsForProduction().find(item => item.id === sessionId);
+    if (!session) return;
+    const type = session.type === 'callback' ? 'callback' : 'audition';
+    activeMaterialsSessionId = session.id;
     activeMaterialsType = type;
     materialsEntryChoiceConfirmed = Boolean(prod?.wizard_data?.materials_organization?.[type]);
     renderMaterialsList();
@@ -34777,7 +34795,7 @@ See you soon!
     };
     const setup = presentations[organization] || presentations.folder;
     let detailHtml = '';
-    if (type === 'audition' && !settings[type]) {
+    if (type === 'audition' && !(activeMaterialsSessionId ? isAuditionSessionMaterialsEnabled(activeMaterialsSessionId) : settings[type])) {
       detailHtml = `<div class="materials-empty">${esc(materialDisabledMessage(type))} Turn them on in each audition’s Preparation section when you are ready.</div>`;
     } else if (organization === 'folder') {
       const formatLabel = presentations.folder.title;
@@ -34846,6 +34864,7 @@ See you soon!
   }
 
   function showMaterialStages() {
+    activeMaterialsSessionId = null;
     activeMaterialsType = null;
     materialsEntryChoiceConfirmed = false;
     renderMaterialsList();
@@ -34876,30 +34895,52 @@ See you soon!
       });
     }
 
-    const materialTypes = materialTypesForProduction();
-    if (!materialTypes.includes(activeMaterialsType)) activeMaterialsType = null;
-    const renderType = activeMaterialsType;
+    const sessions = materialSessionsForProduction();
+    const session = sessions.find(item => item.id === activeMaterialsSessionId);
+    const renderType = session ? activeMaterialsType : null;
     const changeSetupButton = document.getElementById('materials-change-setup');
     if (changeSetupButton) changeSetupButton.style.display = renderType && materialsEntryChoiceConfirmed && document.getElementById('aud-inner-materials')?.style.display !== 'none' ? '' : 'none';
     if (!renderType) {
-      const options = materialTypes.map(type => `<button type="button" class="mat-org-choice" data-material-stage="${type}"><span class="mat-org-choice-icon" aria-hidden="true"><img src="/ASSETS/Images/Icons/Materials-shared-folder.svg?v=20261127-outline" alt=""></span><span class="mat-org-choice-copy"><strong>${type === 'callback' ? 'Callback materials' : 'Audition materials'}</strong></span></button>`).join('');
-      el.innerHTML = `<section class="mat-entry-prompt" aria-label="Choose which materials to set up"><div class="mat-organization-options mat-stage-options">${options}</div></section>`;
-      el.querySelectorAll('[data-material-stage]').forEach(tile => {
-        tile.addEventListener('click', () => switchMaterialsType(tile.dataset.materialStage));
+      const options = sessions.map(item => {
+        const style = _audSetupController?.types.find(type => type.value === item.type);
+        const name = item.name || style?.label || 'Audition';
+        const type = item.type === 'callback' ? 'callback' : 'audition';
+        const needed = isAuditionSessionMaterialsEnabled(item.id, type);
+        return `<article class="mat-session-tile" style="--mat-session-colour:${style?.colour || '#476aaa'}">
+          <h3><img src="/ASSETS/Images/Icons/${style?.icon || 'Auditions.svg'}" alt="">${esc(name)}</h3>
+          <label class="mat-session-switch">Materials needed<input type="checkbox" role="switch" data-mat-needed="${esc(item.id)}" aria-label="Materials needed for ${esc(name)}"${needed ? ' checked' : ''}><span aria-hidden="true"></span></label>
+          <button type="button" class="mat-nav-change-setup" data-material-session="${esc(item.id)}"${needed ? '' : ' disabled'}>Manage materials</button>
+        </article>`;
+      }).join('');
+      const empty = _audSetupController?.state.error ? 'Audition cards could not be loaded.' : 'Loading audition cards…';
+      el.innerHTML = `<section aria-label="Materials by audition">${options ? `<div class="mat-session-grid">${options}</div>` : `<p class="materials-empty">${empty}</p>`}</section>`;
+      el.querySelectorAll('[data-material-session]').forEach(button => {
+        button.addEventListener('click', () => switchMaterialsSession(button.dataset.materialSession));
+      });
+      el.querySelectorAll('[data-mat-needed]').forEach(input => {
+        input.addEventListener('change', async () => {
+          const button = input.closest('article').querySelector('button');
+          const needed = input.checked;
+          input.disabled = button.disabled = true;
+          const saved = await toggleAuditionSessionMaterials(input.dataset.matNeeded, needed);
+          input.checked = saved ? needed : !needed;
+          input.disabled = false;
+          button.disabled = !input.checked;
+        });
       });
       return;
     }
 
-    const back = '<div class="mat-entry-prompt"><button class="mat-nav-change-setup" id="materials-stage-back" type="button">← All materials</button></div>';
-    const stageLabel = renderType === 'callback' ? 'Callback materials' : 'Audition materials';
+    const back = `<div class="mat-entry-prompt mat-session-nav"><button class="mat-nav-change-setup" id="materials-stage-back" type="button">← All auditions</button><h3>${esc(session.name || sessionTypeLabel(session.type))}</h3></div>`;
+    const stageLabel = `${session.name || sessionTypeLabel(session.type)} materials`;
     const body = materialsEntryChoiceConfirmed
       ? `<div id="materials-content">${renderMaterialsContent(renderType, getMaterialsSettings())}</div>`
       : renderMaterialsChoicePrompt(renderType);
-    el.innerHTML = `<div class="materials-theme materials-theme--${renderType}" role="region" aria-label="${stageLabel}">${back}${body}</div>`;
+    el.innerHTML = `<div class="materials-theme materials-theme--${renderType}" role="region" aria-label="${esc(stageLabel)}">${back}${body}</div>`;
     el.querySelectorAll('[data-material-auditions]').forEach(form => form.addEventListener('submit', saveMaterialAuditions));
     document.getElementById('materials-stage-back').addEventListener('click', () => {
       showMaterialStages();
-      el.querySelector(`[data-material-stage="${renderType}"]`)?.focus();
+      el.querySelector(`[data-material-session="${CSS.escape(session.id)}"]`)?.focus();
     });
     if (!materialsEntryChoiceConfirmed) {
       el.querySelectorAll('[data-material-choice]').forEach(tile => {
@@ -34935,7 +34976,7 @@ See you soon!
       file_path: null,
       file_type: 'external-link',
       file_size: null,
-      tags: [type === 'callback' ? 'callback material' : 'audition material', slot, `character:${charId}`, 'external link'],
+      tags: [type === 'callback' ? 'callback material' : 'audition material', slot, `character:${charId}`, 'external link', ...selectedAuditionMaterialTags(type)],
     };
     const addButton = urlInput?.parentElement?.querySelector('button');
     if (addButton) { addButton.disabled = true; addButton.textContent = 'Adding…'; }
