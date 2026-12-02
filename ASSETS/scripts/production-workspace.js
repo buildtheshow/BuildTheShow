@@ -27449,14 +27449,14 @@ See you soon!
     }
     function preparationMaterialChoices(record) {
       const needed = isAuditionSessionMaterialsEnabled(record.id, record.type);
-      const choices = [['provided', 'Materials needed'], ['own', 'Please prepare your own']];
+      const choices = [['provided', 'Yes, share files'], ['own', 'No shared files']];
       return `<fieldset class="ap-setup-full ap-preparation-materials" data-preparation-materials>
-        <legend>Preparation materials</legend>
+        <legend>Will you share files with performers?</legend>
         <div class="ap-preparation-materials-options">${choices.map(([value, label]) => `<label class="ap-setup-choice">
           <input type="radio" name="preparation-materials-${e(record.id)}" value="${value}"${(value === 'provided') === needed ? ' checked' : ''}>
           <span class="ap-setup-radio-mark" aria-hidden="true"></span><span>${label}</span>
         </label>`).join('')}</div>
-        <p class="ap-setup-field-help" data-preparation-materials-help${needed ? '' : ' hidden'}>Add links for this audition in the Materials tab.</p>
+        <p class="ap-setup-field-help" data-preparation-materials-help${needed ? '' : ' hidden'}>Add your file links in the Materials tab. Performers can still prepare pieces of their own choosing.</p>
       </fieldset>`;
     }
     function parseDayTime(value) {
