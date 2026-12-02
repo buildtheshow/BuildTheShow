@@ -34930,7 +34930,7 @@ See you soon!
         const name = item.name || style?.label || 'Audition';
         const type = item.type === 'callback' ? 'callback' : 'audition';
         const needed = areAuditionMaterialsRequired(item.id, type);
-        return `<article class="mat-session-tile" data-audition-type="${esc(item.type || 'audition')}" style="--mat-session-colour:${style?.colour || '#476aaa'}">
+        return `<article class="mat-session-tile" style="--mat-session-colour:${style?.colour || '#476aaa'}">
           <h3><img src="/ASSETS/Images/Icons/${style?.icon || 'Auditions.svg'}" alt="">${esc(name)}</h3>
           <label class="mat-session-switch">Materials needed<input type="checkbox" role="switch" data-mat-needed="${esc(item.id)}" aria-label="Materials needed for ${esc(name)}"${needed ? ' checked' : ''}><span aria-hidden="true"></span></label>
           <button type="button" class="mat-nav-change-setup" data-material-session="${esc(item.id)}"${needed ? '' : ' disabled'}>Manage materials</button>
