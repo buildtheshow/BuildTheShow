@@ -34855,7 +34855,7 @@ See you soon!
   }
 
   const materialDeliveryIcons = {
-    folder: 'Materials-shared-folder.svg?v=20261127-outline',
+    folder: 'Materials-shared-folder.svg?v=20261202-cutouts',
     by_role: 'Materials-Role-specific.svg?v=20261127-outline',
     at_audition: 'Materials-provided-at-audition.svg?v=20261127-outline'
   };
