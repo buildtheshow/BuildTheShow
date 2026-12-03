@@ -222,21 +222,24 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
   for (const [page, firstSection] of pageStarts.entries()) {
     if (page) doc.addPage();
     text('BUILD THE SHOW', left, 14, 9, true);
-    text('Audition Planning Workbook', left, 25, 20, true);
+    text('Audition Planning Workbook', left, page === 0 ? 25 : 21, page === 0 ? 20 : 12, true);
     doc.setFontSize(10);
     const productionLines = doc.splitTextToSize(`${production} | ${organisation}`, width);
     const identity = productionLines.slice(0, 2);
     if (productionLines.length > 2) identity[1] += '...';
-    text(identity, left, 33);
-    text('Talk through each section and write down what you agree on.', left, 43);
-    let y = page === 0 ? 53 : 49;
+    text(identity, left, page === 0 ? 33 : 27);
+    if (page === 0) {
+      text('How to use this workbook', left, 45, 10, true);
+      text('Talk through each section and write down what you agree on.', left, 50);
+    }
+    let y = page === 0 ? 57 : 36;
 
     const pageSections = sections.slice(firstSection, pageStarts[page + 1]);
     for (const [index, section] of pageSections.entries()) {
       doc.line(left, y, right, y);
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
       const heading = `${firstSection + index + 1}. ${section.title}`;
-      text(heading, left + 10, y + 8, 12, true);
+      text(heading, left + 10, y + 8, 14, true);
       y += page === 0 ? 16 : 14;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
