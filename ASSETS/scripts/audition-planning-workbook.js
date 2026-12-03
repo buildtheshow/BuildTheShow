@@ -41,8 +41,9 @@ const sections = [
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
-    guidance: 'Dayplanner starts with the schedule from your Audition Cards. Now make room for lunch.',
-    notes: ['When do we need breaks, and which auditions should pause together?', 'Which slots should we move or block to avoid clashes or leave time to reset?']
+    guidance: 'Look at each audition day and decide what breaks the team needs.',
+    choices: [['Meal breaks', ['Lunch', 'Dinner']]],
+    notes: ['How many breaks do we need in total, including meals?', 'How long should each break be?']
   },
   {
     title: 'Roles', icon: 'Performer.svg',
