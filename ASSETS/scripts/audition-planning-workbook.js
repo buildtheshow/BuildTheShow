@@ -62,8 +62,14 @@ const sections = [
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
-    guidance: 'Decide what performers need to answer when they sign up.',
-    notes: ['Which answers should be required?', 'What questions do we need to add for this show?']
+    guidance: 'These are examples from the Questions tab. Tick the topics you want to ask about at sign-up.',
+    choices: [['Include', ['Date conflicts', 'Previous experience', 'Special skills', 'Casting preferences'], false, [
+      'Dates they cannot attend', 'Shows or roles they have done', 'Skills they could bring', 'Roles they want to audition for'
+    ]]],
+    notes: [
+      'Which of the topics you ticked must everyone answer?',
+      ['Write any extra questions for this show. Mark each one required or optional.', 2]
+    ]
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
