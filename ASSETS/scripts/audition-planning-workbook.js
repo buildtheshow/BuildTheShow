@@ -70,19 +70,31 @@ const sections = [
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
     guidance: 'Write down the details families need before they decide to audition.',
-    notes: [
-      ['Show synopsis', 2],
-      'Performer ages (minimum and maximum, if applicable)',
-      'Rehearsal venue (name and address)',
-      'Performance venue (name and address)',
-      'Fees & Costs (amount and what it covers)',
-      'Payment due date',
-      'Cast commitments (rehearsals, performances, and attendance expectations)',
-      'Character details to show in the Character List',
-      'FAQ question 1',
-      ['Answer 1', 2],
-      'FAQ question 2',
-      ['Answer 2', 2]
+    noteGroups: [
+      {
+        title: 'About the show',
+        notes: [
+          ['Show synopsis', 2],
+          'Performer ages (minimum and maximum, if applicable)',
+          'Character details to show in the Character List'
+        ]
+      },
+      {
+        title: 'Venues and cast commitments',
+        notes: [
+          'Rehearsal venue (name and address)',
+          'Performance venue (name and address)',
+          'Cast commitments (rehearsals, performances, and attendance expectations)'
+        ]
+      },
+      {
+        title: 'Fees & Costs',
+        notes: ['Amount and what it covers', 'Payment due date']
+      },
+      {
+        title: 'FAQ',
+        notes: ['FAQ question 1', ['Answer 1', 2], 'FAQ question 2', ['Answer 2', 2]]
+      }
     ]
   }
 ];
@@ -253,9 +265,15 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (section.table) y = planningTable(section.table, y);
       if (section.materials) materialsPlan(y);
       if (page === 0) y += 3;
-      for (const note of section.notes || []) {
-        const [label, lines] = Array.isArray(note) ? note : [note, section.noteLines];
-        y = response(label, y, lines);
+      for (const group of section.noteGroups || [{ notes: section.notes || [] }]) {
+        if (group.title) {
+          text(group.title, left, y, 11, true);
+          y += 7;
+        }
+        for (const note of group.notes) {
+          const [label, lines] = Array.isArray(note) ? note : [note, section.noteLines];
+          y = response(label, y, lines);
+        }
       }
     }
     text(`${page + 1} / ${pageStarts.length}`, left, 289, 9);
