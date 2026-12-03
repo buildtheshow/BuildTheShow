@@ -36,7 +36,11 @@ const sections = [
         'Book a solo time', 'Arrive together, take turns', 'Audition together', 'Drop in and wait your turn', 'The team sets your time'
       ]]
     ],
-    schedule: true,
+    table: {
+      id: 'audition',
+      instruction: 'Give each audition its own row. If it runs on multiple dates, use a row for each date.',
+      columns: [['Audition', 52], ['Date', 24], ['Start time', 22], ['End time', 22], ['Location', 60]]
+    },
     notes: ['When does booking close? If we accept self-tapes, when are they due?']
   },
   {
@@ -60,12 +64,12 @@ const sections = [
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
-    guidance: 'What would you like performers to come ready to do?',
-    choices: [
-      ['Preparation', ['They choose their piece', 'We share materials', 'We teach it at the audition']],
-      ['Share', ['Sides', 'Sheet music', 'Backing tracks', 'Choreography']]
-    ],
-    notes: ['Who will get the materials ready, and when can we share them?']
+    guidance: 'For each Audition Card, decide what performers prepare, what you share, and what you teach on the day.',
+    table: {
+      id: 'materials',
+      instruction: 'Think about sides, sheet music, backing tracks, or choreography.',
+      columns: [['Audition Card', 32], ['Preparation and materials', 78], ['Who gets it ready?', 38], ['Ready by', 32]]
+    }
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
@@ -166,12 +170,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + height + 7;
   }
 
-  function auditionSchedule(y) {
-    text('Give each audition its own row. If it runs on multiple dates, use a row for each date.', left, y);
-    const columns = [
-      ['Audition', 52], ['Date', 24], ['Start time', 22], ['End time', 22],
-      ['Location', 60]
-    ];
+  function planningTable({ id, instruction, columns }, y) {
+    text(instruction, left, y);
     let x = left;
     for (const [label, columnWidth] of columns) {
       text(label, x + 2, y + 7, 9, true);
@@ -180,7 +180,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         doc.rect(x, top, columnWidth, 8);
         if (fillable) {
           const field = new doc.AcroFormTextField();
-          field.fieldName = `audition-${row + 1}-${label}`;
+          field.fieldName = `${id}-${row + 1}-${label}`;
           field.Rect = [x + 1, top + 1, columnWidth - 2, 6];
           field.fontSize = 9;
           doc.addField(field);
@@ -217,8 +217,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       text(guidance, left, y);
       y += guidance.length * 4 + (page === 0 ? 3 : 4);
       for (const row of section.choices || []) y = choices(row, y);
-      if (section.schedule) y = auditionSchedule(y);
-      for (const label of section.notes) {
+      if (section.table) y = planningTable(section.table, y);
+      for (const label of section.notes || []) {
         y = response(label, y, section.noteLines);
       }
     }
