@@ -1,95 +1,3 @@
-const workbookTopics = [
-  {
-    title: "Planning your auditions",
-    label: "Audition Cards",
-    description: "This is where you'll decide what your auditions look like, who can attend and how performers will take part.",
-    questions: [
-      "What types of auditions are we holding? General auditions, dance calls, callbacks or something else?",
-      "Who can attend each audition?",
-      "When and where will auditions take place?",
-      "Will performers audition individually or in groups?",
-      "How much time do we need with each performer or group?",
-      "How many performers can we accommodate?",
-      "How will performers register or book their audition?",
-      "Will we accept self-tapes?",
-      "Are there any eligibility requirements?"
-    ]
-  },
-  {
-    title: "Organising your audition day",
-    label: "Dayplanner",
-    description: "Once you've decided how your auditions will run, you can organise the actual day. Your audition slots are automatically generated based on the information you've entered in Audition Cards.",
-    questions: [
-      "Are we running different auditions at the same time?",
-      "When does our audition team need to arrive?",
-      "When will we take lunch, coffee and bathroom breaks?",
-      "Do we need time between auditions to discuss performers or reset the room?",
-      "Are there any times when auditions cannot take place?",
-      "Do we need to allow extra time for anything?"
-    ]
-  },
-  {
-    title: "Building your cast",
-    label: "Roles",
-    description: "Your character list will be used throughout the casting process, so it's worth building the full list now, even if you're not advertising every role.",
-    questions: [
-      "Which characters are we casting?",
-      "How would we describe each character?",
-      "What level of involvement does each role have in the show?",
-      "Are there specific character age ranges?",
-      "Are there specific vocal ranges or voice types?",
-      "What acting, singing or dance skills are needed?",
-      "Are there any other performer requirements?",
-      "Are there roles we aren't advertising publicly?"
-    ]
-  },
-  {
-    title: "Getting to know your performers",
-    label: "Questions",
-    description: "Think about what information your team needs to make casting decisions. We've already put together a selection of questions to help you get started, and you can add your own.",
-    questions: [
-      "What do we need to know about each performer?",
-      "Do we need performers to provide a headshot?",
-      "What previous performance experience would we like to know about?",
-      "What availability and scheduling conflicts do we need to know about?",
-      "Do we need to know about any special skills?",
-      "What casting preferences should we ask about?",
-      "Are there any questions specific to our production?",
-      "Which questions must performers answer, and which can be optional?"
-    ]
-  },
-  {
-    title: "Preparing for auditions",
-    label: "Materials",
-    description: "Give performers the information and materials they need to arrive feeling prepared and ready to audition.",
-    questions: [
-      "What should performers prepare in advance?",
-      "Will performers choose their own audition pieces?",
-      "Will we provide music, sides or choreography?",
-      "Will everyone use the same materials, or will they be role-specific?",
-      "Will any materials be provided on the audition day instead?",
-      "Who is responsible for preparing each set of materials?",
-      "Will self-tape performers need different materials?",
-      "When will these materials be ready to share?"
-    ]
-  },
-  {
-    title: "Getting the word out",
-    label: "Public Page",
-    description: "Your public audition page brings everything together. Think about what performers and families need to know before deciding whether to audition.",
-    questions: [
-      "What should performers know about our show?",
-      "Are there any participation fees or additional costs?",
-      "What commitment are we expecting from our cast?",
-      "What should performers know about rehearsals and performances?",
-      "Which character details should we share publicly?",
-      "Are there any expectations around volunteering or family involvement?",
-      "What questions do we find ourselves answering every production?",
-      "Is there anything else performers should know before signing up?"
-    ]
-  }
-];
-
 let pdfLibrary;
 
 function loadPdfLibrary() {
@@ -113,113 +21,169 @@ function loadPdfLibrary() {
   return pdfLibrary;
 }
 
-async function readArtwork(url) {
-  if (!url) return null;
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
-    if (!response.ok) return null;
-    const image = await createImageBitmap(await response.blob());
-    const scale = Math.min(1, 900 / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    image.close();
-    return { data: canvas.toDataURL('image/png'), ratio: canvas.width / canvas.height };
-  } catch {
-    return null;
+const sections = [
+  {
+    title: 'Audition Cards', icon: 'Auditions.svg',
+    choices: [
+      ['Calls', ['Open call', 'Invitation', 'Dance call', 'Callbacks', 'Self-tapes']],
+      ['Sign-up', ['Book a time', 'Team assigns time', 'Walk-in'], true]
+    ],
+    notes: ['Who can attend each call?', 'When and where? When does sign-up close?']
+  },
+  {
+    title: 'Dayplanner', icon: 'navproductioncalendar.svg',
+    choices: [['Format', ['Individual', 'Group', 'Both'], true]],
+    notes: ['Who is on the panel? Which rooms are available?', 'Minutes per slot, group size, and time to hold back']
+  },
+  {
+    title: 'Roles', icon: 'Performer.svg',
+    choices: [['Advertise', ['All roles', 'Selected roles'], true]],
+    notes: ['Which roles are we casting? What are the must-have requirements?']
+  },
+  {
+    title: 'Questions', icon: 'speech-buble.svg',
+    choices: [['Ask about', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
+    notes: ['Which answers are required? What else does the panel need?']
+  },
+  {
+    title: 'Materials', icon: 'Materials-shared-folder.svg',
+    choices: [
+      ['Preparation', ['Own pieces', 'Provide materials', 'Teach on the day']],
+      ['Share', ['Sides', 'Sheet music', 'Backing tracks', 'Choreography']]
+    ],
+    notes: ['What varies by role or self-tape? Who owns it, and when is it ready?']
+  },
+  {
+    title: 'Public Page', icon: 'tablet-kiosk.svg',
+    choices: [['Cover', ['Dates and commitment', 'Fees', 'Family expectations', 'Access']]],
+    notes: ['What must families know before signing up? Who can answer questions?']
+  },
+  {
+    title: 'Go live', icon: 'Production Checklist.svg',
+    choices: [['Check', ['Preview page', 'Check booking', 'Check materials', 'Approve']]],
+    notes: ['Who signs off and publishes? When and where do we share the link?']
+  },
+  {
+    title: 'Decisions to follow up', icon: 'Checklist.svg',
+    notes: ['Decision, owner, and due date', 'Decision, owner, and due date']
   }
+];
+
+async function readIcon(filename) {
+  const icon = new Image();
+  icon.src = `/ASSETS/Images/Icons/${encodeURIComponent(filename)}`;
+  await icon.decode();
+  const canvas = document.createElement('canvas');
+  const size = 96;
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext('2d');
+  const scale = size / Math.max(icon.naturalWidth, icon.naturalHeight);
+  const width = icon.naturalWidth * scale;
+  const height = icon.naturalHeight * scale;
+  context.drawImage(icon, (size - width) / 2, (size - height) / 2, width, height);
+  context.globalCompositeOperation = 'source-in';
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, size, size);
+  return canvas.toDataURL('image/png');
 }
 
-export function buildWorkbook(PDF, { production, organisation, artwork, fillable }) {
+export function buildWorkbook(PDF, { production, organisation, icons = {}, fillable }) {
   const doc = new PDF({ format: 'a4', unit: 'mm' });
   doc.setProperties({ title: 'Audition Planning Workbook', author: 'Build The Show' });
-  const purple = '#572e88';
-  const left = 17;
-  const width = 176;
+  const left = 15;
+  const right = 195;
+  const width = right - left;
   let fieldNumber = 0;
+  doc.setTextColor(0);
+  doc.setDrawColor(0);
+  doc.setLineWidth(0.2);
 
-  function text(value, y, size = 11, bold = false, color = '#25202a', maxWidth = width, x = left) {
+  function text(value, x, y, size = 10, bold = false) {
     doc.setFont('helvetica', bold ? 'bold' : 'normal');
     doc.setFontSize(size);
-    doc.setTextColor(color);
-    const lines = doc.splitTextToSize(value, maxWidth);
-    doc.text(lines, x, y);
-    return y + lines.length * size * 0.43;
+    doc.text(value, x, y);
   }
 
-  function response(label, y, height, checklist = false) {
-    const inset = checklist ? 7 : 0;
-    if (checklist) {
-      doc.setDrawColor(purple);
-      doc.rect(left, y - 3, 3.5, 3.5);
-      if (fillable) {
-        const check = new doc.AcroFormCheckBox();
-        check.fieldName = `discussed-${fieldNumber + 1}`;
-        check.value = check.appearanceState = 'Off';
-        check.Rect = [left, y - 3, 3.5, 3.5];
-        doc.addField(check);
-      }
+  function choices([label, options, single], y) {
+    text(label, left, y, 10, true);
+    let x = left + 27;
+    let group;
+    if (fillable && single) {
+      group = new doc.AcroFormRadioButton();
+      group.fieldName = `choice-${++fieldNumber}-${label}`;
+      doc.addField(group);
     }
-    const top = text(label, y, 10, true, '#25202a', width - inset, left + inset) + 2;
-    doc.setDrawColor('#b9b4bd');
+    for (const [index, option] of options.entries()) {
+      text(option, x + 5, y, 10);
+      const rect = [x, y - 3, 3.5, 3.5];
+      if (single) {
+        doc.circle(x + 1.75, y - 1.25, 1.75);
+        if (group) group.createOption(`Option${index + 1}`).Rect = rect;
+      } else {
+        doc.rect(...rect);
+        if (fillable) {
+          const box = new doc.AcroFormCheckBox();
+          box.fieldName = `choice-${++fieldNumber}-${option}`;
+          box.value = box.appearanceState = 'Off';
+          box.Rect = rect;
+          doc.addField(box);
+        }
+      }
+      x += doc.getTextWidth(option) + 9;
+    }
+    if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
+  }
+
+  function response(label, y) {
+    text(label, left, y);
+    doc.line(left, y + 9, right, y + 9);
     if (fillable) {
       const field = new doc.AcroFormTextField();
-      field.fieldName = `answer-${++fieldNumber}`;
-      field.Rect = [left, top, width, height];
-      field.multiline = true;
+      field.fieldName = `answer-${++fieldNumber}-${label}`;
+      field.Rect = [left, y + 2, width, 7];
       field.fontSize = 10;
       doc.addField(field);
-      doc.rect(left, top, width, height);
-    } else {
-      for (let line = 7; line <= height; line += 7) doc.line(left, top + line, left + width, top + line);
-    }
-    return top + height + 8;
-  }
-
-  function heading(title, label) {
-    text('BUILD THE SHOW', 18, 12, true, purple);
-    text(label, 29, 10, true, purple);
-    return text(title, 41, 22, true, purple) + 8;
-  }
-
-  let y = heading('Audition Planning Workbook', 'PRODUCTION TEAM');
-  y = text(production, y, 17, true, purple) + 4;
-  y = text(organisation, y, 12) + 7;
-  if (artwork && y < 195) {
-    const imageWidth = Math.min(123, 118 * artwork.ratio);
-    const imageHeight = Math.min(118, 120, 215 - y, imageWidth / artwork.ratio);
-    doc.addImage(artwork.data, 'PNG', left, y, imageHeight * artwork.ratio, imageHeight);
-    y += imageHeight + 12;
-  }
-  text('Use this workbook to plan with your team. Record your decisions, assign responsibilities, and bring any outstanding questions to your next meeting.', y);
-
-  for (const topic of workbookTopics) {
-    for (let offset = 0; offset < topic.questions.length; offset += 5) {
-      doc.addPage();
-      y = heading(topic.title, topic.label + (offset ? ' (continued)' : ''));
-      if (!offset) y = text(topic.description, y) + 9;
-      for (const question of topic.questions.slice(offset, offset + 5)) y = response(question, y, 23, true);
     }
   }
 
-  doc.addPage();
-  y = heading('Decisions and next steps', 'PRODUCTION TEAM');
-  y = response('Outstanding decisions', y, 49);
-  y = response('Responsibilities and deadlines', y, 49);
-  response('Additional notes', y, 63);
+  for (let page = 0; page < 2; page++) {
+    if (page) doc.addPage();
+    text('BUILD THE SHOW', left, 14, 9, true);
+    text('Audition Planning Workbook', left, 25, 20, true);
+    doc.setFontSize(10);
+    const productionLines = doc.splitTextToSize(`${production} | ${organisation}`, width);
+    const identity = productionLines.slice(0, 2);
+    if (productionLines.length > 2) identity[1] += '...';
+    text(identity, left, 33);
+    text(fillable ? 'Tick all that apply. Choose one where you see circles.' : 'Tick all that apply. Circle one where you see circles.', left, 46);
+    let y = 57;
 
-  const pages = doc.getNumberOfPages();
-  for (let page = 1; page <= pages; page++) {
-    doc.setPage(page);
-    text(`Build The Show  |  Audition Planning Workbook  |  ${page} / ${pages}`, 286, 9, false, purple);
+    for (const [index, section] of sections.slice(page * 4, page * 4 + 4).entries()) {
+      doc.line(left, y, right, y);
+      if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
+      const heading = index + page * 4 < 6 ? `${index + page * 4 + 1}. ${section.title}` : section.title;
+      text(heading, left + 10, y + 8, 12, true);
+      y += 16;
+      for (const row of section.choices || []) {
+        choices(row, y);
+        y += 8;
+      }
+      for (const label of section.notes) {
+        response(label, y);
+        y += 16;
+      }
+    }
+    text(`${page + 1} / 2`, left, 286, 9);
   }
   return doc;
 }
 
 export async function saveAuditionPlanningWorkbook(options) {
-  const [PDF, artwork] = await Promise.all([loadPdfLibrary(), readArtwork(options.artworkUrl)]);
-  const doc = buildWorkbook(PDF, { ...options, artwork });
+  const [PDF, icons] = await Promise.all([
+    loadPdfLibrary(),
+    Promise.all(sections.map(async ({ icon }) => [icon, await readIcon(icon)]))
+  ]);
+  const doc = buildWorkbook(PDF, { ...options, icons: Object.fromEntries(icons) });
   const filename = options.production.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'production';
   doc.save(`${filename}-audition-planning-${options.fillable ? 'fillable' : 'printable'}.pdf`);
 }
