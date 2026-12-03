@@ -161,8 +161,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
   function auditionSchedule(y) {
     text('Give each audition its own row. If it runs on multiple dates, use a row for each date.', left, y);
     const columns = [
-      ['Audition', 38], ['Date', 24], ['Start time', 22], ['End time', 22],
-      ['Location', 39], ['Who can attend?', 35]
+      ['Audition', 52], ['Date', 24], ['Start time', 22], ['End time', 22],
+      ['Location', 60]
     ];
     let x = left;
     for (const [label, columnWidth] of columns) {
