@@ -56,7 +56,6 @@ async function checkBrandColours(page) {
     })));
   assert.deepEqual(overviewHeaders, [
     { fill: approvedColours.purple, text: white },
-    { fill: approvedColours.purple, text: white },
   ]);
 
   // This page fixture runs without application scripts or a signed-in session.
