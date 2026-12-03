@@ -30,7 +30,7 @@ const white = 'rgb(255, 255, 255)';
 
 async function checkBrandColours(page) {
   const surfaces = [
-    ['.aud-hello-workbook-heading', 'gold', 'h2'],
+    ['.aud-hello-workbook-heading', 'orange', 'h2'],
     ['.aud-hello-reminder', 'sky', 'p, strong'],
   ];
   for (const colour of ['blue', 'purple', 'green', 'pink', 'gold', 'sky']) {
