@@ -71,12 +71,6 @@ const sections = [
     notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
   },
   {
-    title: 'Go live', icon: 'Production Checklist.svg',
-    guidance: 'Ask someone to try the preview as a first-time performer before the team signs off.',
-    choices: [['Check', ['Preview page', 'Check booking', 'Check materials', 'Approve']]],
-    notes: ['Who signs off and publishes? When and where do we share the link?']
-  },
-  {
     title: 'Decisions to follow up', icon: 'Checklist.svg',
     guidance: 'Still working something out? Jot down who\'ll take it and when you\'ll check back.',
     notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date', 'Decision 3, owner, and due date']
