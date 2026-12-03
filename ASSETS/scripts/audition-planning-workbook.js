@@ -73,11 +73,20 @@ const sections = [
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
-    guidance: 'The synopsis sits beside the poster. Performer ages and rehearsal and performance venues appear underneath.',
-    choices: [['Review', ['Synopsis', 'Performer ages', 'Venues', 'Fees & Costs', 'FAQ', 'Character List']]],
+    guidance: 'Write down the details families need before they decide to audition.',
     notes: [
-      'What should families know about fees, due dates, and cast commitments?',
-      'What questions should the FAQ answer? Which character details should families see?'
+      ['Show synopsis', 2],
+      'Performer ages (minimum and maximum, if applicable)',
+      'Rehearsal venue (name and address)',
+      'Performance venue (name and address)',
+      'Fees & Costs (amount and what it covers)',
+      'Payment due date',
+      'Cast commitments (rehearsals, performances, and attendance expectations)',
+      'Character details to show in the Character List',
+      'FAQ question 1',
+      ['Answer 1', 2],
+      'FAQ question 2',
+      ['Answer 2', 2]
     ]
   }
 ];
@@ -194,7 +203,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + 48;
   }
 
-  for (let page = 0; page < 2; page++) {
+  const pageStarts = [0, 2, 5];
+  for (const [page, firstSection] of pageStarts.entries()) {
     if (page) doc.addPage();
     text('BUILD THE SHOW', left, 14, 9, true);
     text('Audition Planning Workbook', left, 25, 20, true);
@@ -206,8 +216,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     text('Talk through each section and write down what you agree on.', left, 43);
     let y = page === 0 ? 53 : 49;
 
-    const firstSection = page === 0 ? 0 : 2;
-    const pageSections = page === 0 ? sections.slice(0, 2) : sections.slice(2);
+    const pageSections = sections.slice(firstSection, pageStarts[page + 1]);
     for (const [index, section] of pageSections.entries()) {
       doc.line(left, y, right, y);
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
@@ -222,11 +231,12 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
       if (page === 0) y += 3;
-      for (const label of section.notes || []) {
-        y = response(label, y, section.noteLines);
+      for (const note of section.notes || []) {
+        const [label, lines] = Array.isArray(note) ? note : [note, section.noteLines];
+        y = response(label, y, lines);
       }
     }
-    text(`${page + 1} / 2`, left, 289, 9);
+    text(`${page + 1} / ${pageStarts.length}`, left, 289, 9);
   }
   return doc;
 }
