@@ -41,7 +41,7 @@ const sections = [
       instruction: 'Give each audition its own row. If it runs on multiple dates, use a row for each date.',
       columns: [['Audition', 52], ['Date', 24], ['Start time', 22], ['End time', 22], ['Location', 60]]
     },
-    notes: ['When does booking close? If we accept self-tapes, when are they due?']
+    pairedNotes: ['Booking closes (date and time)', 'Self-tapes due (if offered)']
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
@@ -181,16 +181,16 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + (descriptions ? 14 : 8);
   }
 
-  function response(label, y, lines = 1) {
-    text(label, left, y);
+  function response(label, y, lines = 1, x = left, fieldWidth = width) {
+    text(label, x, y);
     const height = lines * 7;
     for (let line = fillable ? lines : 1; line <= lines; line++) {
-      doc.line(left, y + 2 + line * 7, right, y + 2 + line * 7);
+      doc.line(x, y + 2 + line * 7, x + fieldWidth, y + 2 + line * 7);
     }
     if (fillable) {
       const field = new doc.AcroFormTextField();
       field.fieldName = `answer-${++fieldNumber}-${label}`;
-      field.Rect = [left, y + 2, width, height];
+      field.Rect = [x, y + 2, fieldWidth, height];
       field.multiline = lines > 1;
       field.fontSize = 10;
       doc.addField(field);
@@ -247,6 +247,13 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
       if (page === 0) y += 3;
+      if (section.pairedNotes) {
+        const gap = 8;
+        const fieldWidth = (width - gap) / 2;
+        const [first, second] = section.pairedNotes;
+        response(first, y, 1, left, fieldWidth);
+        y = response(second, y, 1, left + fieldWidth + gap, fieldWidth);
+      }
       for (const group of section.noteGroups || [{ notes: section.notes || [] }]) {
         if (group.title) {
           text(group.title, left, y, 11, true);
