@@ -229,20 +229,23 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     if (page) doc.addPage();
     const coverHeader = page === 0;
     const center = left + width / 2;
-    doc.rect(left, 8, width, coverHeader ? 32 : 25);
-    text('BUILD THE SHOW', center, 14, 9, true, 'center');
-    text('Audition Planning Workbook', center, coverHeader ? 25 : 21, coverHeader ? 20 : 12, true, 'center');
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
     const productionLines = doc.splitTextToSize(`${production} | ${organisation}`, width - 10);
     const identity = productionLines.slice(0, 2);
     if (productionLines.length > 2) identity[1] = identity[1].slice(0, -3).trimEnd() + '...';
-    text(identity, center, coverHeader ? 33 : 27, 10, false, 'center');
-    if (page === 0) {
-      text('How to use this workbook', left, 45, 10, true);
-      text('Talk through each section and write down what you agree on.', left, 50);
+
+    const identityY = coverHeader ? 25 : 22;
+    const headerBottom = identityY + 3 + (identity.length - 1) * 4;
+    doc.rect(left, 8, width, headerBottom - 8);
+    text('BUILD THE SHOW', center, 12, 8, true, 'center');
+    text('Audition Planning Workbook', center, coverHeader ? 20 : 17, coverHeader ? 18 : 12, true, 'center');
+    text(identity, center, identityY, 10, false, 'center');
+    if (coverHeader) {
+      text('How to use this workbook', left, headerBottom + 6, 10, true);
+      text('Talk through each section and write down what you agree on.', left, headerBottom + 11);
     }
-    let y = coverHeader ? 57 : 39;
+    let y = headerBottom + (coverHeader ? 17 : 6);
 
     const pageSections = sections.slice(firstSection, pageStarts[page + 1]);
     for (const [index, section] of pageSections.entries()) {
