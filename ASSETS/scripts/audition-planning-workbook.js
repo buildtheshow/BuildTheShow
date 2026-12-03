@@ -24,7 +24,7 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
-    guidance: 'Match these choices to each Audition Card. Self-tapes have a submission deadline.',
+    guidance: 'Match these choices to each Audition Card. See the quick guide on page 2.',
     choices: [
       ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition']],
       ['Method', ['In person', 'Video call', 'Self-tape']],
@@ -185,10 +185,22 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       }
       for (const label of section.notes) {
         response(label, y);
-        y += 15;
+        y += page === 1 ? 14 : 15;
       }
     }
-    text(`${page + 1} / 2`, left, 286, 9);
+    if (page === 1) {
+      text('Audition types and booking at a glance', left, y, 10, true);
+      const guide = [
+        'General audition: the first round. Dance call: a session focused on dance. Callback: an invited second look.',
+        'Another audition: a custom audition type.',
+        'In person: live at the venue. Video call: live online. Self-tape: record and submit by the deadline.',
+        'Individual Appointment: book your own time. Assigned Appointment: the team gives you a time.',
+        'Shared Appointment: arrive together, then audition one at a time. Group Audition: audition together.',
+        'Cattle Call: drop in during the advertised hours, check in, and wait your turn.'
+      ];
+      guide.forEach((line, index) => text(line, left, y + 4 + index * 3.6, 9));
+    }
+    text(`${page + 1} / 2`, left, 289, 9);
   }
   return doc;
 }
