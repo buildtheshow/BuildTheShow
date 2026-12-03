@@ -24,56 +24,56 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
-    guidance: 'Plan each call separately. Decide who it is for and how those performers will get a spot.',
+    guidance: 'Use one Audition Card per call. If calls work differently, note which choices go with each.',
     choices: [
-      ['Calls', ['Open call', 'Invitation', 'Dance call', 'Callbacks', 'Self-tapes']],
-      ['Sign-up', ['Book a time', 'Team assigns time', 'Walk-in'], true]
+      ['Audition types', ['Open call', 'Invitation', 'Dance call', 'Callbacks', 'Self-tapes']],
+      ['Sign-up', ['Book a time', 'Team assigns time', 'Walk-in']]
     ],
-    notes: ['Who can attend each call?', 'When and where? When does sign-up close?']
+    notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when and how are they submitted?']
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
-    guidance: 'Work out how many performers you can see. Leave time for breaks, room resets, and running late.',
-    choices: [['Format', ['Individual', 'Group', 'Both'], true]],
-    notes: ['Who is on the panel? Which rooms are available?', 'Minutes per slot, group size, and time to hold back']
+    guidance: 'Plan around the people and rooms you have. Keep breaks, room resets, and catch-up time free.',
+    choices: [['Room format', ['Individual', 'Group']]],
+    notes: ['Who needs to be there, and can any calls run at the same time?', 'How long is each slot, how many can attend, and which slots will we release?']
   },
   {
     title: 'Roles', icon: 'Performer.svg',
-    guidance: 'Agree on what each role really needs, such as vocal range, movement skills, or playing age.',
+    guidance: 'For each role, consider which skills, vocal range, or playing age matter for casting.',
     choices: [['Advertise', ['All roles', 'Selected roles'], true]],
-    notes: ['Which roles are we casting? What are the must-have requirements?']
+    notes: ['Which roles are open? Record any requirements or roles to keep off the public page.']
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
-    guidance: 'Which answers will help the panel prepare or make a casting decision? Make those questions required only if you need the answer from everyone.',
+    guidance: 'Think about which answers the panel will actually use before casting.',
     choices: [['Ask about', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
-    notes: ['Which answers are required? What else does the panel need?']
+    notes: ['Which answers must everyone provide? Are there any show-specific questions?']
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
-    guidance: 'Picture what a performer needs to practise at home. Agree on what to share before auditions and what you\'ll teach on the day.',
+    guidance: 'Agree on what a performer should be able to prepare on their own before audition day.',
     choices: [
       ['Preparation', ['Own pieces', 'Provide materials', 'Teach on the day']],
       ['Share', ['Sides', 'Sheet music', 'Backing tracks', 'Choreography']]
     ],
-    notes: ['What varies by role or self-tape? Who owns it, and when is it ready?']
+    notes: ['What varies by role or self-tape? Who prepares each item, and by when?']
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
-    guidance: 'Think like a family deciding whether to sign up. What dates, costs, or commitments could affect their decision?',
-    choices: [['Cover', ['Dates and commitment', 'Fees', 'Family expectations', 'Access']]],
-    notes: ['What must families know before signing up? Who can answer questions?']
+    guidance: 'Give families enough detail to decide whether they can take part before they book.',
+    choices: [['Cover', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
+    notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
   },
   {
     title: 'Go live', icon: 'Production Checklist.svg',
-    guidance: 'Open the preview as a performer would. Check they can find their audition, understand how to sign up, and access what they need to prepare.',
+    guidance: 'Ask someone to try the preview as a first-time performer before the team signs off.',
     choices: [['Check', ['Preview page', 'Check booking', 'Check materials', 'Approve']]],
     notes: ['Who signs off and publishes? When and where do we share the link?']
   },
   {
     title: 'Decisions to follow up', icon: 'Checklist.svg',
-    guidance: 'If something needs a follow-up, agree on who will get the answer and when the team needs it.',
-    notes: ['Decision, owner, and due date', 'Decision, owner, and due date']
+    guidance: 'Use these lines for decisions the team still needs to make.',
+    notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date']
   }
 ];
 
