@@ -24,12 +24,22 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
-    guidance: 'Match these choices to each Audition Card. See the quick guide on page 2.',
+    guidance: 'Use one Audition Card per call. Talk through which choices fit each one.',
     choices: [
-      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition']],
-      ['Method', ['In person', 'Video call', 'Self-tape']],
+      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition'], false, [
+        'General audition: first round. Dance call: focus on dance. Callback: invite performers back for a closer look.',
+        'Another audition: give a different kind of call its own name.'
+      ]],
+      ['Method', ['In person', 'Video call', 'Self-tape'], false, [
+        'In person: live at the venue. Video call: live online. Self-tape: a recording you review later.'
+      ]],
       ['Booking type', ['Individual Appointment', 'Shared Appointment', 'Group Audition']],
-      ['', ['Cattle Call', 'Assigned Appointment']]
+      ['', ['Cattle Call', 'Assigned Appointment'], false, [
+        'Individual Appointment: each performer books their own time and auditions alone.',
+        'Shared Appointment: several performers book the same arrival time and audition one at a time.',
+        'Group Audition: performers book a place and audition together.',
+        'Cattle Call: drop in during advertised hours and wait your turn. Assigned Appointment: the team sets your time.'
+      ]]
     ],
     notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when are they due?']
   },
@@ -173,32 +183,24 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
       const heading = index + page * 4 < 6 ? `${index + page * 4 + 1}. ${section.title}` : section.title;
       text(heading, left + 10, y + 8, 12, true);
-      y += 15;
+      y += page === 0 ? 13 : 15;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
       const guidance = doc.splitTextToSize(section.guidance, width);
       text(guidance, left, y);
-      y += guidance.length * 4 + 4;
+      y += guidance.length * 4 + (page === 0 ? 3 : 4);
       for (const row of section.choices || []) {
         choices(row, y);
-        y += 8;
+        y += page === 0 ? 7 : 8;
+        for (const explanation of row[3] || []) {
+          text(explanation, left, y - 1, 9);
+          y += 3.6;
+        }
       }
       for (const label of section.notes) {
         response(label, y);
-        y += page === 1 ? 14 : 15;
+        y += 14;
       }
-    }
-    if (page === 1) {
-      text('Audition types and booking at a glance', left, y, 10, true);
-      const guide = [
-        'General audition: the first round. Dance call: a session focused on dance. Callback: an invited second look.',
-        'Another audition: a custom audition type.',
-        'In person: live at the venue. Video call: live online. Self-tape: record and submit by the deadline.',
-        'Individual Appointment: book your own time. Assigned Appointment: the team gives you a time.',
-        'Shared Appointment: arrive together, then audition one at a time. Group Audition: audition together.',
-        'Cattle Call: drop in during the advertised hours, check in, and wait your turn.'
-      ];
-      guide.forEach((line, index) => text(line, left, y + 4 + index * 3.6, 9));
     }
     text(`${page + 1} / 2`, left, 289, 9);
   }
