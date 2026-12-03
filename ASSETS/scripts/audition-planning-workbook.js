@@ -58,14 +58,17 @@ const sections = [
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
-    guidance: 'What would make your team say, \'I\'m glad we asked that\'?',
-    choices: [['Form topics', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
-    notes: ['Which answers must everyone provide? Are there any show-specific questions?']
+    guidance: 'Decide what performers need to answer when they sign up.',
+    notes: ['Which answers should be required?', 'What questions do we need to add for this show?']
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
-    guidance: 'Use one block per Audition Card. Think about songs, script excerpts (sides), backing tracks, or choreography.',
-    materials: true
+    guidance: 'Use one row per Audition Card.',
+    table: {
+      id: 'materials',
+      instruction: 'Write what performers prepare, what you share in advance, and what you teach at the audition.',
+      columns: [['Audition Card', 26], ['Prepare', 38], ['Share in advance', 38], ['Teach on the day', 35], ['Who', 25], ['Ready by', 18]]
+    }
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
@@ -211,32 +214,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + 48;
   }
 
-  function materialsPlan(y) {
-    function line(label, name, x, baseline, lineWidth, labelWidth, bold = false) {
-      text(label, x, baseline, 10, bold);
-      doc.line(x + labelWidth, baseline + 0.6, x + lineWidth, baseline + 0.6);
-      if (fillable) {
-        const field = new doc.AcroFormTextField();
-        field.fieldName = name;
-        field.Rect = [x + labelWidth, baseline - 4.5, lineWidth - labelWidth, 5];
-        field.fontSize = 10;
-        doc.addField(field);
-      }
-    }
-
-    for (let card = 1; card <= 4; card++) {
-      doc.line(left, y, right, y);
-      line(`Audition Card ${card}`, `materials-${card}-card`, left, y + 8, width, 31, true);
-      line('What should performers prepare?', `materials-${card}-prepare`, left, y + 17, width, 59);
-      line('What will we send them in advance?', `materials-${card}-share`, left, y + 26, width, 59);
-      line('What will we teach at the audition?', `materials-${card}-teach`, left, y + 35, width, 59);
-      line('Who gets it ready?', `materials-${card}-owner`, left, y + 44, 105, 32);
-      line('Ready by', `materials-${card}-due`, left + 112, y + 44, 68, 17);
-      y += 51;
-    }
-  }
-
-  const pageStarts = [0, 2, 4, 5];
+  const pageStarts = [0, 2, 5];
   for (const [page, firstSection] of pageStarts.entries()) {
     if (page) doc.addPage();
     text('BUILD THE SHOW', left, 14, 9, true);
@@ -263,7 +241,6 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
-      if (section.materials) materialsPlan(y);
       if (page === 0) y += 3;
       for (const group of section.noteGroups || [{ notes: section.notes || [] }]) {
         if (group.title) {
