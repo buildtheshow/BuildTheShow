@@ -27,18 +27,13 @@ const sections = [
     guidance: 'Use one Audition Card per call. Talk through which choices fit each one.',
     choices: [
       ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition'], false, [
-        'General audition: first round. Dance call: focus on dance. Callback: invite performers back for a closer look.',
-        'Another audition: give a different kind of call its own name.'
+        'First round', 'Focus on dance', 'Invite performers back', 'Name your own call'
       ]],
       ['Method', ['In person', 'Video call', 'Self-tape'], false, [
-        'In person: live at the venue. Video call: live online. Self-tape: a recording you review later.'
+        'Live at the venue', 'Live online', 'Review a recording later'
       ]],
-      ['Booking type', ['Individual Appointment', 'Shared Appointment', 'Group Audition']],
-      ['', ['Cattle Call', 'Assigned Appointment'], false, [
-        'Individual Appointment: each performer books their own time and auditions alone.',
-        'Shared Appointment: several performers book the same arrival time and audition one at a time.',
-        'Group Audition: performers book a place and audition together.',
-        'Cattle Call: drop in during advertised hours and wait your turn. Assigned Appointment: the team sets your time.'
+      ['Booking type', ['Individual Appointment', 'Shared Appointment', 'Group Audition', 'Cattle Call', 'Assigned Appointment'], false, [
+        'Book a solo time', 'Arrive together, take turns', 'Audition together', 'Drop in and wait your turn', 'The team sets your time'
       ]]
     ],
     notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when are they due?']
@@ -123,9 +118,11 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     doc.text(value, x, y);
   }
 
-  function choices([label, options, single], y) {
+  function choices([label, options, single, descriptions], y) {
     text(label, left, y, 10, true);
-    let x = left + 27;
+    const optionStart = left + 27;
+    const columnWidth = (right - optionStart) / 3;
+    let x = optionStart;
     let group;
     if (fillable && single) {
       group = new doc.AcroFormRadioButton();
@@ -133,7 +130,11 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       doc.addField(group);
     }
     for (const [index, option] of options.entries()) {
-      text(option, x + 5, y, 10);
+      if (descriptions) {
+        x = optionStart + (index % 3) * columnWidth;
+        if (index && index % 3 === 0) y += 9;
+      }
+      text(option, x + 5, y, 10, Boolean(descriptions));
       const rect = [x, y - 3, 3.5, 3.5];
       if (single) {
         doc.circle(x + 1.75, y - 1.25, 1.75);
@@ -148,9 +149,11 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
           doc.addField(box);
         }
       }
-      x += doc.getTextWidth(option) + 9;
+      if (descriptions) text(descriptions[index], x + 5, y + 4, 9);
+      else x += doc.getTextWidth(option) + 9;
     }
     if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
+    return y + (descriptions ? 11 : 8);
   }
 
   function response(label, y) {
@@ -189,14 +192,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       const guidance = doc.splitTextToSize(section.guidance, width);
       text(guidance, left, y);
       y += guidance.length * 4 + (page === 0 ? 3 : 4);
-      for (const row of section.choices || []) {
-        choices(row, y);
-        y += page === 0 ? 7 : 8;
-        for (const explanation of row[3] || []) {
-          text(explanation, left, y - 1, 9);
-          y += 3.6;
-        }
-      }
+      for (const row of section.choices || []) y = choices(row, y);
       for (const label of section.notes) {
         response(label, y);
         y += 14;
