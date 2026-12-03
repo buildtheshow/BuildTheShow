@@ -49,7 +49,7 @@ const sections = [
     table: {
       id: 'break',
       instruction: 'Give each break its own row. Include lunch or dinner if needed.',
-      columns: [['Date', 25], ['Break', 41], ['Start time', 28], ['Length (minutes)', 32], ['Auditions affected', 54]],
+      columns: [['Date', 35], ['Break', 65], ['Start time', 40], ['Length (minutes)', 40]],
       rowHeight: 7
     }
   },
