@@ -24,48 +24,56 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
+    guidance: 'Use one Audition Card per call. If calls work differently, note which choices go with each.',
     choices: [
-      ['Calls', ['Open call', 'Invitation', 'Dance call', 'Callbacks', 'Self-tapes']],
-      ['Sign-up', ['Book a time', 'Team assigns time', 'Walk-in'], true]
+      ['Audition types', ['Open call', 'Invitation', 'Dance call', 'Callbacks', 'Self-tapes']],
+      ['Sign-up', ['Book a time', 'Team assigns time', 'Walk-in']]
     ],
-    notes: ['Who can attend each call?', 'When and where? When does sign-up close?']
+    notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when and how are they submitted?']
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
-    choices: [['Format', ['Individual', 'Group', 'Both'], true]],
-    notes: ['Who is on the panel? Which rooms are available?', 'Minutes per slot, group size, and time to hold back']
+    guidance: 'Plan around the people and rooms you have. Keep breaks, room resets, and catch-up time free.',
+    choices: [['Room format', ['Individual', 'Group']]],
+    notes: ['Who needs to be there, and can any calls run at the same time?', 'How long is each slot, how many can attend, and which slots will we release?']
   },
   {
     title: 'Roles', icon: 'Performer.svg',
+    guidance: 'For each role, consider which skills, vocal range, or playing age matter for casting.',
     choices: [['Advertise', ['All roles', 'Selected roles'], true]],
-    notes: ['Which roles are we casting? What are the must-have requirements?']
+    notes: ['Which roles are open? Record any requirements or roles to keep off the public page.']
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
+    guidance: 'Think about which answers the panel will actually use before casting.',
     choices: [['Ask about', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
-    notes: ['Which answers are required? What else does the panel need?']
+    notes: ['Which answers must everyone provide? Are there any show-specific questions?']
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
+    guidance: 'Agree on what a performer should be able to prepare on their own before audition day.',
     choices: [
       ['Preparation', ['Own pieces', 'Provide materials', 'Teach on the day']],
       ['Share', ['Sides', 'Sheet music', 'Backing tracks', 'Choreography']]
     ],
-    notes: ['What varies by role or self-tape? Who owns it, and when is it ready?']
+    notes: ['What varies by role or self-tape? Who prepares each item, and by when?']
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
-    choices: [['Cover', ['Dates and commitment', 'Fees', 'Family expectations', 'Access']]],
-    notes: ['What must families know before signing up? Who can answer questions?']
+    guidance: 'Give families enough detail to decide whether they can take part before they book.',
+    choices: [['Cover', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
+    notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
   },
   {
     title: 'Go live', icon: 'Production Checklist.svg',
+    guidance: 'Ask someone to try the preview as a first-time performer before the team signs off.',
     choices: [['Check', ['Preview page', 'Check booking', 'Check materials', 'Approve']]],
     notes: ['Who signs off and publishes? When and where do we share the link?']
   },
   {
     title: 'Decisions to follow up', icon: 'Checklist.svg',
-    notes: ['Decision, owner, and due date', 'Decision, owner, and due date']
+    guidance: 'Use these lines for decisions the team still needs to make.',
+    notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date', 'Decision 3, owner, and due date']
   }
 ];
 
@@ -155,22 +163,28 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     const identity = productionLines.slice(0, 2);
     if (productionLines.length > 2) identity[1] += '...';
     text(identity, left, 33);
-    text(fillable ? 'Tick all that apply. Choose one where you see circles.' : 'Tick all that apply. Circle one where you see circles.', left, 46);
-    let y = 57;
+    text('Agree on the choices together. Write down what you decide and assign anything still open.', left, 43);
+    text(fillable ? 'Tick any boxes that apply. Choose one option per row of circles.' : 'Tick any boxes that apply. Mark one option per row of circles.', left, 48);
+    let y = 53;
 
     for (const [index, section] of sections.slice(page * 4, page * 4 + 4).entries()) {
       doc.line(left, y, right, y);
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
       const heading = index + page * 4 < 6 ? `${index + page * 4 + 1}. ${section.title}` : section.title;
       text(heading, left + 10, y + 8, 12, true);
-      y += 16;
+      y += 15;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      const guidance = doc.splitTextToSize(section.guidance, width);
+      text(guidance, left, y);
+      y += guidance.length * 4 + 4;
       for (const row of section.choices || []) {
         choices(row, y);
         y += 8;
       }
       for (const label of section.notes) {
         response(label, y);
-        y += 16;
+        y += 15;
       }
     }
     text(`${page + 1} / 2`, left, 286, 9);
