@@ -34,15 +34,13 @@ async function checkBrandColours(page) {
   ];
   for (const colour of ['blue', 'purple', 'green', 'pink', 'gold', 'sky']) {
     surfaces.push(
-      [`.aud-hello-step.aud-hello-${colour} .aud-hello-step-heading`, colour, '::before'],
+      [`.aud-hello-step.aud-hello-${colour} .aud-hello-step-heading`, colour, 'small, strong'],
     );
   }
   for (const [selector, colour, text] of surfaces) {
     const styles = await page.locator(selector).evaluate((element, textSelector) => ({
       fill: getComputedStyle(element).backgroundColor,
-      text: textSelector === '::before'
-        ? [getComputedStyle(element, '::before').color]
-        : [...element.querySelectorAll(textSelector)].map(node => getComputedStyle(node).color),
+      text: [...element.querySelectorAll(textSelector)].map(node => getComputedStyle(node).color),
     }), text);
     assert.equal(styles.fill, approvedColours[colour], `${selector} uses approved ${colour}`);
     assert.ok(styles.text.length && styles.text.every(colour => colour === white), `${selector} uses white text`);
@@ -154,6 +152,16 @@ async function check() {
           const stepsPerPhase = await page.locator('.aud-hello-phase').evaluateAll(phases =>
             phases.map(phase => phase.querySelectorAll('.aud-hello-step').length));
           assert.deepEqual(stepsPerPhase, [2, 2, 2]);
+          assert.deepEqual(await steps.locator('.aud-hello-step-heading small').allTextContents(),
+            ['Step 1', 'Step 2', 'Step 3', 'Step 4', 'Step 5', 'Step 6']);
+          assert.equal(await steps.locator('.aud-hello-step-heading .aud-hello-step-icon').count(), 6);
+          if (width === 1440) {
+            const sizes = await steps.evaluateAll(cards => cards.map(card => {
+              const { top, height, width } = card.getBoundingClientRect();
+              return [Math.round(top), Math.round(height), Math.round(width)];
+            }));
+            assert.ok(sizes[0][1] > 0 && sizes.every(size => size.every((value, index) => Math.abs(value - sizes[0][index]) <= 1)));
+          }
           assert.equal(await page.locator('.aud-hello details').count(), 0);
           assert.equal(await page.locator('#aud-inner-hello input[type=checkbox]').count(), 0);
           assert.equal(await page.locator('.aud-hello-downloads button:visible').count(), 2);
