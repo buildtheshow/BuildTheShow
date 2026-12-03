@@ -264,8 +264,12 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       }
       for (const group of section.noteGroups || [{ notes: section.notes || [] }]) {
         if (group.title) {
-          text(group.title, left, y, 11, true);
-          y += 7;
+          doc.setFillColor(0);
+          doc.rect(left, y - 3, width, 7, 'F');
+          doc.setTextColor(255);
+          text(group.title, left + 3, y + 1.8, 11, true);
+          doc.setTextColor(0);
+          y += 9;
         }
         for (const note of group.notes) {
           const [label, lines] = Array.isArray(note) ? note : [note, section.noteLines];
