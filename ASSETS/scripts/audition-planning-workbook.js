@@ -24,7 +24,7 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
-    guidance: 'Use one Audition Card per call. Talk through which choices fit each one.',
+    guidance: 'Use one Audition Card per call. Here, mark the options you plan to use across all calls.',
     choices: [
       ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition'], false, [
         'First round', 'Focus on dance', 'Invite performers back', 'Name your own call'
@@ -36,7 +36,8 @@ const sections = [
         'Book a solo time', 'Arrive together, take turns', 'Audition together', 'Drop in and wait your turn', 'The team sets your time'
       ]]
     ],
-    notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when are they due?']
+    schedule: true,
+    notes: ['When does booking close? If we accept self-tapes, when are they due?']
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
@@ -69,11 +70,6 @@ const sections = [
     guidance: 'Think about what a family would ask you in the supermarket before they book.',
     choices: [['Page topics', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
     notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
-  },
-  {
-    title: 'Decisions to follow up', icon: 'Checklist.svg',
-    guidance: 'Still working something out? Jot down who\'ll take it and when you\'ll check back.',
-    notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date', 'Decision 3, owner, and due date']
   }
 ];
 
@@ -114,6 +110,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
 
   function choices([label, options, single, descriptions], y) {
     text(label, left, y, 10, true);
+    text(single ? 'Choose one' : 'Select all that apply', left, y + 4, 8);
     const optionStart = left + 27;
     const columnWidth = (right - optionStart) / 3;
     let x = optionStart;
@@ -162,6 +159,31 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     }
   }
 
+  function auditionSchedule(y) {
+    text('Give each audition its own row. If it runs on multiple dates, use a row for each date.', left, y);
+    const columns = [
+      ['Audition', 52], ['Date', 24], ['Start time', 22], ['End time', 22],
+      ['Location', 60]
+    ];
+    let x = left;
+    for (const [label, columnWidth] of columns) {
+      text(label, x + 2, y + 7, 9, true);
+      for (let row = 0; row < 4; row++) {
+        const top = y + 9 + row * 8;
+        doc.rect(x, top, columnWidth, 8);
+        if (fillable) {
+          const field = new doc.AcroFormTextField();
+          field.fieldName = `audition-${row + 1}-${label}`;
+          field.Rect = [x + 1, top + 1, columnWidth - 2, 6];
+          field.fontSize = 9;
+          doc.addField(field);
+        }
+      }
+      x += columnWidth;
+    }
+    return y + 48;
+  }
+
   for (let page = 0; page < 2; page++) {
     if (page) doc.addPage();
     text('BUILD THE SHOW', left, 14, 9, true);
@@ -172,13 +194,14 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     if (productionLines.length > 2) identity[1] += '...';
     text(identity, left, 33);
     text('Talk through each section and write down what you agree on.', left, 43);
-    text(fillable ? 'Tick all the square boxes that apply. Select one answer where you see circles.' : 'Tick all the square boxes that apply. Circle one answer where you see circles.', left, 48);
     let y = 53;
 
-    for (const [index, section] of sections.slice(page * 4, page * 4 + 4).entries()) {
+    const firstSection = page === 0 ? 0 : 3;
+    const pageSections = page === 0 ? sections.slice(0, 3) : sections.slice(3);
+    for (const [index, section] of pageSections.entries()) {
       doc.line(left, y, right, y);
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
-      const heading = index + page * 4 < 6 ? `${index + page * 4 + 1}. ${section.title}` : section.title;
+      const heading = `${firstSection + index + 1}. ${section.title}`;
       text(heading, left + 10, y + 8, 12, true);
       y += page === 0 ? 13 : 15;
       doc.setFont('helvetica', 'normal');
@@ -187,6 +210,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       text(guidance, left, y);
       y += guidance.length * 4 + (page === 0 ? 3 : 4);
       for (const row of section.choices || []) y = choices(row, y);
+      if (section.schedule) y = auditionSchedule(y);
       for (const label of section.notes) {
         response(label, y);
         y += 14;
