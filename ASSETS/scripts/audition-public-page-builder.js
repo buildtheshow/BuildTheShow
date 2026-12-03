@@ -1,6 +1,6 @@
 (() => {
   const templates = {
-    about: ['About the show', 'Introduce your production and tell performers what it’s all about.', 'What’s the story about? Is there anything exciting or different about your version?', 'script-script.svg'],
+    about: ['A note from the production team', 'Share a welcome or explain what’s special about this production.', 'What would you like to say to performers before they audition?', 'script-script.svg'],
     fees: ['Participation fees', 'Explain any costs involved in taking part.', 'Include the cost, what it covers, when it’s due and any payment options.', 'Budgeting-Registration.svg'],
     expectations: ['Cast expectations', 'Help performers understand what they’re committing to.', 'What rehearsal, performance and other commitments should cast members plan for?', 'Performer.svg'],
     faq: ['Frequently asked questions', 'Answer common questions before they land in your inbox.', 'Think about what performers and families ask you every show.', 'speech-buble.svg'],
@@ -20,17 +20,34 @@
     return { id, kind, title: templates[kind][0], visible: true, body: '', ...(kind === 'faq' ? { items: [] } : {}) };
   }
 
+  function isDefaultAboutSection(section) {
+    return section.kind === 'about'
+      && ['About the show', templates.about[0]].includes(section.title);
+  }
+
+  function withCurrentTitle(section) {
+    return isDefaultAboutSection(section) ? { ...section, title: templates.about[0] } : section;
+  }
+
   function load(config) {
     const saved = config?.public_page_builder;
     if (saved && Array.isArray(saved.sections)) {
-      return { sections: structuredClone(saved.sections), appearance: { ...saved.appearance } };
+      const sections = structuredClone(saved.sections)
+        .filter(section => !isDefaultAboutSection(section) || section.body?.trim())
+        .map(withCurrentTitle);
+      return { sections, appearance: { ...saved.appearance } };
     }
-    const sections = ['about', 'fees', 'expectations', 'faq'].map(kind => createSection(kind, kind));
-    sections[0].body = config?.about_text || '';
-    sections[1].body = config?.fees_info || '';
-    sections[1].hasFee = typeof config?.has_fee === 'boolean' ? config.has_fee : null;
-    sections[2].body = config?.expect_text || '';
-    sections[3].items = Array.isArray(config?.faq) ? structuredClone(config.faq) : [];
+    const fees = createSection('fees', 'fees');
+    fees.body = config?.fees_info || '';
+    fees.hasFee = typeof config?.has_fee === 'boolean' ? config.has_fee : null;
+    const expectations = createSection('expectations', 'expectations');
+    expectations.body = config?.expect_text || '';
+    const faq = createSection('faq', 'faq');
+    faq.items = Array.isArray(config?.faq) ? structuredClone(config.faq) : [];
+    const sections = [fees, expectations, faq];
+    if (config?.about_text?.trim()) {
+      sections.unshift({ ...createSection('about', 'about'), body: config.about_text });
+    }
     return { sections, appearance: {} };
   }
 
@@ -38,7 +55,7 @@
     return (builder?.sections || []).filter(section => section.visible !== false && (
       section.body?.trim() || (section.kind === 'fees' && typeof section.hasFee === 'boolean')
       || (section.kind === 'faq' && section.items?.some(item => item.q?.trim()))
-    ));
+    )).map(withCurrentTitle);
   }
 
   window.BTSAuditionPublicPage = { templates, choices, colours, fonts, createSection, load, publishedSections };
