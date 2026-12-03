@@ -40,8 +40,8 @@ const sections = [
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
-    guidance: 'Give yourselves time to reset the room, catch up if you run late, and actually have lunch.',
-    notes: ['Who needs to be there, and can any calls run at the same time?', 'How long is each slot, how many can attend, and which slots will we release?']
+    guidance: 'Dayplanner starts with the schedule from your Audition Cards. Now make room for lunch.',
+    notes: ['When do we need breaks, and which auditions should pause together?', 'Which slots should we move or block to avoid clashes or leave time to reset?']
   },
   {
     title: 'Roles', icon: 'Performer.svg',
