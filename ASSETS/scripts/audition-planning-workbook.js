@@ -73,7 +73,7 @@ const sections = [
   {
     title: 'Decisions to follow up', icon: 'Checklist.svg',
     guidance: 'Use these lines for decisions the team still needs to make.',
-    notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date']
+    notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date', 'Decision 3, owner, and due date']
   }
 ];
 
@@ -163,7 +163,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     const identity = productionLines.slice(0, 2);
     if (productionLines.length > 2) identity[1] += '...';
     text(identity, left, 33);
-    text(fillable ? 'Tick all that apply. Choose one where you see circles.' : 'Tick all that apply. Circle one where you see circles.', left, 46);
+    text('Agree on the choices together. Write down what you decide and assign anything still open.', left, 43);
+    text(fillable ? 'Tick any boxes that apply. Choose one option per row of circles.' : 'Tick any boxes that apply. Mark one option per row of circles.', left, 48);
     let y = 53;
 
     for (const [index, section] of sections.slice(page * 4, page * 4 + 4).entries()) {
