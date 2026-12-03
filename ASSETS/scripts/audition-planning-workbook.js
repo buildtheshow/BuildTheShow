@@ -132,7 +132,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     for (const [index, option] of options.entries()) {
       if (descriptions) {
         x = optionStart + (index % 3) * columnWidth;
-        if (index && index % 3 === 0) y += 9;
+        if (index && index % 3 === 0) y += 10;
       }
       text(option, x + 5, y, 10, Boolean(descriptions));
       const rect = [x, y - 3, 3.5, 3.5];
@@ -153,7 +153,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       else x += doc.getTextWidth(option) + 9;
     }
     if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
-    return y + (descriptions ? 11 : 8);
+    return y + (descriptions ? 14 : 8);
   }
 
   function response(label, y, lines = 1) {
@@ -213,14 +213,15 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
       const heading = `${firstSection + index + 1}. ${section.title}`;
       text(heading, left + 10, y + 8, 12, true);
-      y += page === 0 ? 13 : 14;
+      y += page === 0 ? 16 : 14;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
       const guidance = doc.splitTextToSize(section.guidance, width);
       text(guidance, left, y);
-      y += guidance.length * 4 + (page === 0 ? 3 : 4);
+      y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
+      if (page === 0) y += 3;
       for (const label of section.notes || []) {
         y = response(label, y, section.noteLines);
       }
