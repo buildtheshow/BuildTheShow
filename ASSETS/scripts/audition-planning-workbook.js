@@ -47,6 +47,7 @@ const sections = [
   },
   {
     title: 'Roles', icon: 'Performer.svg',
+    noteLines: 4,
     guidance: 'For each role, consider which skills, vocal range, or playing age matter for casting.',
     choices: [['Advertise', ['All roles', 'Selected roles'], true]],
     notes: ['Which roles are open? Record any requirements or roles to keep off the public page.']
@@ -148,16 +149,21 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + (descriptions ? 11 : 8);
   }
 
-  function response(label, y) {
+  function response(label, y, lines = 1) {
     text(label, left, y);
-    doc.line(left, y + 9, right, y + 9);
+    const height = lines * 7;
+    for (let line = fillable ? lines : 1; line <= lines; line++) {
+      doc.line(left, y + 2 + line * 7, right, y + 2 + line * 7);
+    }
     if (fillable) {
       const field = new doc.AcroFormTextField();
       field.fieldName = `answer-${++fieldNumber}-${label}`;
-      field.Rect = [left, y + 2, width, 7];
+      field.Rect = [left, y + 2, width, height];
+      field.multiline = lines > 1;
       field.fontSize = 10;
       doc.addField(field);
     }
+    return y + height + 7;
   }
 
   function auditionSchedule(y) {
@@ -197,8 +203,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     text('Talk through each section and write down what you agree on.', left, 43);
     let y = 53;
 
-    const firstSection = page === 0 ? 0 : 3;
-    const pageSections = page === 0 ? sections.slice(0, 3) : sections.slice(3);
+    const firstSection = page === 0 ? 0 : 2;
+    const pageSections = page === 0 ? sections.slice(0, 2) : sections.slice(2);
     for (const [index, section] of pageSections.entries()) {
       doc.line(left, y, right, y);
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
@@ -213,8 +219,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       for (const row of section.choices || []) y = choices(row, y);
       if (section.schedule) y = auditionSchedule(y);
       for (const label of section.notes) {
-        response(label, y);
-        y += 14;
+        y = response(label, y, section.noteLines);
       }
     }
     text(`${page + 1} / 2`, left, 289, 9);
