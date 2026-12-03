@@ -241,11 +241,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     text('BUILD THE SHOW', center, 12, 8, true, 'center');
     text('Audition Planning Workbook', center, coverHeader ? 20 : 17, coverHeader ? 18 : 12, true, 'center');
     text(identity, center, identityY, 10, false, 'center');
-    if (coverHeader) {
-      text('How to use this workbook', left, headerBottom + 6, 10, true);
-      text('Talk through each section and write down what you agree on.', left, headerBottom + 11);
-    }
-    let y = headerBottom + (coverHeader ? 17 : 6);
+    let y = headerBottom + 6;
 
     const pageSections = sections.slice(firstSection, pageStarts[page + 1]);
     for (const [index, section] of pageSections.entries()) {
