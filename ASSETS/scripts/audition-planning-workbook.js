@@ -24,17 +24,18 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
-    guidance: 'Use one Audition Card per call. If calls work differently, note which choices go with each.',
+    guidance: 'Match these choices to each Audition Card. See the quick guide on page 2.',
     choices: [
-      ['Audition types', ['Open call', 'Invitation', 'Dance call', 'Callbacks', 'Self-tapes']],
-      ['Sign-up', ['Book a time', 'Team assigns time', 'Walk-in']]
+      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition']],
+      ['Method', ['In person', 'Video call', 'Self-tape']],
+      ['Booking type', ['Individual Appointment', 'Shared Appointment', 'Group Audition']],
+      ['', ['Cattle Call', 'Assigned Appointment']]
     ],
     notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when and how are they submitted?']
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
     guidance: 'Give yourselves time to reset the room, catch up if you run late, and actually have lunch.',
-    choices: [['Room format', ['Individual', 'Group']]],
     notes: ['Who needs to be there, and can any calls run at the same time?', 'How long is each slot, how many can attend, and which slots will we release?']
   },
   {
@@ -46,7 +47,7 @@ const sections = [
   {
     title: 'Questions', icon: 'speech-buble.svg',
     guidance: 'What would make your team say, \'I\'m glad we asked that\'?',
-    choices: [['Ask about', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
+    choices: [['Form topics', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
     notes: ['Which answers must everyone provide? Are there any show-specific questions?']
   },
   {
@@ -61,7 +62,7 @@ const sections = [
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
     guidance: 'Think about what a family would ask you in the supermarket before they book.',
-    choices: [['Cover', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
+    choices: [['Page topics', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
     notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
   },
   {
@@ -184,10 +185,22 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       }
       for (const label of section.notes) {
         response(label, y);
-        y += 15;
+        y += page === 1 ? 14 : 15;
       }
     }
-    text(`${page + 1} / 2`, left, 286, 9);
+    if (page === 1) {
+      text('Audition types and booking at a glance', left, y, 10, true);
+      const guide = [
+        'General audition: the first round. Dance call: a session focused on dance. Callback: an invited second look.',
+        'Another audition: a custom audition type.',
+        'In person: live at the venue. Video call: live online. Self-tape: record and submit by the deadline.',
+        'Individual Appointment: book your own time. Assigned Appointment: the team gives you a time.',
+        'Shared Appointment: arrive together, then audition one at a time. Group Audition: audition together.',
+        'Cattle Call: drop in during the advertised hours, check in, and wait your turn.'
+      ];
+      guide.forEach((line, index) => text(line, left, y + 4 + index * 3.6, 9));
+    }
+    text(`${page + 1} / 2`, left, 289, 9);
   }
   return doc;
 }
