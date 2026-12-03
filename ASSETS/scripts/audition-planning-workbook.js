@@ -41,13 +41,18 @@ const sections = [
       instruction: 'Give each audition its own row. If it runs on multiple dates, use a row for each date.',
       columns: [['Audition', 52], ['Date', 24], ['Start time', 22], ['End time', 22], ['Location', 60]]
     },
-    notes: ['When does booking close? If we accept self-tapes, when are they due?']
+    pairedNotes: ['Booking closes (date and time)', 'Self-tapes due (if offered)']
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
-    guidance: 'Look at each audition day and decide what breaks the team needs.',
-    choices: [['Meal breaks', ['Lunch', 'Dinner']]],
-    notes: ['How many breaks do we need in total, including meals?', 'How long should each break be?']
+    guidance: 'Plan the breaks for each audition day.',
+    table: {
+      id: 'break',
+      instruction: 'Give each break its own row. Include lunch or dinner if needed.',
+      columns: [['Date', 25], ['Break', 41], ['Start time', 28], ['Length (minutes)', 32], ['Auditions affected', 54]],
+      rowHeight: 7
+    },
+    notes: ['Total breaks, including meals']
   },
   {
     title: 'Roles', icon: 'Performer.svg',
@@ -58,14 +63,17 @@ const sections = [
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
-    guidance: 'What would make your team say, \'I\'m glad we asked that\'?',
-    choices: [['Form topics', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
-    notes: ['Which answers must everyone provide? Are there any show-specific questions?']
+    guidance: 'Decide what performers need to answer when they sign up.',
+    notes: ['Which answers should be required?', 'What questions do we need to add for this show?']
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
-    guidance: 'Use one block per Audition Card. Think about songs, script excerpts (sides), backing tracks, or choreography.',
-    materials: true
+    guidance: 'Use one row per Audition Card.',
+    table: {
+      id: 'materials',
+      instruction: 'Write what performers prepare, what you share in advance, and what you teach at the audition.',
+      columns: [['Audition Card', 26], ['Prepare', 38], ['Share in advance', 38], ['Teach on the day', 35], ['Who', 25], ['Ready by', 18]]
+    }
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
@@ -173,16 +181,16 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + (descriptions ? 14 : 8);
   }
 
-  function response(label, y, lines = 1) {
-    text(label, left, y);
+  function response(label, y, lines = 1, x = left, fieldWidth = width) {
+    text(label, x, y);
     const height = lines * 7;
     for (let line = fillable ? lines : 1; line <= lines; line++) {
-      doc.line(left, y + 2 + line * 7, right, y + 2 + line * 7);
+      doc.line(x, y + 2 + line * 7, x + fieldWidth, y + 2 + line * 7);
     }
     if (fillable) {
       const field = new doc.AcroFormTextField();
       field.fieldName = `answer-${++fieldNumber}-${label}`;
-      field.Rect = [left, y + 2, width, height];
+      field.Rect = [x, y + 2, fieldWidth, height];
       field.multiline = lines > 1;
       field.fontSize = 10;
       doc.addField(field);
@@ -190,53 +198,28 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + height + 7;
   }
 
-  function planningTable({ id, instruction, columns }, y) {
+  function planningTable({ id, instruction, columns, rowHeight = 8 }, y) {
     text(instruction, left, y);
     let x = left;
     for (const [label, columnWidth] of columns) {
       text(label, x + 2, y + 7, 9, true);
       for (let row = 0; row < 4; row++) {
-        const top = y + 9 + row * 8;
-        doc.rect(x, top, columnWidth, 8);
+        const top = y + 9 + row * rowHeight;
+        doc.rect(x, top, columnWidth, rowHeight);
         if (fillable) {
           const field = new doc.AcroFormTextField();
           field.fieldName = `${id}-${row + 1}-${label}`;
-          field.Rect = [x + 1, top + 1, columnWidth - 2, 6];
+          field.Rect = [x + 1, top + 1, columnWidth - 2, rowHeight - 2];
           field.fontSize = 9;
           doc.addField(field);
         }
       }
       x += columnWidth;
     }
-    return y + 48;
+    return y + 16 + 4 * rowHeight;
   }
 
-  function materialsPlan(y) {
-    function line(label, name, x, baseline, lineWidth, labelWidth, bold = false) {
-      text(label, x, baseline, 10, bold);
-      doc.line(x + labelWidth, baseline + 0.6, x + lineWidth, baseline + 0.6);
-      if (fillable) {
-        const field = new doc.AcroFormTextField();
-        field.fieldName = name;
-        field.Rect = [x + labelWidth, baseline - 4.5, lineWidth - labelWidth, 5];
-        field.fontSize = 10;
-        doc.addField(field);
-      }
-    }
-
-    for (let card = 1; card <= 4; card++) {
-      doc.line(left, y, right, y);
-      line(`Audition Card ${card}`, `materials-${card}-card`, left, y + 8, width, 31, true);
-      line('What should performers prepare?', `materials-${card}-prepare`, left, y + 17, width, 59);
-      line('What will we send them in advance?', `materials-${card}-share`, left, y + 26, width, 59);
-      line('What will we teach at the audition?', `materials-${card}-teach`, left, y + 35, width, 59);
-      line('Who gets it ready?', `materials-${card}-owner`, left, y + 44, 105, 32);
-      line('Ready by', `materials-${card}-due`, left + 112, y + 44, 68, 17);
-      y += 51;
-    }
-  }
-
-  const pageStarts = [0, 2, 4, 5];
+  const pageStarts = [0, 2, 5];
   for (const [page, firstSection] of pageStarts.entries()) {
     if (page) doc.addPage();
     text('BUILD THE SHOW', left, 14, 9, true);
@@ -263,8 +246,14 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
-      if (section.materials) materialsPlan(y);
       if (page === 0) y += 3;
+      if (section.pairedNotes) {
+        const gap = 8;
+        const fieldWidth = (width - gap) / 2;
+        const [first, second] = section.pairedNotes;
+        response(first, y, 1, left, fieldWidth);
+        y = response(second, y, 1, left + fieldWidth + gap, fieldWidth);
+      }
       for (const group of section.noteGroups || [{ notes: section.notes || [] }]) {
         if (group.title) {
           text(group.title, left, y, 11, true);
