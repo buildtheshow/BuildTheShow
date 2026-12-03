@@ -112,14 +112,13 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       group = new doc.AcroFormRadioButton();
       group.fieldName = `choice-${++fieldNumber}-${label}`;
       doc.addField(group);
-      group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
     }
-    for (const option of options) {
+    for (const [index, option] of options.entries()) {
       text(option, x + 5, y, 10);
       const rect = [x, y - 3, 3.5, 3.5];
       if (single) {
         doc.circle(x + 1.75, y - 1.25, 1.75);
-        if (group) group.createOption(option).Rect = rect;
+        if (group) group.createOption(`Option${index + 1}`).Rect = rect;
       } else {
         doc.rect(...rect);
         if (fillable) {
@@ -132,6 +131,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       }
       x += doc.getTextWidth(option) + 9;
     }
+    if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
   }
 
   function response(label, y) {
