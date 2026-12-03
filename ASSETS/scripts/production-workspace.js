@@ -8967,6 +8967,12 @@ See you soon!
   }
 
   function updatePosterThumb(url) {
+    const publicPoster = document.getElementById('pi-show-poster');
+    if (publicPoster) {
+      publicPoster.hidden = !url;
+      if (url) publicPoster.src = url;
+      else publicPoster.removeAttribute('src');
+    }
     const thumb  = document.getElementById('ps-poster-thumb');
     const remove = document.getElementById('ps-poster-remove');
     if (url) {
@@ -36543,7 +36549,7 @@ See you soon!
       clearTimeout(publicPageSaveTimer);
       publicPageRevision = 0;
       publicPageSavedRevision = 0;
-      document.getElementById('prodinfo-status').textContent = '';
+      document.getElementById('prodinfo-status').textContent = 'Changes save automatically.';
       document.getElementById('pi-builder-save').hidden = true;
       openPublicPageSections.clear();
       const list = document.getElementById('pi-builder-sections');
