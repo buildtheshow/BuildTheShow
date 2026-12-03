@@ -177,8 +177,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     const identity = productionLines.slice(0, 2);
     if (productionLines.length > 2) identity[1] += '...';
     text(identity, left, 33);
-    text('Put the kettle on. Talk it through, jot down what you decide, and give anything still open an owner.', left, 43);
-    text(fillable ? 'Tick any boxes that apply. Choose one option per row of circles.' : 'Tick any boxes that apply. Mark one option per row of circles.', left, 48);
+    text('Talk through each section and write down what you agree on.', left, 43);
+    text(fillable ? 'Tick all the square boxes that apply. Select one answer where you see circles.' : 'Tick all the square boxes that apply. Circle one answer where you see circles.', left, 48);
     let y = 53;
 
     for (const [index, section] of sections.slice(page * 4, page * 4 + 4).entries()) {
