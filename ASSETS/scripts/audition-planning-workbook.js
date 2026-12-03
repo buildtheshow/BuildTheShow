@@ -69,11 +69,6 @@ const sections = [
     guidance: 'Think about what a family would ask you in the supermarket before they book.',
     choices: [['Page topics', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
     notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
-  },
-  {
-    title: 'Decisions to follow up', icon: 'Checklist.svg',
-    guidance: 'Still working something out? Jot down who\'ll take it and when you\'ll check back.',
-    notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date', 'Decision 3, owner, and due date']
   }
 ];
 
