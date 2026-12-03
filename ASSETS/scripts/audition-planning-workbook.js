@@ -73,9 +73,12 @@ const sections = [
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
-    guidance: 'Think about what a family would ask you in the supermarket before they book.',
-    choices: [['Page topics', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
-    notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
+    guidance: 'The synopsis sits beside the poster. Performer ages and rehearsal and performance venues appear underneath.',
+    choices: [['Review', ['Synopsis', 'Performer ages', 'Venues', 'Fees & Costs', 'FAQ', 'Character List']]],
+    notes: [
+      'What should families know about fees, due dates, and cast commitments?',
+      'What questions should the FAQ answer? Which character details should families see?'
+    ]
   }
 ];
 
@@ -201,7 +204,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     if (productionLines.length > 2) identity[1] += '...';
     text(identity, left, 33);
     text('Talk through each section and write down what you agree on.', left, 43);
-    let y = 53;
+    let y = page === 0 ? 53 : 49;
 
     const firstSection = page === 0 ? 0 : 2;
     const pageSections = page === 0 ? sections.slice(0, 2) : sections.slice(2);
@@ -210,7 +213,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
       const heading = `${firstSection + index + 1}. ${section.title}`;
       text(heading, left + 10, y + 8, 12, true);
-      y += page === 0 ? 13 : 15;
+      y += page === 0 ? 13 : 14;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
       const guidance = doc.splitTextToSize(section.guidance, width);
