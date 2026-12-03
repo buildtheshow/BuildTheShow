@@ -2469,43 +2469,29 @@
     function buildPage(prod, org, audConfig, events, characters, sessions, slotsBySession, userBooking, venueCity, venueMap, venueLabel, venueNameMap) {
       const hasSessions = !!(sessions && sessions.length);
       const builder = audConfig?.public_page_builder;
-      const hasInfo = !builder || BTSAuditionPublicPage.publishedSections(builder).length > 0;
-      const defaultTab = hasInfo ? 'tab-fees' : 'tab-calendar';
-      const requestedTab = builder && activePublicAuditionTab === 'tab-guide' ? defaultTab : activePublicAuditionTab;
-      const activeTab = (requestedTab === 'tab-sessions' && !hasSessions) || (requestedTab === 'tab-fees' && !hasInfo)
-        ? defaultTab : requestedTab;
+      const sections = builder ? BTSAuditionPublicPage.publishedSections(builder) : [];
+      const feeSections = sections.filter(section => section.kind === 'fees');
+      const faqSections = sections.filter(section => section.kind === 'faq');
+      const informationSections = sections.filter(section => !['fees', 'faq'].includes(section.kind));
+      const tabs = [
+        ...(!builder || feeSections.length ? [{ id: 'tab-fees', label: 'Fees & Costs', body: builder ? buildPublicPageSections(feeSections) : buildFees(audConfig) }] : []),
+        ...(!builder || faqSections.length ? [{ id: 'tab-guide', label: 'FAQ', body: builder ? buildPublicPageSections(faqSections) : buildPrepareAndFaq(prod, audConfig) }] : []),
+        ...(informationSections.length ? [{ id: 'tab-information', label: 'Information', body: buildPublicPageSections(informationSections) }] : []),
+        { id: 'tab-calendar', label: 'Schedule', body: buildCalendar(events) },
+        { id: 'tab-characters', label: 'Character List', body: buildRolePreview(characters, audConfig, prod) },
+        ...(hasSessions ? [{ id: 'tab-sessions', label: 'Audition', body: buildAuditionCards(sessions, slotsBySession, prod, audConfig, userBooking, venueMap, venueLabel) }] : []),
+      ];
+      const activeTab = tabs.some(tab => tab.id === activePublicAuditionTab) ? activePublicAuditionTab : tabs[0].id;
       return `<div class="ai-page"${builder ? publicBuilderAppearance(builder) : ''}>
         ${buildHero(prod, org, audConfig, events, sessions, venueCity, venueMap, venueLabel, venueNameMap)}
 
         <div class="ai-tab-bar-wrap">
           <div class="ai-tab-bar">
-            ${hasInfo ? `<button class="ai-tab ${activeTab === 'tab-fees' ? 'active' : ''}" onclick="switchTab('tab-fees', this)">${builder ? 'Information' : 'Fees &amp; Costs'}</button>` : ''}
-            ${!builder ? `<button class="ai-tab ${activeTab === 'tab-guide' ? 'active' : ''}" onclick="switchTab('tab-guide', this)">FAQ</button>` : ''}
-            <button class="ai-tab ${activeTab === 'tab-calendar' ? 'active' : ''}" onclick="switchTab('tab-calendar', this)">Schedule</button>
-            <button class="ai-tab ${activeTab === 'tab-characters' ? 'active' : ''}" onclick="switchTab('tab-characters', this)">Character List</button>
-            ${hasSessions ? `<button class="ai-tab ai-tab--audition ${activeTab === 'tab-sessions' ? 'active' : ''}" onclick="switchTab('tab-sessions', this)">Audition</button>` : ''}
+            ${tabs.map(tab => `<button class="ai-tab${tab.id === 'tab-sessions' ? ' ai-tab--audition' : ''}${activeTab === tab.id ? ' active' : ''}" onclick="switchTab('${tab.id}', this)">${esc(tab.label)}</button>`).join('')}
           </div>
         </div>
 
-        ${hasInfo ? `<div id="tab-fees" class="ai-tab-panel ${activeTab === 'tab-fees' ? 'active' : ''}">
-          ${builder ? buildPublicPageSections(builder) : buildFees(audConfig)}
-        </div>` : ''}
-
-        ${!builder ? `<div id="tab-guide" class="ai-tab-panel ${activeTab === 'tab-guide' ? 'active' : ''}">
-          ${buildPrepareAndFaq(prod, audConfig)}
-        </div>` : ''}
-
-        <div id="tab-calendar" class="ai-tab-panel ${activeTab === 'tab-calendar' ? 'active' : ''}">
-          ${buildCalendar(events)}
-        </div>
-
-        <div id="tab-characters" class="ai-tab-panel ${activeTab === 'tab-characters' ? 'active' : ''}">
-          ${buildRolePreview(characters, audConfig, prod)}
-        </div>
-
-        ${hasSessions ? `<div id="tab-sessions" class="ai-tab-panel ${activeTab === 'tab-sessions' ? 'active' : ''}">
-          ${buildAuditionCards(sessions, slotsBySession, prod, audConfig, userBooking, venueMap, venueLabel)}
-        </div>` : ''}
+        ${tabs.map(tab => `<div id="${tab.id}" class="ai-tab-panel${activeTab === tab.id ? ' active' : ''}">${tab.body}</div>`).join('')}
 
         ${buildAdditionalPathways(org, prod)}
         ${buildPageFooter(org)}
@@ -2521,8 +2507,7 @@
         style="--ai-builder-accent:${accent};--ai-builder-heading-font:${headingFont}"`;
     }
 
-    function buildPublicPageSections(builder) {
-      const sections = BTSAuditionPublicPage.publishedSections(builder);
+    function buildPublicPageSections(sections) {
       return `<section class="ai-section ai-builder-content">
         ${sections.map(section => {
           const details = renderRichText(section.body);
@@ -5419,9 +5404,8 @@
        TAB SWITCHER
     ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
     function applyPublicAuditionTab(panelId) {
-      const fallback = document.getElementById('tab-fees') ? 'tab-fees' : 'tab-calendar';
-      const panel = document.getElementById(panelId) || document.getElementById(fallback);
-      const nextPanelId = panel?.id || fallback;
+      const panel = document.getElementById(panelId) || document.querySelector('.ai-tab-panel');
+      const nextPanelId = panel?.id || 'tab-calendar';
       activePublicAuditionTab = nextPanelId;
       document.querySelectorAll('.ai-tab-panel').forEach(p => p.classList.toggle('active', p.id === nextPanelId));
       document.querySelectorAll('.ai-tab').forEach(t => {
