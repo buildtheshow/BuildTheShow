@@ -35,7 +35,6 @@ async function checkBrandColours(page) {
   for (const colour of ['blue', 'purple', 'green', 'pink', 'gold', 'sky']) {
     surfaces.push(
       [`.aud-hello-step.aud-hello-${colour} .aud-hello-step-heading`, colour, '::before'],
-      [`.aud-hello-topic.aud-hello-${colour} .aud-hello-topic-heading`, colour, 'h3, small'],
     );
   }
   for (const [selector, colour, text] of surfaces) {
@@ -156,7 +155,7 @@ async function check() {
             phases.map(phase => phase.querySelectorAll('.aud-hello-step').length));
           assert.deepEqual(stepsPerPhase, [2, 2, 2]);
           assert.equal(await page.locator('.aud-hello details').count(), 0);
-          assert.equal(await page.locator('.aud-hello-topic-body:visible').count(), 6);
+          assert.equal(await page.locator('#aud-inner-hello input[type=checkbox]').count(), 0);
           assert.equal(await page.locator('.aud-hello-downloads button:visible').count(), 2);
           await page.addScriptTag({ content: mountDetails });
           await page.evaluate(() => window.mountPublicPageProductionDetails(true));

@@ -13483,18 +13483,11 @@ See you soon!
     status.hidden = false;
     status.textContent = 'Preparing your workbook…';
     try {
-      const { saveAuditionPlanningWorkbook } = await import('/ASSETS/scripts/audition-planning-workbook.js?v=20261202');
-      const topics = [...document.querySelectorAll('.aud-hello-topic')].map(topic => ({
-        title: topic.querySelector('.aud-hello-topic-heading h3').textContent,
-        label: topic.querySelector('.aud-hello-topic-heading small').textContent.replace(/^Step \d+ · /, ''),
-        description: topic.querySelector('.aud-hello-topic-body p').textContent,
-        questions: [...topic.querySelectorAll('li')].map(question => question.textContent)
-      }));
+      const { saveAuditionPlanningWorkbook } = await import('/ASSETS/scripts/audition-planning-workbook.js?v=20261203-checklist');
       await saveAuditionPlanningWorkbook({
         production: prod?.title || prod?.name || 'Your production',
         organisation: orgName || prod?.org_name || 'Your organisation',
         artworkUrl: prod?.poster_url,
-        topics,
         fillable
       });
       status.textContent = 'Workbook ready.';
