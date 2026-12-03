@@ -49,6 +49,16 @@ async function checkBrandColours(page) {
     assert.ok(styles.text.length && styles.text.every(colour => colour === white), `${selector} uses white text`);
   }
 
+  const overviewHeaders = await page.locator('.pi-overview-heading').evaluateAll(headings =>
+    headings.map(heading => ({
+      fill: getComputedStyle(heading).backgroundColor,
+      text: getComputedStyle(heading).color,
+    })));
+  assert.deepEqual(overviewHeaders, [
+    { fill: approvedColours.purple, text: white },
+    { fill: approvedColours.purple, text: white },
+  ]);
+
   // This page fixture runs without application scripts or a signed-in session.
   for (const [kind, colour] of Object.entries({ about: 'purple', fees: 'orange', expectations: 'green', faq: 'blue' })) {
     const styles = await page.locator('#pi-builder-sections').evaluate((list, kind) => {
