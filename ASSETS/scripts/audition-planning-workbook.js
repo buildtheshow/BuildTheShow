@@ -31,7 +31,7 @@ const sections = [
       ['Booking type', ['Individual Appointment', 'Shared Appointment', 'Group Audition']],
       ['', ['Cattle Call', 'Assigned Appointment']]
     ],
-    notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when and how are they submitted?']
+    notes: ['For each call, who can attend, and what date, time, and venue can we confirm?', 'When does booking close? If we accept self-tapes, when are they due?']
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
