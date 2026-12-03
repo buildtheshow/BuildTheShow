@@ -26,8 +26,8 @@ const sections = [
     title: 'Audition Cards', icon: 'Auditions.svg',
     guidance: 'Use one Audition Card per call. Here, mark the options you plan to use across all calls.',
     choices: [
-      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition'], false, [
-        'First round', 'Focus on dance', 'Invite performers back', 'Name your own call'
+      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition', 'Custom audition 1', 'Custom audition 2'], false, [
+        'First round', 'Focus on dance', 'Invite performers back', 'Name your own call', null, null
       ]],
       ['Method', ['In person', 'Video call', 'Self-tape'], false, [
         'Live at the venue', 'Live online', 'Review a recording later'
@@ -179,8 +179,21 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
           doc.addField(box);
         }
       }
-      if (descriptions) text(descriptions[index], x + 5, y + 4, 9);
-      else x += doc.getTextWidth(option) + 9;
+      if (!descriptions) {
+        x += doc.getTextWidth(option) + 9;
+      } else if (descriptions[index] === null) {
+        const nameWidth = columnWidth - 9;
+        doc.line(x + 5, y + 5, x + 5 + nameWidth, y + 5);
+        if (fillable) {
+          const name = new doc.AcroFormTextField();
+          name.fieldName = option + ' name';
+          name.Rect = [x + 5, y + 0.5, nameWidth, 4.5];
+          name.fontSize = 9;
+          doc.addField(name);
+        }
+      } else {
+        text(descriptions[index], x + 5, y + 4, 9);
+      }
     }
     if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
     return y + (descriptions ? 14 : 8);
