@@ -49,13 +49,14 @@ async function checkBrandColours(page) {
     assert.ok(styles.text.length && styles.text.every(colour => colour === white), `${selector} uses white text`);
   }
 
-  const overviewHeaders = await page.locator('.pi-overview-heading').evaluateAll(headings =>
+  const overviewHeaders = await page.locator('.pi-overview-heading, #char-display-heading').evaluateAll(headings =>
     headings.map(heading => ({
       fill: getComputedStyle(heading).backgroundColor,
       text: getComputedStyle(heading).color,
     })));
   assert.deepEqual(overviewHeaders, [
     { fill: approvedColours.purple, text: white },
+    { fill: approvedColours.green, text: white },
   ]);
 
   // This page fixture runs without application scripts or a signed-in session.
