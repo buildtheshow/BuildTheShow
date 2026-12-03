@@ -51,8 +51,7 @@ const sections = [
       instruction: 'Give each break its own row. Include lunch or dinner if needed.',
       columns: [['Date', 25], ['Break', 41], ['Start time', 28], ['Length (minutes)', 32], ['Auditions affected', 54]],
       rowHeight: 7
-    },
-    notes: ['Total breaks, including meals']
+    }
   },
   {
     title: 'Roles', icon: 'Performer.svg',
