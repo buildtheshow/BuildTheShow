@@ -33,7 +33,7 @@ const sections = [
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
-    guidance: 'Plan around the people and rooms you have. Keep breaks, room resets, and catch-up time free.',
+    guidance: 'Give yourselves time to reset the room, catch up if you run late, and actually have lunch.',
     choices: [['Room format', ['Individual', 'Group']]],
     notes: ['Who needs to be there, and can any calls run at the same time?', 'How long is each slot, how many can attend, and which slots will we release?']
   },
@@ -45,7 +45,7 @@ const sections = [
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
-    guidance: 'Think about which answers the panel will actually use before casting.',
+    guidance: 'What would make your team say, \'I\'m glad we asked that\'?',
     choices: [['Ask about', ['Availability', 'Experience', 'Skills', 'Role preferences', 'Headshot']]],
     notes: ['Which answers must everyone provide? Are there any show-specific questions?']
   },
@@ -60,7 +60,7 @@ const sections = [
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
-    guidance: 'Give families enough detail to decide whether they can take part before they book.',
+    guidance: 'Think about what a family would ask you in the supermarket before they book.',
     choices: [['Cover', ['Show overview', 'Schedule', 'Fees', 'Family duties', 'Access']]],
     notes: ['What attendance is required? What are the fees and due dates? Who answers access questions?']
   },
@@ -72,7 +72,7 @@ const sections = [
   },
   {
     title: 'Decisions to follow up', icon: 'Checklist.svg',
-    guidance: 'Use these lines for decisions the team still needs to make.',
+    guidance: 'Still working something out? Jot down who\'ll take it and when you\'ll check back.',
     notes: ['Decision 1, owner, and due date', 'Decision 2, owner, and due date', 'Decision 3, owner, and due date']
   }
 ];
@@ -163,7 +163,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     const identity = productionLines.slice(0, 2);
     if (productionLines.length > 2) identity[1] += '...';
     text(identity, left, 33);
-    text('Agree on the choices together. Write down what you decide and assign anything still open.', left, 43);
+    text('Put the kettle on. Talk it through, jot down what you decide, and give anything still open an owner.', left, 43);
     text(fillable ? 'Tick any boxes that apply. Choose one option per row of circles.' : 'Tick any boxes that apply. Mark one option per row of circles.', left, 48);
     let y = 53;
 
