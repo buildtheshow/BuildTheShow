@@ -161,7 +161,11 @@ async function check() {
               const { top, height, width } = card.getBoundingClientRect();
               return [Math.round(top), Math.round(height), Math.round(width)];
             }));
-            assert.ok(sizes[0][1] > 0 && sizes.every(size => size.every((value, index) => Math.abs(value - sizes[0][index]) <= 1)));
+            for (let i = 0; i < sizes.length; i += 2) {
+              const [first, second] = sizes.slice(i, i + 2);
+              assert.ok(first[1] > 0 && first.every((value, index) => Math.abs(value - second[index]) <= 1));
+              if (i > 0) assert.ok(first[0] > sizes[i - 2][0] + sizes[i - 2][1]);
+            }
           }
           assert.equal(await page.locator('.aud-hello details').count(), 0);
           assert.equal(await page.locator('#aud-inner-hello input[type=checkbox]').count(), 0);
