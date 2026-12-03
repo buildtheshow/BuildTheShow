@@ -57,12 +57,12 @@ const sections = [
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
-    guidance: 'Agree on what a performer should be able to prepare on their own before audition day.',
+    guidance: 'What would you like performers to come ready to do?',
     choices: [
-      ['Preparation', ['Own pieces', 'Provide materials', 'Teach on the day']],
+      ['Preparation', ['They choose their piece', 'We share materials', 'We teach it at the audition']],
       ['Share', ['Sides', 'Sheet music', 'Backing tracks', 'Choreography']]
     ],
-    notes: ['What varies by role or self-tape? Who prepares each item, and by when?']
+    notes: ['Who will get the materials ready, and when can we share them?']
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
