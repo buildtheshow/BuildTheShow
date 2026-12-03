@@ -64,29 +64,37 @@ const sections = [
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
-    guidance: 'For each Audition Card, decide what performers prepare, what you share, and what you teach on the day.',
-    table: {
-      id: 'materials',
-      instruction: 'Think about sides, sheet music, backing tracks, or choreography.',
-      columns: [['Audition Card', 32], ['Preparation and materials', 78], ['Who gets it ready?', 38], ['Ready by', 32]]
-    }
+    guidance: 'Use one block per Audition Card. Think about songs, script excerpts (sides), backing tracks, or choreography.',
+    materials: true
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
     guidance: 'Write down the details families need before they decide to audition.',
-    notes: [
-      ['Show synopsis', 2],
-      'Performer ages (minimum and maximum, if applicable)',
-      'Rehearsal venue (name and address)',
-      'Performance venue (name and address)',
-      'Fees & Costs (amount and what it covers)',
-      'Payment due date',
-      'Cast commitments (rehearsals, performances, and attendance expectations)',
-      'Character details to show in the Character List',
-      'FAQ question 1',
-      ['Answer 1', 2],
-      'FAQ question 2',
-      ['Answer 2', 2]
+    noteGroups: [
+      {
+        title: 'About the show',
+        notes: [
+          ['Show synopsis', 2],
+          'Performer ages (minimum and maximum, if applicable)',
+          'Character details to show in the Character List'
+        ]
+      },
+      {
+        title: 'Venues and cast commitments',
+        notes: [
+          'Rehearsal venue (name and address)',
+          'Performance venue (name and address)',
+          'Cast commitments (rehearsals, performances, and attendance expectations)'
+        ]
+      },
+      {
+        title: 'Fees & Costs',
+        notes: ['Amount and what it covers', 'Payment due date']
+      },
+      {
+        title: 'FAQ',
+        notes: ['FAQ question 1', ['Answer 1', 2], 'FAQ question 2', ['Answer 2', 2]]
+      }
     ]
   }
 ];
@@ -203,7 +211,32 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + 48;
   }
 
-  const pageStarts = [0, 2, 5];
+  function materialsPlan(y) {
+    function line(label, name, x, baseline, lineWidth, labelWidth, bold = false) {
+      text(label, x, baseline, 10, bold);
+      doc.line(x + labelWidth, baseline + 0.6, x + lineWidth, baseline + 0.6);
+      if (fillable) {
+        const field = new doc.AcroFormTextField();
+        field.fieldName = name;
+        field.Rect = [x + labelWidth, baseline - 4.5, lineWidth - labelWidth, 5];
+        field.fontSize = 10;
+        doc.addField(field);
+      }
+    }
+
+    for (let card = 1; card <= 4; card++) {
+      doc.line(left, y, right, y);
+      line(`Audition Card ${card}`, `materials-${card}-card`, left, y + 8, width, 31, true);
+      line('What should performers prepare?', `materials-${card}-prepare`, left, y + 17, width, 59);
+      line('What will we send them in advance?', `materials-${card}-share`, left, y + 26, width, 59);
+      line('What will we teach at the audition?', `materials-${card}-teach`, left, y + 35, width, 59);
+      line('Who gets it ready?', `materials-${card}-owner`, left, y + 44, 105, 32);
+      line('Ready by', `materials-${card}-due`, left + 112, y + 44, 68, 17);
+      y += 51;
+    }
+  }
+
+  const pageStarts = [0, 2, 4, 5];
   for (const [page, firstSection] of pageStarts.entries()) {
     if (page) doc.addPage();
     text('BUILD THE SHOW', left, 14, 9, true);
@@ -230,10 +263,17 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
+      if (section.materials) materialsPlan(y);
       if (page === 0) y += 3;
-      for (const note of section.notes || []) {
-        const [label, lines] = Array.isArray(note) ? note : [note, section.noteLines];
-        y = response(label, y, lines);
+      for (const group of section.noteGroups || [{ notes: section.notes || [] }]) {
+        if (group.title) {
+          text(group.title, left, y, 11, true);
+          y += 7;
+        }
+        for (const note of group.notes) {
+          const [label, lines] = Array.isArray(note) ? note : [note, section.noteLines];
+          y = response(label, y, lines);
+        }
       }
     }
     text(`${page + 1} / ${pageStarts.length}`, left, 289, 9);
