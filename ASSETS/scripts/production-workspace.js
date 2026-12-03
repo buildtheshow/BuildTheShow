@@ -13485,8 +13485,8 @@ See you soon!
     try {
       const { saveAuditionPlanningWorkbook } = await import('/ASSETS/scripts/audition-planning-workbook.js?v=20261202');
       const topics = [...document.querySelectorAll('.aud-hello-topic')].map(topic => ({
-        title: topic.querySelector('summary strong').textContent,
-        label: topic.querySelector('summary small').textContent,
+        title: topic.querySelector('.aud-hello-topic-heading h3').textContent,
+        label: topic.querySelector('.aud-hello-topic-heading small').textContent.replace(/^Step \d+ · /, ''),
         description: topic.querySelector('.aud-hello-topic-body p').textContent,
         questions: [...topic.querySelectorAll('li')].map(question => question.textContent)
       }));

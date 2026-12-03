@@ -152,9 +152,9 @@ async function check() {
           await checkBrandColours(page);
           const steps = page.locator('.aud-hello-steps > li');
           assert.equal(await steps.count(), 6);
-          const iconSizes = await steps.locator('img').evaluateAll(images =>
-            images.map(image => parseFloat(getComputedStyle(image).width)));
-          assert.ok(iconSizes.every(size => size >= 60), `Large setup icons at ${width}px`);
+          const stepsPerPhase = await page.locator('.aud-hello-phase').evaluateAll(phases =>
+            phases.map(phase => phase.querySelectorAll('.aud-hello-step').length));
+          assert.deepEqual(stepsPerPhase, [2, 2, 2]);
           assert.equal(await page.locator('.aud-hello details').count(), 0);
           assert.equal(await page.locator('.aud-hello-topic-body:visible').count(), 6);
           assert.equal(await page.locator('.aud-hello-downloads button:visible').count(), 2);
