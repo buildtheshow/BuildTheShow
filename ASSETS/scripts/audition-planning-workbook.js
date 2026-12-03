@@ -45,9 +45,14 @@ const sections = [
   },
   {
     title: 'Dayplanner', icon: 'navproductioncalendar.svg',
-    guidance: 'Look at each audition day and decide what breaks the team needs.',
-    choices: [['Meal breaks', ['Lunch', 'Dinner']]],
-    notes: ['How many breaks do we need in total, including meals?', 'How long should each break be?']
+    guidance: 'Plan the breaks for each audition day.',
+    table: {
+      id: 'break',
+      instruction: 'Give each break its own row. Include lunch or dinner if needed.',
+      columns: [['Date', 25], ['Break', 41], ['Start time', 28], ['Length (minutes)', 32], ['Auditions affected', 54]],
+      rowHeight: 7
+    },
+    notes: ['Total breaks, including meals']
   },
   {
     title: 'Roles', icon: 'Performer.svg',
@@ -193,25 +198,25 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + height + 7;
   }
 
-  function planningTable({ id, instruction, columns }, y) {
+  function planningTable({ id, instruction, columns, rowHeight = 8 }, y) {
     text(instruction, left, y);
     let x = left;
     for (const [label, columnWidth] of columns) {
       text(label, x + 2, y + 7, 9, true);
       for (let row = 0; row < 4; row++) {
-        const top = y + 9 + row * 8;
-        doc.rect(x, top, columnWidth, 8);
+        const top = y + 9 + row * rowHeight;
+        doc.rect(x, top, columnWidth, rowHeight);
         if (fillable) {
           const field = new doc.AcroFormTextField();
           field.fieldName = `${id}-${row + 1}-${label}`;
-          field.Rect = [x + 1, top + 1, columnWidth - 2, 6];
+          field.Rect = [x + 1, top + 1, columnWidth - 2, rowHeight - 2];
           field.fontSize = 9;
           doc.addField(field);
         }
       }
       x += columnWidth;
     }
-    return y + 48;
+    return y + 16 + 4 * rowHeight;
   }
 
   const pageStarts = [0, 2, 5];
