@@ -24,7 +24,7 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
-    guidance: 'Use one Audition Card per call. Talk through which choices fit each one.',
+    guidance: 'Use one Audition Card per call. Here, mark the options you plan to use across all calls.',
     choices: [
       ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition'], false, [
         'First round', 'Focus on dance', 'Invite performers back', 'Name your own call'
@@ -110,6 +110,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
 
   function choices([label, options, single, descriptions], y) {
     text(label, left, y, 10, true);
+    text(single ? 'Choose one' : 'Select all that apply', left, y + 4, 8);
     const optionStart = left + 27;
     const columnWidth = (right - optionStart) / 3;
     let x = optionStart;
@@ -193,7 +194,6 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     if (productionLines.length > 2) identity[1] += '...';
     text(identity, left, 33);
     text('Talk through each section and write down what you agree on.', left, 43);
-    text(fillable ? 'Tick all the square boxes that apply. Select one answer where you see circles.' : 'Tick all the square boxes that apply. Circle one answer where you see circles.', left, 48);
     let y = 53;
 
     const firstSection = page === 0 ? 0 : 3;
