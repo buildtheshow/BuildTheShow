@@ -79,20 +79,8 @@ const sections = [
     guidance: 'Write down the details families need before they decide to audition.',
     noteGroups: [
       {
-        title: 'About the show',
-        notes: [
-          ['Show synopsis', 2],
-          'Performer ages (minimum and maximum, if applicable)',
-          'Character details to show in the Character List'
-        ]
-      },
-      {
-        title: 'Venues and cast commitments',
-        notes: [
-          'Rehearsal venue (name and address)',
-          'Performance venue (name and address)',
-          'Cast commitments (rehearsals, performances, and attendance expectations)'
-        ]
+        title: 'Performer ages',
+        notes: ['Minimum and maximum ages, if applicable']
       },
       {
         title: 'Fees & Costs',
