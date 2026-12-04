@@ -38,8 +38,11 @@ const sections = [
     ],
     table: {
       id: 'audition',
-      instruction: 'Give each audition its own row. If it runs on multiple dates, use a row for each date.',
-      columns: [['Audition', 52], ['Date', 24], ['Start time', 22], ['End time', 22], ['Location', 60]]
+      instruction: 'Use one row per audition date. For self-tapes, record the deadline below.',
+      columns: [
+        ['Audition', 28], ['Method', 22], ['Booking type', 39],
+        ['Date', 19], ['Start time', 17], ['End time', 17], ['Location', 38]
+      ]
     },
     pairedNotes: ['Booking closes (date and time)', 'Self-tapes due (if offered)']
   },
