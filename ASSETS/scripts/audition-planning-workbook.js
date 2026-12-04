@@ -350,6 +350,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       }
     }
     text(`${page + 1} / ${pageStarts.length}`, left, 289, 9);
+    text("Build The Show", right, 289, 9, false, "right");
   }
   return doc;
 }
