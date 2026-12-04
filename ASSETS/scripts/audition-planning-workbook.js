@@ -55,10 +55,13 @@ const sections = [
   },
   {
     title: 'Roles', icon: 'Performer.svg',
-    noteLines: 4,
     guidance: 'For each role, consider which skills, vocal range, or playing age matter for casting.',
     choices: [['Advertise', ['All roles', 'Selected roles'], true]],
-    notes: ['Which roles are open? Record any requirements or roles to keep off the public page.']
+    notes: [
+      ['Which roles are open for auditions?', 2],
+      ['Does any role have a specific casting requirement? Write the role and requirement.', 2],
+      'Which roles, if any, should stay off the public page?'
+    ]
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
@@ -341,7 +344,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
           y += 9;
         }
         for (const note of group.notes) {
-          const [label, lines] = Array.isArray(note) ? note : [note, section.noteLines];
+          const [label, lines] = Array.isArray(note) ? note : [note];
           y = response(label, y, lines);
         }
       }
