@@ -219,8 +219,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     text(title, left, y, 11, true);
     statuses.forEach((label, index) => text(label, statusCenters[index], y, 9, true, 'center'));
     for (const [key, question] of questions) {
-      const top = y + 2;
-      doc.line(left, top, right, top);
+      if (!custom) doc.line(left, y + 2, right, y + 2);
       let rowHeight = 9;
       if (!custom) {
         doc.setFont('helvetica', 'normal');
