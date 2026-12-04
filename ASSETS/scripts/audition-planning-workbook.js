@@ -258,7 +258,6 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
 
     const pageSections = sections.slice(firstSection, pageStarts[page + 1]);
     for (const [index, section] of pageSections.entries()) {
-      doc.line(left, y, right, y);
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
       const heading = `${firstSection + index + 1}. ${section.title}`;
       text(heading, left + 10, y + 8, 14, true);
