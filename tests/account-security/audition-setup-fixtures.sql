@@ -44,8 +44,30 @@ DO $$ BEGIN
  IF (SELECT count(*) FROM public.audition_time_slots WHERE session_id='a0ad0000-0000-4000-8000-000000000070')<>10 THEN RAISE EXCEPTION 'Failed publish changed slots';END IF;
 END $$;
 SELECT public.bts_audition_setup_create('fdb2ec7b-a107-41e6-b960-7e6b89e8ca96','a0ad0000-0000-4000-8000-000000000071',false);
-SELECT public.bts_audition_setup_save('a0ad0000-0000-4000-8000-000000000071',0,(SELECT draft||'{"type":"callback","audience":"open","mode":"group","capacity":"12"}' FROM setup_test_state));
+SELECT public.bts_audition_setup_save(
+ 'a0ad0000-0000-4000-8000-000000000071',0,
+ (SELECT jsonb_set(
+  jsonb_set(draft||'{"type":"callback","audience":"open","mode":"group","capacity":"12"}','{days,0,callbackActivities}',
+   '[{"id":"glinda-read","name":"Glinda reading","notes":"Private Glinda direction"}]'),
+  '{days,0,callbackSessions}',
+  '[{"id":"readings","type":"group","entries":[{"activity":"glinda-read","timing":"order"}]}]'
+ ) FROM setup_test_state)
+);
+DO $$ BEGIN
+ IF NOT EXISTS (
+  SELECT 1 FROM jsonb_array_elements(public.bts_audition_setup_load('fdb2ec7b-a107-41e6-b960-7e6b89e8ca96')) AS item
+  WHERE item->>'id'='a0ad0000-0000-4000-8000-000000000071'
+    AND item#>>'{draft,days,0,callbackActivities,0,notes}'='Private Glinda direction'
+    AND item#>>'{draft,days,0,callbackSessions,0,entries,0,activity}'='glinda-read'
+ ) THEN RAISE EXCEPTION 'Callback running order did not survive draft storage';END IF;
+END $$;
 SELECT public.bts_publish_audition_setup('fdb2ec7b-a107-41e6-b960-7e6b89e8ca96','[{"id":"a0ad0000-0000-4000-8000-000000000071","revision":1}]',false);
+DO $$ BEGIN
+ IF EXISTS (SELECT 1 FROM public.audition_sessions
+  WHERE id='a0ad0000-0000-4000-8000-000000000071'
+    AND slot_blocks::text LIKE '%Private Glinda direction%')
+ THEN RAISE EXCEPTION 'Private callback notes leaked to published metadata';END IF;
+END $$;
 RESET ROLE;SET LOCAL ROLE anon;SELECT set_config('request.jwt.claims','{}',true);
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM public.bts_visible_audition_sessions WHERE id='a0ad0000-0000-4000-8000-000000000071') THEN RAISE EXCEPTION 'Callback published to everyone';END IF;END $$;
 RESET ROLE;
