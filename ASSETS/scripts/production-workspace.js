@@ -28435,31 +28435,47 @@ See you soon!
       ));
     }
 
-    function callbackStartingPoints(record) {
-      const categories = { singing: 'Singing', acting: 'Scene reading', movement: 'Dancing', workshop: 'Learning material', specialist: 'Other' };
-      const selected = new Set([...(record.activities || []), ...state.records
-        .filter(item => item.type === 'audition' || item.type === 'dance_call')
-        .flatMap(item => item.activities || [])]);
-      return activities.filter(([key]) => selected.has(key)).map(([key, label]) => [key, label, categories[key]]);
+    const callbackTiles = [
+      ['singing', 'Singing', 'Solos, duets, and harmonies', 'script-music-songs.svg', 'Singing', 'One at a time'],
+      ['dancing', 'Dancing', 'Routines and movement', 'type-dance-show.svg', 'Dancing', 'In small groups'],
+      ['acting', 'Acting', 'Readings and monologues', 'script-scene.svg', 'Acting', 'One at a time'],
+      ['group', 'Character groups', 'Specific characters', 'script-chracters.svg', 'Scene reading', 'In small groups'],
+      ['chemistry', 'Chemistry readings', 'Characters performing together', 'audition-booking-type-groupsession.svg', 'Scene reading', 'In pairs'],
+      ['custom', 'Something else', 'Create your own activity', '', 'Other', 'Decided on the day'],
+    ];
+
+    function callbackTileIcon(icon) {
+      return icon ? `<span class="callback-tile-icon" style="--callback-icon:url('/ASSETS/Images/Icons/${icon}')" aria-hidden="true"></span>`
+        : '<span class="callback-tile-icon callback-tile-plus" aria-hidden="true">+</span>';
     }
 
     function callbackLibrary(record) {
       const materialFiles = callbackMaterialFiles();
-      const startingPoints = callbackStartingPoints(record);
-      return `<section class="callback-plan" data-callback-library>
-        <div class="callback-start">
-          <h3>Add a callback activity</h3>
-          <div class="callback-fields">
-            ${characters.length ? callbackSelect('Role', 'startRole', [['', 'Any role'], ...characters.map(role => [role.id, role.name])], '') : ''}
-            ${startingPoints.length ? callbackSelect('From your audition activities', 'startActivity', [['', 'Choose an activity'], ...startingPoints.map(([key, label]) => [key, label])], '') : ''}
-            ${materialFiles.length ? callbackSelect('From Materials', 'startMaterial', [['', 'Choose a file or folder'], ...materialFiles.map(file => [file.id, file.name || 'Audition material'])], '') : ''}
-          </div>
-          <button type="button" class="btn-secondary" data-callback-action="activity:add">Add activity</button>
+      const list = callbackActivities(record);
+      return `<section class="callback-plan callback-library" data-callback-library>
+        <h3>What would you like to see at callbacks?</h3>
+        <p>Choose what your creative team needs to see again. You can combine different activities and organise their timings in Dayplanner.</p>
+        <div class="callback-tiles">
+          ${callbackTiles.map(([key, label, description, icon]) => `<button type="button" class="callback-tile" data-callback-action="activity:add" data-callback-template="${key}">
+            ${callbackTileIcon(icon)}<strong>${label}</strong><span>${description}</span>
+          </button>`).join('')}
         </div>
-        ${callbackActivities(record).map(activity => `<details data-callback-activity="${e(activity.id)}">
-          <summary>${e(activity.name || 'Untitled activity')}</summary>
+        <div class="callback-list-heading"><h3>Your callback activities</h3><span>${list.length} ${list.length === 1 ? 'activity' : 'activities'}</span></div>
+        ${list.length ? '' : '<p>Choose an activity above to get started.</p>'}
+        ${list.map(activity => {
+          const tile = callbackTiles.find(item => item[0] === activity.template) || callbackTiles.find(item => item[4] === activity.category);
+          const roleNames = characters.filter(role => activity.roles?.includes(role.id)).map(role => role.name);
+          return `<details data-callback-activity="${e(activity.id)}">
+          <summary class="callback-activity-summary">
+            ${callbackTileIcon(tile?.[3])}
+            <span class="callback-activity-text"><strong>${e(activity.name || 'Untitled activity')}</strong>
+              <span>${[roleNames.join(', '), activity.participation, activity.repeat ? 'Repeat combinations' : ''].filter(Boolean).map(e).join(' · ')}</span>
+            </span>
+            <img src="/ASSETS/Images/Icons/edit-pencil.svg" alt="" class="callback-edit-icon">
+            <button type="button" class="callback-delete" data-callback-action="activity:remove" aria-label="Remove ${e(activity.name || 'activity')}"><img src="/ASSETS/Images/Icons/Bin.svg" alt=""></button>
+          </summary>
           <div class="callback-fields">
-            ${callbackInput('Activity name', 'name', activity.name, 'text', 'placeholder="Glinda vocal cut"')}
+            ${callbackInput('Activity name', 'name', activity.name, 'text', 'placeholder="Activity name"')}
             ${callbackSelect('Category', 'category', callbackCategories.map(value => [value, value]), activity.category)}
             ${callbackSelect('How performers take part', 'participation', callbackParticipation.map(value => [value, value]), activity.participation)}
             ${activity.participation === 'In small groups' ? callbackInput('Group size (optional)', 'groupSize', activity.groupSize, 'number', 'min="2" max="100"') : ''}
@@ -28472,7 +28488,9 @@ See you soon!
           <label><input type="checkbox" data-callback-field="repeat"${activity.repeat ? ' checked' : ''}> Repeat with different combinations</label>
           <label><input type="checkbox" data-callback-field="reader"${activity.reader ? ' checked' : ''}> A supporting reader can take part</label>
           ${callbackActions('activity')}
-        </details>`).join('')}
+        </details>`;
+        }).join('')}
+        ${list.length ? '<button type="button" class="callback-add-another" data-callback-action="choose">+ Add another activity</button>' : ''}
       </section>`;
     }
 
@@ -28557,7 +28575,7 @@ See you soon!
         const input = event.target.closest('[data-callback-field]');
         if (!input) return;
         const key = input.dataset.callbackField;
-        if (['pick', 'startRole', 'startActivity', 'startMaterial'].includes(key)) return;
+        if (key === 'pick') return;
         const session = find(input, 'session', sessions);
         const target = find(input, 'activity', library) || find(input, 'entry', session?.entries || []) || session;
         if (!target || !input.reportValidity()) return;
@@ -28578,7 +28596,12 @@ See you soon!
       root.onclick = event => {
         const button = event.target.closest('[data-callback-action]');
         if (!button) return;
+        event.preventDefault();
         const [kind, action] = button.dataset.callbackAction.split(':');
+        if (kind === 'choose') {
+          button.closest('[data-callback-library]').querySelector('.callback-tile')?.focus();
+          return;
+        }
         if (kind === 'recalculate') {
           refresh();
           return;
@@ -28588,16 +28611,12 @@ See you soon!
         const item = find(button, kind, list);
         if (action === 'add' || action === 'create') {
           if (kind === 'activity') {
-            const form = button.closest('.callback-start');
-            const selected = key => form.querySelector(`[data-callback-field="${key}"]`)?.value;
-            const role = characters.find(item => String(item.id) === selected('startRole'));
-            const point = callbackStartingPoints(record).find(([key]) => key === selected('startActivity'));
-            const material = callbackMaterialFiles().find(item => String(item.id) === selected('startMaterial'));
+            const tile = callbackTiles.find(item => item[0] === button.dataset.callbackTemplate);
             const activity = createActivity();
-            activity.name = [role?.name, point?.[2]].filter(Boolean).join(' · ') || material?.name || '';
-            if (point) activity.category = point[2];
-            if (role) activity.roles = [role.id];
-            if (material) activity.materials = [material.id];
+            if (tile) {
+              const [key, label, , , category, participation] = tile;
+              Object.assign(activity, { template: key, name: key === 'custom' ? '' : label, category, participation, repeat: key === 'chemistry' });
+            }
           }
           if (kind === 'session') list.push({ id: crypto.randomUUID(), name: '', type: 'group', start: '', end: '', minutes: '10', gap: '0', entries: [] });
           if (kind === 'entry') {
@@ -28620,7 +28639,7 @@ See you soon!
         save(record);
         refresh();
         if (kind === 'activity' && action === 'add') {
-          const added = document.querySelector(`[data-callback-activity="${CSS.escape(list.at(-1).id)}"]`);
+          const added = (root.isConnected ? root : document).querySelector(`[data-callback-activity="${CSS.escape(list.at(-1).id)}"]`);
           if (added) {
             added.open = true;
             added.querySelector('input')?.focus();
