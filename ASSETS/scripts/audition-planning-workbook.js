@@ -144,8 +144,9 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       }
       if (reference) doc.rect(x - 3, y - 5, columnWidth - 2, 11.5);
       const icon = icons[optionIcons?.[index]];
-      if (icon) doc.addImage(icon, 'PNG', x - 1, y - 3.7, 4.7, 4.7);
-      text(option, x + 5, y, 10, Boolean(descriptions));
+      if (icon) doc.addImage(icon, 'PNG', x - 1, y - 3.25, 8, 8);
+      const textX = x + (reference ? 8.5 : 5);
+      text(option, textX, y, reference ? 9.25 : 10, Boolean(descriptions));
       if (!reference) {
         const rect = [x, y - 3, 3.5, 3.5];
         if (single) {
@@ -165,17 +166,17 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (!descriptions) {
         x += doc.getTextWidth(option) + 9;
       } else if (descriptions[index] === null) {
-        const nameWidth = columnWidth - 12;
-        doc.line(x + 5, y + 5, x + 5 + nameWidth, y + 5);
+        const nameWidth = x + columnWidth - 7 - textX;
+        doc.line(textX, y + 5, textX + nameWidth, y + 5);
         if (fillable) {
           const name = new doc.AcroFormTextField();
           name.fieldName = option + ' name';
-          name.Rect = [x + 5, y + 0.5, nameWidth, 4.5];
+          name.Rect = [textX, y + 0.5, nameWidth, 4.5];
           name.fontSize = 9;
           doc.addField(name);
         }
       } else {
-        text(descriptions[index], x + 5, y + 4, 9);
+        text(descriptions[index], textX, y + 4, 9);
       }
     }
     if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
