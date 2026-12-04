@@ -28514,8 +28514,8 @@ See you soon!
             <span class="callback-activity-text"><strong>${e(activity.name || 'Untitled activity')}</strong>
               <span>${[roleNames.join(', '), callbackParticipationLabels[activity.participation] || activity.participation, activity.repeat ? 'Repeat combinations' : ''].filter(Boolean).map(e).join(' · ')}</span>
             </span>
-            <img src="/ASSETS/Images/Icons/edit-pencil.svg" alt="" class="callback-edit-icon">
-            <button type="button" class="callback-delete" data-callback-action="activity:remove" aria-label="Remove ${e(activity.name || 'activity')}"><img src="/ASSETS/Images/Icons/Bin.svg" alt=""></button>
+            ${callbackTileIcon('edit-pencil.svg')}
+            <button type="button" class="callback-delete" data-callback-action="activity:remove" aria-label="Remove ${e(activity.name || 'activity')}">${callbackTileIcon('Bin.svg')}</button>
           </summary>
           <div class="callback-fields">
             ${callbackInput('Activity name', 'name', activity.name, 'text', 'placeholder="Activity name"')}
@@ -28543,7 +28543,7 @@ See you soon!
 
     const callbackStarts = [
       ['together', 'Everyone together', 'Bring everyone in at the same time.', 'group', 'Production Team.svg'],
-      ['role', 'By role', 'See performers for specific roles.', 'group', 'Materials-Role-specific.svg'],
+      ['role', 'By role', 'See performers for specific roles.', 'group', 'performer2.svg'],
       ['group', 'By group', 'Bring groups in for different parts of callbacks.', 'group', 'audition-booking-type-groupsession.svg'],
       ['individual', 'Individual appointments', 'Give each performer their own time.', 'individual', 'audition-booking-type-owntime.svg'],
       ['mix', 'A mix of these', 'Build callbacks using different types of calls.', '', 'Checklist.svg'],
