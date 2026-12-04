@@ -27542,7 +27542,7 @@ See you soon!
           <input type="radio" name="preparation-materials-${e(record.id)}" value="${value}"${(value === 'provided') === needed ? ' checked' : ''}>
           <span class="ap-setup-radio-mark" aria-hidden="true"></span><span>${label}</span>
         </label>`).join('')}</div>
-        <p class="ap-setup-field-help" data-preparation-materials-help${needed ? '' : ' hidden'}>Add the materials for this audition in the Materials tab. The public audition card will tell performers they need to learn them.</p>
+        <p class="ap-setup-field-help" data-preparation-materials-help${needed ? '' : ' hidden'}>In Materials, add the folder link and attach it to this Audition Card. Check that performers can open it before asking them to prepare.</p>
       </fieldset>`;
     }
     function parseDayTime(value) {
@@ -29353,7 +29353,7 @@ See you soon!
         } else {
           const remove = document.createElement('button'); remove.type='button'; remove.className='ap-setup-delete'; remove.innerHTML=cardIcon('Bin.svg'); remove.setAttribute('aria-label',`Delete ${record.name || sessionTypeLabel(record.type)}`); remove.title='Delete audition'; remove.onclick=event=>{event.stopPropagation();deleteAudition(record);}; actions.append(remove);
           const audienceHeading = `<strong>${cardIconLabel('Who attends?', 'performer2.svg')}</strong>`;
-          const attendance = document.createElement('div'); attendance.className='ap-setup-attendance'; attendance.style.setProperty('--ap-accent',colour(record)); attendance.innerHTML=audienceHeading+(record.type==='callback'?`<label><input type="radio" name="audience-${e(record.id)}" value="invited" checked disabled>People we invite</label><small>Your team chooses who gets a callback.</small>`:`<label><input type="radio" name="audience-${e(record.id)}" value="open" ${record.audience!=='invited'?'checked':''}>Anyone who meets the requirements</label><label><input type="radio" name="audience-${e(record.id)}" value="invited" ${record.audience==='invited'?'checked':''}>People we invite</label>${record.audience==='invited'?'<small>Attending another audition does not add anyone here.</small>':''}`);
+          const attendance = document.createElement('div'); attendance.className='ap-setup-attendance'; attendance.style.setProperty('--ap-accent',colour(record)); attendance.innerHTML=audienceHeading+(record.type==='callback'?`<label><input type="radio" name="audience-${e(record.id)}" value="invited" checked disabled>People we invite</label><small>This card sets up the callback. Send invitations separately once your team has chosen which performers to see again.</small>`:`<label><input type="radio" name="audience-${e(record.id)}" value="open" ${record.audience!=='invited'?'checked':''}>Anyone who meets the requirements</label><label><input type="radio" name="audience-${e(record.id)}" value="invited" ${record.audience==='invited'?'checked':''}>People we invite</label>${record.audience==='invited'?'<small>Attending another audition does not add anyone here.</small>':''}`);
           card.append(attendance);
           attendance.querySelectorAll('input').forEach(input=>input.onchange=()=>{record.audience=input.value;save(record);render();});
         }
@@ -31343,26 +31343,43 @@ See you soon!
     }).catch(() => prompt('Copy this link:', text));
   }
 
+  let auditionVisibilityUpdatePending = false;
+
   async function toggleAuditions() {
-    const current = currentPublicPageStatus();
-    const next = current === 'live' ? 'hidden' : 'live';
+    if (auditionVisibilityUpdatePending) return;
+    const next = currentPublicPageStatus() === 'live' ? 'hidden' : 'live';
     const productionId = prodId;
-    if (next === 'live' && publicPageRevision !== publicPageSavedRevision) {
-      const saved = await savePublicPageBuilder();
-      if (productionId !== prodId) return;
-      if (!saved) {
-        showToast('Could not save the Public Page. Retry the save before making auditions live.', true);
-        return;
+    auditionVisibilityUpdatePending = true;
+    try {
+      if (next === 'live') {
+        const productionSaved = await flushProductionSettings();
+        if (productionId !== prodId) return;
+        if (productionSaved === false) {
+          showToast('Could not save the synopsis, ages, or venues. Check your settings before making auditions live.', true);
+          return;
+        }
+        const pageSaved = await savePublicPageBuilder();
+        if (productionId !== prodId) return;
+        if (!pageSaved) {
+          showToast('Could not save the Public Page. Retry the save before making auditions live.', true);
+          return;
+        }
       }
-    }
-    const { error } = await sb.from('productions').update({
-      page_status: next,
-      is_public: next !== 'draft',
-    }).eq('id', prodId);
-    if (!error) {
+      const { error } = await sb.from('productions').update({
+        page_status: next,
+        is_public: true,
+      }).eq('id', productionId);
+      if (productionId !== prodId) return;
+      if (error) throw error;
       prod.page_status = next;
       renderAuditionConfig();
       try { renderPublicPageTab(); } catch {}
+    } catch {
+      if (productionId === prodId) {
+        showToast(next === 'live' ? 'Could not make auditions live. Try again.' : 'Could not unpublish auditions. Try again.', true);
+      }
+    } finally {
+      auditionVisibilityUpdatePending = false;
     }
   }
 
