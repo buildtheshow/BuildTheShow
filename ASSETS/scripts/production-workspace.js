@@ -28557,13 +28557,18 @@ See you soon!
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
       return `<section class="callback-plan callback-library" data-callback-library>
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Choose a starting point. You can add or change your calls as you go.</p>
+        <p>Add as many calls as you need. You can mix different types of call in the same callback.</p>
         <div class="callback-tiles">
-          ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}" aria-pressed="${ensureDays(record)[0].callbackStart === key}">${callbackTileIcon(icon)}<strong>${label}</strong><span>${hint}</span></button>`).join('')}
+          ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}">${callbackTileIcon(icon)}<strong>${label}</strong><span>${hint}</span></button>`).join('')}
         </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
-        ${calls.map(call => `<details data-callback-call="${e(call.id)}">
-          <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><img src="/ASSETS/Images/Icons/edit-pencil.svg" alt="" class="callback-edit-icon"></summary>
+        ${calls.map((call, index) => `<details data-callback-call="${e(call.id)}">
+          <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><span class="callback-call-controls">
+            <span class="callback-call-edit">${callbackTileIcon('edit-pencil.svg')}Edit</span>
+            <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:up" aria-label="Move up"${index === 0 ? ' disabled' : ''}><span aria-hidden="true">↑</span> Move up</button>
+            <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:down" aria-label="Move down"${index === calls.length - 1 ? ' disabled' : ''}><span aria-hidden="true">↓</span> Move down</button>
+            <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:remove">${callbackTileIcon('Bin.svg')}Delete</button>
+          </span></summary>
           <div class="callback-fields">
             ${callbackInput('What are you calling this?', 'name', call.name)}
             ${callbackSelect('How will this call work?', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
@@ -28573,7 +28578,7 @@ See you soon!
           ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
           ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
           <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
-          ${callbackActions('call')}
+          <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
         </details>`).join('')}
         <button type="button" class="callback-add-another" data-callback-action="call:add">+ Add a call</button>
       </section>`;
@@ -28744,15 +28749,11 @@ See you soon!
         const activity = find(button, 'activity', library);
         const list = kind === 'activity' ? library : kind === 'call' ? calls : kind === 'part' ? (activity.parts ||= []) : kind === 'entry' ? session.entries : sessions;
         const item = find(button, kind, list);
-        if (kind === 'call' && action === 'start') {
-          const firstDay = ensureDays(record)[0];
-          if (firstDay.callbackStart === button.dataset.callbackTemplate) return;
-          firstDay.callbackStart = button.dataset.callbackTemplate;
-        }
+        const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call') {
             const preset = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate);
-            if (!preset || preset[3]) list.push({ id: crypto.randomUUID(), name: preset?.[1] || '', type: preset?.[3] || 'group', roles: [], activityIds: [] });
+            list.push({ id: crypto.randomUUID(), name: preset?.[3] ? preset[1] : '', type: preset?.[3] || 'group', roles: [], activityIds: [] });
           }
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
           if (kind === 'session' && action === 'schedule') {
@@ -28787,6 +28788,12 @@ See you soon!
         }
         save(record);
         refresh();
+        if (kind === 'call' && ['up', 'down', 'remove'].includes(action)) {
+          const target = action === 'remove' ? list[Math.min(removedCallIndex, list.length - 1)] : item;
+          const row = target && document.querySelector(`[data-callback-call="${CSS.escape(target.id)}"]`);
+          const control = row?.querySelector(`[data-callback-action="call:${action}"]:not(:disabled)`) || row?.querySelector('summary');
+          (control || document.querySelector('[data-callback-action="call:add"]'))?.focus({ preventScroll: true });
+        }
         if (['activity', 'call', 'part', 'session'].includes(kind) && ['add', 'start', 'schedule'].includes(action) && list.length) {
           const scope = root.isConnected ? root : document;
           const added = scope.querySelector(`[data-callback-${kind}="${CSS.escape(list.at(-1).id)}"]`);
