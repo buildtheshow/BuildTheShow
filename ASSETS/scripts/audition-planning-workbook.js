@@ -62,13 +62,12 @@ const sections = [
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
-    guidance: 'These are examples from the Questions tab. Tick the topics you want to ask about at sign-up.',
-    choices: [['Include', ['Date conflicts', 'Previous experience', 'Special skills', 'Casting preferences'], false, [
-      'Dates they cannot attend', 'Shows or roles they have done', 'Skills they could bring', 'Roles they want to audition for'
-    ]]],
-    notes: [
-      'Which of the topics you ticked must everyone answer?',
-      ['Write any extra questions for this show. Mark each one required or optional.', 2]
+    guidance: 'Choose one per row. Required means every performer must answer to sign up.',
+    questionPlan: [
+      'Which rehearsal or performance dates can you not attend?',
+      'What shows or roles have you done before?',
+      'What special skills would you like us to know about?',
+      'Which roles would you like to audition for?'
     ]
   },
   {
@@ -216,6 +215,45 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + height + 7;
   }
 
+  function questionPlan(questions, y) {
+    const statuses = ['Skip', 'Optional', 'Required'];
+    const statusCenters = [right - 48, right - 29, right - 10];
+    text('Questions performers see', left, y, 10, true);
+    statuses.forEach((label, index) => text(label, statusCenters[index], y, 9, true, 'center'));
+    for (const [index, question] of [...questions, '', ''].entries()) {
+      const top = y + 2;
+      doc.line(left, top, right, top);
+      if (question) {
+        text(question, left, y + 8);
+      } else {
+        text(`Extra question ${index - questions.length + 1}`, left, y + 8, 9, true);
+        doc.line(left + 27, y + 9, right - 58, y + 9);
+        if (fillable) {
+          const field = new doc.AcroFormTextField();
+          field.fieldName = `signup-extra-${index + 1}`;
+          field.Rect = [left + 27, y + 4, width - 85, 5];
+          field.fontSize = 9;
+          doc.addField(field);
+        }
+      }
+
+      let group;
+      if (fillable) {
+        group = new doc.AcroFormRadioButton();
+        group.fieldName = `signup-question-${index + 1}-status`;
+        doc.addField(group);
+      }
+      statuses.forEach((status, column) => {
+        const x = statusCenters[column];
+        doc.circle(x, y + 6, 1.75);
+        if (group) group.createOption(status).Rect = [x - 1.75, y + 4.25, 3.5, 3.5];
+      });
+      if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
+      y += 10;
+    }
+    return y + 4;
+  }
+
   function planningTable({ id, instruction, columns, rowHeight = 8 }, y) {
     text(instruction, left, y);
     let x = left;
@@ -269,6 +307,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
+      if (section.questionPlan) y = questionPlan(section.questionPlan, y);
       if (page === 0) y += 3;
       if (section.pairedNotes) {
         const gap = 8;
