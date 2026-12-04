@@ -70,12 +70,9 @@ const sections = [
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
-    guidance: 'Use one row per Audition Card.',
-    table: {
-      id: 'materials',
-      instruction: 'Write what performers prepare, what you share in advance, and what you teach at the audition.',
-      columns: [['Audition Card', 26], ['Prepare', 38], ['Share in advance', 38], ['Teach on the day', 35], ['Who', 25], ['Ready by', 18]]
-    }
+    guidance: 'Name each Audition Card and choose its main approach. Use Notes for any extra details.',
+    materialsPlan: true,
+    notes: [['Materials notes', 2]]
   },
   {
     title: 'Public Page', icon: 'tablet-kiosk.svg',
@@ -213,27 +210,27 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + height + 7;
   }
 
-  function questionPlan(questions, y, title, custom = false) {
-    const statuses = ['Skip', 'Optional', 'Required'];
-    const statusCenters = [right - 48, right - 29, right - 10];
+  function radioTable(questions, y, title, { writeIn = false, id = 'signup-question', statuses = ['Skip', 'Optional', 'Required'], columnWidth = 19 } = {}) {
+    const statusCenters = statuses.map((_, index) => right - (statuses.length - index - 0.5) * columnWidth);
+    const promptRight = right - statuses.length * columnWidth - 1;
     text(title, left, y, 11, true);
     statuses.forEach((label, index) => text(label, statusCenters[index], y, 9, true, 'center'));
     for (const [key, question] of questions) {
-      if (!custom) doc.line(left, y + 2, right, y + 2);
+      if (!writeIn) doc.line(left, y + 2, right, y + 2);
       let rowHeight = 9;
-      if (!custom) {
+      if (!writeIn) {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(10);
-        const lines = doc.splitTextToSize(question, width - 58);
+        const lines = doc.splitTextToSize(question, promptRight - left);
         text(lines, left, y + 8);
         rowHeight += (lines.length - 1) * 4;
       } else {
         text(question, left, y + 8, 9, true);
-        doc.line(left + 27, y + 9, right - 58, y + 9);
+        doc.line(left + 27, y + 9, promptRight, y + 9);
         if (fillable) {
           const field = new doc.AcroFormTextField();
-          field.fieldName = `signup-extra-${key}`;
-          field.Rect = [left + 27, y + 4, width - 85, 5];
+          field.fieldName = `${id}-${key}-text`;
+          field.Rect = [left + 27, y + 4, promptRight - left - 27, 5];
           field.fontSize = 9;
           doc.addField(field);
         }
@@ -242,13 +239,13 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       let group;
       if (fillable) {
         group = new doc.AcroFormRadioButton();
-        group.fieldName = `signup-question-${key}-status`;
+        group.fieldName = `${id}-${key}-status`;
         doc.addField(group);
       }
       statuses.forEach((status, column) => {
         const x = statusCenters[column];
         doc.circle(x, y + 6, 1.75);
-        if (group) group.createOption(status).Rect = [x - 1.75, y + 4.25, 3.5, 3.5];
+        if (group) group.createOption(status.replaceAll(' ', '-')).Rect = [x - 1.75, y + 4.25, 3.5, 3.5];
       });
       if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
       y += rowHeight;
@@ -328,11 +325,18 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (section.questionPlan) {
         const continuing = page === 2;
         const questions = continuing ? builtInQuestions.slice(9) : builtInQuestions.slice(0, 9);
-        y = questionPlan(questions, y, continuing ? 'Pre-written questions (continued)' : 'Pre-written questions');
+        y = radioTable(questions, y, continuing ? 'Pre-written questions (continued)' : 'Pre-written questions');
         if (continuing) {
           const customQuestions = [['1', 'Question 1'], ['2', 'Question 2'], ['3', 'Question 3']];
-          y = questionPlan(customQuestions, y + 5, 'Additional questions', true);
+          y = radioTable(customQuestions, y + 5, 'Additional questions', { writeIn: true });
         }
+      }
+      if (section.materialsPlan) {
+        const cards = Array.from({ length: 4 }, (_, index) => [index + 1, `Audition Card ${index + 1}`]);
+        y = radioTable(cards, y, 'Preparation', {
+          writeIn: true, id: 'materials', statuses: ['Own piece', 'Share materials', 'Teach on the day'], columnWidth: 28
+        });
+        y += 4;
       }
       if (page === 0) y += 3;
       if (section.pairedNotes) {
