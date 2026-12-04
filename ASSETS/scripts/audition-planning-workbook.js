@@ -26,9 +26,9 @@ const sections = [
     title: 'Audition Cards', icon: 'Auditions.svg',
     guidance: 'Use the key to choose an audition type, method, and booking type for each card below.',
     key: [
-      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Custom audition 1', 'Custom audition 2'], false, [
-        'First round', 'Focus on dance', 'Invite performers back', null, null
-      ], ['Auditions.svg', 'Choreography.svg', 'Star.svg', 'CreativeTeam-Director.svg', 'CreativeTeam-Director.svg']],
+      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Custom audition 1', 'Custom audition 2', 'Custom audition 3'], false, [
+        'First round', 'Focus on dance', 'Invite performers back', null, null, null
+      ], ['Auditions.svg', 'Choreography.svg', 'Star.svg', 'CreativeTeam-Director.svg', 'CreativeTeam-Director.svg', 'CreativeTeam-Director.svg']],
       ['Method', ['In person', 'Video call', 'Self-tape'], false, [
         'Live at the venue', 'Live online', 'Review a recording later'
       ], ['Department-production-and-rehearsal-support.svg', 'VideoCall.svg', 'SelfTape.svg']],
@@ -140,8 +140,9 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     for (const [index, option] of options.entries()) {
       if (descriptions) {
         x = optionStart + (index % 3) * columnWidth;
-        if (index && index % 3 === 0) y += 10;
+        if (index && index % 3 === 0) y += reference ? 13 : 10;
       }
+      if (reference) doc.rect(x - 3, y - 5, columnWidth - 2, 11.5);
       const icon = icons[optionIcons?.[index]];
       if (icon) doc.addImage(icon, 'PNG', x - 1, y - 3.7, 4.7, 4.7);
       text(option, x + 5, y, 10, Boolean(descriptions));
@@ -164,7 +165,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (!descriptions) {
         x += doc.getTextWidth(option) + 9;
       } else if (descriptions[index] === null) {
-        const nameWidth = columnWidth - 9;
+        const nameWidth = columnWidth - 12;
         doc.line(x + 5, y + 5, x + 5 + nameWidth, y + 5);
         if (fillable) {
           const name = new doc.AcroFormTextField();
