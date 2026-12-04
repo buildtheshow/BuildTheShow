@@ -27639,6 +27639,7 @@ See you soon!
             ${dayField(uid, index, record.type === 'callback' ? 'Expected finish time' : 'Finish time', 'end', day.end, 'text', 'time-end.svg?v=687490467c6f')}
             <button type="submit" class="ap-setup-planner-button">Update hours</button>
           </form>
+          ${record.type === 'callback' ? `<label><input type="checkbox" data-callback-approximate="${index}"${day.approximateFinish ? ' checked' : ''}> Finish time is approximate</label>` : ''}
         </section>
         ${inPersonDetails}${videoCallDetails}
         ${savedBlocks.length ? `<details>
@@ -27814,7 +27815,9 @@ See you soon!
     }
 
     function editor(record) {
-      const step = [0, 1, 2, null, 3, 4, 6][state.step] ?? state.step;
+      const callback = record.type === 'callback';
+      const tabOrder = callback ? [0, 2, 3, 4, 5, 6] : [0, 1, 2, 4, 5, 6];
+      const step = callback && state.step === 3 ? 'callback-plan' : ([0, 1, 2, null, 3, 4, 6][state.step] ?? state.step);
       const accent = colour(record);
       let body = '';
       if (step === 0) body = `<div class="ap-setup-grid">${field('Audition name', 'name', record.name)}<fieldset class="ap-setup-full"><legend>Audition type</legend><div class="ap-setup-types">${types.map(type => `<label class="ap-setup-type ${record.type === type.value ? 'selected' : ''}" style="--type-colour:${type.colour}"><input type="radio" data-field="type" name="type-${e(record.id)}" value="${type.value}" ${record.type === type.value ? 'checked' : ''}><span><img src="/ASSETS/Images/Icons/${type.icon}" alt=""><strong>${type.label}</strong></span></label>`).join('')}</div></fieldset></div>`;
@@ -27859,7 +27862,7 @@ See you soon!
         const hasVenue = record.methods.includes('in_person');
         const dateTitle = hasVenue ? 'Dates & Locations' : 'Audition Dates';
         const dateHelp = record.type === 'callback' && !tapeOnly
-          ? 'Set the callback date, start time, and expected finish. Add a running order in Dayplanner if you need one.'
+          ? 'Add your callback dates, locations, and hours. You can build the running order in Dayplanner.'
           : tapeOnly
           ? 'Set when performers need to submit their self-tapes.'
           : hasVenue
@@ -27870,6 +27873,7 @@ See you soon!
             <span class="ap-setup-date-icon" aria-hidden="true"><span class="ap-setup-date-tab-icon"></span></span>
             <span><h3>${dateTitle}</h3><p>${dateHelp}</p></span>
           </header>
+          ${callback ? `<details><summary>How will callbacks take place?</summary><div class="ap-setup-grid">${methods.map(([key, label]) => multiChoice(label, 'methods', key, record.methods.includes(key))).join('')}</div></details>` : ''}
           <div class="ap-setup-days">
             <nav class="ap-setup-day-tabs" aria-label="Audition dates">
               ${tapeOnly ? '' : days.map((day, index) => `<button type="button" data-day-tab="${index}" aria-current="${!showSelfTape && dayIndex === index}">${headerDaySummary(day, `Day ${index + 1}`)}</button>`).join('')}
@@ -27887,7 +27891,7 @@ See you soon!
             </section>` : dayHTML(record, days[dayIndex], dayIndex)}
           </div>
           ${showSelfTape ? '' : `<aside class="ap-setup-more-dates">
-              <button type="button" data-add-day>+ Add another day</button>
+              <button type="button" data-add-day>+ Add another ${callback ? 'date' : 'day'}</button>
               <div class="ap-setup-more-dates-copy">
                 ${record.type === 'callback' ? '<p>Add a separate running order for each callback date in Dayplanner.</p>' : `<strong>Need more time to see everyone?</strong>
                 <p>If you're expecting more performers than you can audition in one day, or want to give performers a choice of dates, add another day here. Each performer will only need to attend one of these days.</p>
@@ -27895,18 +27899,21 @@ See you soon!
               </div>
               </aside>`}
         </section>`;
-      } else if (step === 3 && record.type === 'callback') body = callbackLibrary(record);
+      } else if (step === 'callback-plan') body = callbackCallEditor(record);
+      else if (step === 3 && callback) body = callbackLibrary(record);
+      else if (step === 4 && callback) body = callbackPrepEditor(record);
       else if (step === 3) body = `<fieldset><legend>What does this audition include?</legend><div class="ap-setup-grid">${activities.map(([key,label]) => multiChoice(label,'activities',key,record.activities.includes(key))).join('')}</div></fieldset>`;
       else if (step === 4) body = `<div class="ap-setup-grid">${preparationMaterialChoices(record)}<label class="ap-setup-field ap-setup-full" data-own-preparation${areAuditionMaterialsRequired(record.id, record.type) ? ' hidden' : ''}>What should they prepare?<textarea data-field="prep" rows="3">${e(record.prep)}</textarea></label>${record.methods.includes('self_tape') ? `<section class="ap-setup-self-tape ap-setup-full"><header><h3>Self-tape</h3><p>Give performers the filming instructions for this audition.</p></header><label class="ap-setup-field ap-setup-full"><span class="ap-setup-field-title">What should they film?</span><textarea data-field="selfTapeInstructions" rows="3" placeholder="For example: record a short song and a scene, then submit both using the link in your confirmation email.">${e(record.selfTapeInstructions || '')}</textarea></label></section>` : ''}<label class="ap-setup-field ap-setup-full">What should they bring?<textarea data-field="bring" rows="2">${e(record.bring)}</textarea></label><label class="ap-setup-field">When can they leave?<select data-field="finish"><option ${record.finish==='After their appointment'?'selected':''}>After their appointment</option><option ${record.finish==='After the whole session'?'selected':''}>After the whole session</option><option ${record.finish==='When released by the team'?'selected':''}>When released by the team</option></select></label><label class="ap-setup-field ap-setup-full">Arrival instructions (sent after booking)<textarea data-field="access" rows="2" placeholder="For example: check in with our producer at the welcome desk, then wait to be called.">${e(record.access)}</textarea><span class="ap-setup-field-help">These instructions go in the booking confirmation email and do not appear on the public audition page.</span></label></div>`;
       else if (record.type === 'callback') body = `<section class="callback-plan">
         <h3>${e(record.name || 'Callback review')}</h3>
-        ${ensureDays(record).map(day => `<p><strong>${e(niceDate(day.date))}</strong> · ${e(niceTimeRange(day.start, day.end))} · ${e(day.venue?.name || '')}<br>${callbackSessions(day).length} planned sessions</p>`).join('')}
+        <p>${callbackCalls(record).length} callback calls</p>
+        ${ensureDays(record).map(day => `<p><strong>${e(niceDate(day.date))}</strong> · ${e(niceTimeRange(day.start, day.end))}${day.approximateFinish ? ' (approximate finish)' : ''} · ${e(day.venue?.name || '')}<br>${callbackSessions(day).length} planned sessions</p>`).join('')}
         <p>${callbackActivities(record).length} planned activities. The running order and team notes are private.</p>
         ${record.prep ? `<p>General preparation: ${e(record.prep)}</p>` : ''}
         ${missing(record).length ? `<ul>${missing(record).map(issue => `<li>${e(issue.text)}</li>`).join('')}</ul>` : ''}
       </section>`;
       else body = applicantView(record);
-      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${sections.map((name,index)=>name ? `<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${name}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>` : '').join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
+      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${tabOrder.map(index=>`<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${index === 3 ? 'Callback plan' : sections[index]}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>`).join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
     }
 
     function applicantView(record) {
@@ -28405,7 +28412,20 @@ See you soon!
     };
     const callbackCategories = ['Singing', 'Dancing', 'Acting', 'Scene reading', 'Monologue', 'Improvisation', 'Warm-up', 'Learning material', 'Other'];
     const callbackParticipation = ['Everyone together', 'One at a time', 'In pairs', 'In small groups', 'Decided on the day'];
-    const callbackPreparation = ['No preparation needed', 'Prepare beforehand', 'Familiarise yourself beforehand', 'Provided or taught on the day'];
+    const callbackPreparation = [
+      ['Prepare beforehand', 'Prepare before callbacks'],
+      ['Familiarise yourself beforehand', 'Look over the material beforehand'],
+      ['Provided or taught on the day', "We'll provide or teach it on the day"],
+      ['No preparation needed', 'Nothing to prepare'],
+      ['Decide later', 'Decide later'],
+    ];
+    const callbackParticipationLabels = {
+      'Everyone together': 'All together',
+      'In small groups': 'In groups',
+      'Decided on the day': 'Decide on the day',
+    };
+    const callbackParticipationOptions = callbackParticipation.map(value => [value, callbackParticipationLabels[value] || value]);
+    const callbackPrepLabel = value => callbackPreparation.find(([id]) => id === value)?.[1] || 'Decide later';
     // The first day is retained by the editor. Keeping the shared library there
     // also keeps it out of the publication payload, which exports selected day fields.
     const callbackActivities = record => ensureDays(record)[0].callbackActivities ||= [];
@@ -28439,8 +28459,7 @@ See you soon!
       ['singing', 'Singing', 'Solos, duets, and harmonies', 'script-music-songs.svg', 'Singing', 'One at a time'],
       ['dancing', 'Dancing', 'Routines and movement', 'type-dance-show.svg', 'Dancing', 'In small groups'],
       ['acting', 'Acting', 'Readings and monologues', 'script-scene.svg', 'Acting', 'One at a time'],
-      ['group', 'Character groups', 'Specific characters', 'script-chracters.svg', 'Scene reading', 'In small groups'],
-      ['chemistry', 'Chemistry readings', 'Characters performing together', 'audition-booking-type-groupsession.svg', 'Scene reading', 'In pairs'],
+      ['improvisation', 'Improvisation', 'Exercises and unscripted performances', 'script-scene.svg', 'Improvisation', 'Decided on the day'],
       ['custom', 'Something else', 'Create your own activity', '', 'Other', 'Decided on the day'],
     ];
 
@@ -28453,14 +28472,18 @@ See you soon!
       const materialFiles = callbackMaterialFiles();
       const list = callbackActivities(record);
       return `<section class="callback-plan callback-library" data-callback-library>
-        <h3>What would you like to see at callbacks?</h3>
-        <p>Choose what your creative team needs to see again. You can combine different activities and organise their timings in Dayplanner.</p>
+        <h3>What do you want to see at callbacks?</h3>
+        <p>Add the songs, scenes, choreography, and exercises you want to use. You can put them in order in Dayplanner.</p>
         <div class="callback-tiles">
           ${callbackTiles.map(([key, label, description, icon]) => `<button type="button" class="callback-tile" data-callback-action="activity:add" data-callback-template="${key}">
             ${callbackTileIcon(icon)}<strong>${label}</strong><span>${description}</span>
           </button>`).join('')}
         </div>
         <div class="callback-list-heading"><h3>Your callback activities</h3><span>${list.length} ${list.length === 1 ? 'activity' : 'activities'}</span></div>
+        ${list.length > 3 ? `<div class="callback-fields">
+          ${callbackSelect('Filter by role', 'filterRole', [['', 'All roles'], ['none', 'No specific roles'], ...characters.map(role => [role.id, role.name])], '')}
+          ${callbackSelect('Filter by activity type', 'filterCategory', [['', 'All activity types'], ...callbackCategories.map(category => [category, category])], '')}
+        </div>` : ''}
         ${list.length ? '' : '<p>Choose an activity above to get started.</p>'}
         ${list.map(activity => {
           const tile = callbackTiles.find(item => item[0] === activity.template) || callbackTiles.find(item => item[4] === activity.category);
@@ -28469,7 +28492,7 @@ See you soon!
           <summary class="callback-activity-summary">
             ${callbackTileIcon(tile?.[3])}
             <span class="callback-activity-text"><strong>${e(activity.name || 'Untitled activity')}</strong>
-              <span>${[roleNames.join(', '), activity.participation, activity.repeat ? 'Repeat combinations' : ''].filter(Boolean).map(e).join(' · ')}</span>
+              <span>${[roleNames.join(', '), callbackParticipationLabels[activity.participation] || activity.participation, activity.repeat ? 'Repeat combinations' : ''].filter(Boolean).map(e).join(' · ')}</span>
             </span>
             <img src="/ASSETS/Images/Icons/edit-pencil.svg" alt="" class="callback-edit-icon">
             <button type="button" class="callback-delete" data-callback-action="activity:remove" aria-label="Remove ${e(activity.name || 'activity')}"><img src="/ASSETS/Images/Icons/Bin.svg" alt=""></button>
@@ -28477,21 +28500,98 @@ See you soon!
           <div class="callback-fields">
             ${callbackInput('Activity name', 'name', activity.name, 'text', 'placeholder="Activity name"')}
             ${callbackSelect('Category', 'category', callbackCategories.map(value => [value, value]), activity.category)}
-            ${callbackSelect('How performers take part', 'participation', callbackParticipation.map(value => [value, value]), activity.participation)}
-            ${activity.participation === 'In small groups' ? callbackInput('Group size (optional)', 'groupSize', activity.groupSize, 'number', 'min="2" max="100"') : ''}
-            ${callbackSelect('Preparation', 'preparation', callbackPreparation.map(value => [value, value]), activity.preparation)}
+            ${callbackSelect('How performers take part', 'participation', callbackParticipationOptions, activity.participation)}
+            ${activity.participation === 'In small groups' ? callbackInput('Performers per group (optional)', 'groupSize', activity.groupSize, 'number', 'min="2" max="100"') : ''}
+            ${callbackSelect('Preparation', 'preparation', callbackPreparation, activity.preparation)}
           </div>
           ${callbackChoices('Characters (optional)', 'roles', characters.map(role => [role.id, role.name]), activity.roles)}
-          ${callbackChoices('Callback materials (optional)', 'materials', materialFiles.map(file => [file.id, file.name || 'Audition material']), activity.materials)}
-          <label class="ap-setup-field">Instructions<textarea data-callback-field="instructions" rows="2">${e(activity.instructions)}</textarea></label>
-          <label class="ap-setup-field">Private team notes<textarea data-callback-field="notes" rows="2">${e(activity.notes)}</textarea></label>
-          <label><input type="checkbox" data-callback-field="repeat"${activity.repeat ? ' checked' : ''}> Repeat with different combinations</label>
+          <details><summary>+ Add material</summary>
+            ${callbackChoices('From Materials', 'materials', materialFiles.map(file => [file.id, file.name || 'Audition material']), activity.materials)}
+            <button type="button" class="btn-secondary" onclick="openAuditionPlanningTab('materials')">Open Materials</button>
+          </details>
+          <label class="ap-setup-field">Instructions for performers<textarea data-callback-field="instructions" rows="2">${e(activity.instructions)}</textarea></label>
+          <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(activity.notes)}</textarea></label>
+          ${['In pairs', 'In small groups'].includes(activity.participation) ? `<label><input type="checkbox" data-callback-field="repeat"${activity.repeat ? ' checked' : ''}> Repeat with different combinations</label>` : ''}
+          ${callbackActivityParts(activity)}
           <label><input type="checkbox" data-callback-field="reader"${activity.reader ? ' checked' : ''}> A supporting reader can take part</label>
           ${callbackActions('activity')}
         </details>`;
         }).join('')}
-        ${list.length ? '<button type="button" class="callback-add-another" data-callback-action="choose">+ Add another activity</button>' : ''}
+        ${list.length ? '<button type="button" class="callback-add-another" data-callback-action="choose">+ Add activity</button>' : ''}
       </section>`;
+    }
+
+    const callbackStarts = [
+      ['together', 'Everyone together', 'Bring everyone in at the same time.', 'group'],
+      ['role', 'By role', 'See performers for specific roles.', 'group'],
+      ['group', 'By group', 'Bring groups in for different parts of callbacks.', 'group'],
+      ['individual', 'Individual appointments', 'Give each performer their own time.', 'individual'],
+      ['mix', 'A mix of these', 'Build callbacks using different types of calls.', ''],
+      ['open', 'Decide on the day', 'Set aside time without planning every activity.', 'open'],
+    ];
+
+    const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
+
+    function callbackCallEditor(record) {
+      const calls = callbackCalls(record);
+      const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
+      return `<section class="callback-plan callback-library" data-callback-library>
+        <h3>How do you want to run your callbacks?</h3>
+        <p>Choose a starting point. You can add or change your calls as you go.</p>
+        <div class="callback-tiles">
+          ${callbackStarts.map(([key, label, hint]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}" aria-pressed="${ensureDays(record)[0].callbackStart === key}"><strong>${label}</strong><span>${hint}</span></button>`).join('')}
+        </div>
+        <div class="callback-list-heading"><h3>Your callback calls</h3></div>
+        ${calls.map(call => `<details data-callback-call="${e(call.id)}">
+          <summary class="callback-activity-summary"><span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><img src="/ASSETS/Images/Icons/edit-pencil.svg" alt="" class="callback-edit-icon"></summary>
+          <div class="callback-fields">
+            ${callbackInput('What are you calling this?', 'name', call.name)}
+            ${callbackSelect('How will this call work?', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
+            ${callbackInput('Short description (optional)', 'description', call.description)}
+          </div>
+          <p>${{group:'Bring performers in together. They can perform together, individually, in pairs, or in smaller groups.',individual:'Give performers separate appointment times.',open:'Set aside time for anything your team still needs to see.'}[call.type]}</p>
+          ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
+          ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
+          <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
+          ${callbackActions('call')}
+        </details>`).join('')}
+        <button type="button" class="callback-add-another" data-callback-action="call:add">+ Add a call</button>
+      </section>`;
+    }
+
+    function callbackPrepEditor(record) {
+      const library = callbackActivities(record);
+      const ids = new Set([...library.flatMap(activity => activity.materials || []), ...(ensureDays(record)[0].callbackMaterials || [])]);
+      const files = callbackMaterialFiles();
+      return `<section class="callback-plan callback-library" data-callback-library>
+        <h3>What do performers need to prepare?</h3>
+        <p>Let performers know what to bring, learn, or look over before callbacks.</p>
+        <label class="ap-setup-field">General preparation<textarea data-field="prep" rows="4">${e(record.prep)}</textarea></label>
+        <h3>Materials</h3>
+        ${ids.size ? `<ul>${files.filter(file => ids.has(file.id)).map(file => `<li>${e(file.name || 'Audition material')}</li>`).join('')}</ul>` : ''}
+        <details><summary>+ Add general material</summary>${callbackChoices('From Materials', 'callbackMaterials', files.map(file => [file.id, file.name || 'Audition material']), ensureDays(record)[0].callbackMaterials)}
+          <button type="button" class="btn-secondary" onclick="openAuditionPlanningTab('materials')">Open Materials</button>
+        </details>
+        ${library.length ? `<h3>Activity preparation</h3><ul>${library.map(activity => `<li><strong>${e(activity.name || 'Untitled activity')}</strong> · ${e(callbackPrepLabel(activity.preparation))}${activity.parts?.length ? `<ul>${activity.parts.map(part => `<li>${e(part.name || 'Untitled part')} · ${e(callbackPrepLabel(part.preparation || activity.preparation))}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : ''}
+      </section>`;
+    }
+
+    function callbackActivityParts(activity) {
+      return `<details class="callback-parts"><summary>Activity parts (optional)</summary>
+        ${(activity.parts || []).map(part => `<fieldset data-callback-part="${e(part.id)}">
+          <legend>${e(part.name || 'Untitled part')}</legend>
+          <div class="callback-fields">
+            ${callbackInput('Part name', 'name', part.name)}
+            ${callbackSelect('How performers take part', 'participation', callbackParticipationOptions, part.participation)}
+            ${part.participation === 'In small groups' ? callbackInput('Performers per group (optional)', 'groupSize', part.groupSize, 'number', 'min="2" max="100"') : ''}
+            ${callbackInput('Estimated minutes (optional)', 'minutes', part.minutes, 'number', 'min="1" max="600"')}
+            ${callbackSelect('Preparation', 'preparation', [['', 'Use activity preparation'], ...callbackPreparation], part.preparation || '')}
+          </div>
+          <label class="ap-setup-field">Instructions<textarea data-callback-field="instructions" rows="2">${e(part.instructions)}</textarea></label>
+          ${callbackActions('part')}
+        </fieldset>`).join('')}
+        <button type="button" class="btn-secondary" data-callback-action="part:add">+ Add another part</button>
+      </details>`;
     }
 
     function callbackIssues(session, day, sessions) {
@@ -28556,6 +28656,7 @@ See you soon!
             ${callbackActions('session')}
           </details>`;
         }).join('')}
+        ${callbackCalls(record).length ? callbackSelect('Call to schedule', 'scheduleCall', callbackCalls(record).map(call => [call.id, call.name || 'Untitled call']), '') + '<button type="button" class="btn-secondary" data-callback-action="session:schedule">Schedule call</button>' : ''}
         <button type="button" class="btn-secondary" data-callback-action="session:add">Add session</button>
         <button type="button" class="btn-secondary" data-callback-action="recalculate" data-callback-recalculate hidden>Refresh running order</button>
         <details><summary>Callback activities</summary>${callbackLibrary(record)}</details>
@@ -28565,9 +28666,10 @@ See you soon!
     function bindCallbackPlan(root, record, day, refresh) {
       const library = callbackActivities(record);
       const sessions = day ? callbackSessions(day) : [];
+      const calls = callbackCalls(record);
       const find = (element, key, list) => list.find(item => item.id === element.closest(`[data-callback-${key}]`)?.dataset[`callback${key[0].toUpperCase()}${key.slice(1)}`]);
       const createActivity = () => {
-        const activity = { id: crypto.randomUUID(), name: '', category: 'Scene reading', participation: 'Decided on the day', preparation: 'No preparation needed', roles: [], materials: [] };
+        const activity = { id: crypto.randomUUID(), name: '', category: 'Scene reading', participation: 'Decided on the day', preparation: 'Decide later', roles: [], materials: [] };
         library.push(activity);
         return activity;
       };
@@ -28575,22 +28677,34 @@ See you soon!
         const input = event.target.closest('[data-callback-field]');
         if (!input) return;
         const key = input.dataset.callbackField;
-        if (key === 'pick') return;
+        if (['pick', 'scheduleCall'].includes(key)) return;
+        if (['filterRole', 'filterCategory'].includes(key)) {
+          const panel = input.closest('[data-callback-library]');
+          const role = panel.querySelector('[data-callback-field="filterRole"]').value;
+          const category = panel.querySelector('[data-callback-field="filterCategory"]').value;
+          panel.querySelectorAll('[data-callback-activity]').forEach(row => {
+            const item = find(row, 'activity', library);
+            const matchesRole = !role || (role === 'none' ? !item.roles?.length : item.roles?.includes(role));
+            row.hidden = !matchesRole || Boolean(category && item.category !== category);
+          });
+          return;
+        }
         const session = find(input, 'session', sessions);
-        const target = find(input, 'activity', library) || find(input, 'entry', session?.entries || []) || session;
+        const activity = find(input, 'activity', library);
+        const target = key === 'callbackMaterials' ? ensureDays(record)[0] : find(input, 'part', activity?.parts || []) || activity || find(input, 'call', calls) || find(input, 'entry', session?.entries || []) || session;
         if (!target || !input.reportValidity()) return;
         if (key === 'moveEntry') {
           const destination = sessions.find(item => item.id === input.value && item.type !== 'break');
           if (!destination || !session?.entries.includes(target)) return;
           session.entries.splice(session.entries.indexOf(target), 1);
           destination.entries.push({ ...target, appointment: '' });
-        } else if (['roles', 'materials'].includes(key)) {
+        } else if (['roles', 'materials', 'activityIds', 'callbackMaterials'].includes(key)) {
           target[key] = [...input.closest('fieldset').querySelectorAll('input:checked')].map(box => box.value);
         } else {
           target[key] = input.type === 'checkbox' ? input.checked : input.value;
         }
         save(record);
-        if (input.matches('select, input[type="checkbox"]')) refresh();
+        if (input.matches('select') || key === 'repeat') refresh();
         else if (day) root.querySelector('[data-callback-recalculate]').hidden = false;
       };
       root.onclick = event => {
@@ -28607,9 +28721,24 @@ See you soon!
           return;
         }
         const session = find(button, 'session', sessions);
-        const list = kind === 'activity' ? library : kind === 'entry' ? session.entries : sessions;
+        const activity = find(button, 'activity', library);
+        const list = kind === 'activity' ? library : kind === 'call' ? calls : kind === 'part' ? (activity.parts ||= []) : kind === 'entry' ? session.entries : sessions;
         const item = find(button, kind, list);
-        if (action === 'add' || action === 'create') {
+        if (kind === 'call' && action === 'start') {
+          const firstDay = ensureDays(record)[0];
+          if (firstDay.callbackStart === button.dataset.callbackTemplate) return;
+          firstDay.callbackStart = button.dataset.callbackTemplate;
+        }
+        if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
+          if (kind === 'call') {
+            const preset = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate);
+            if (!preset || preset[3]) list.push({ id: crypto.randomUUID(), name: preset?.[1] || '', type: preset?.[3] || 'group', roles: [], activityIds: [] });
+          }
+          if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
+          if (kind === 'session' && action === 'schedule') {
+            const call = calls.find(item => item.id === root.querySelector('[data-callback-field="scheduleCall"]')?.value);
+            if (call) list.push({ id: crypto.randomUUID(), callId: call.id, name: call.name, type: call.type, start: '', end: '', minutes: '10', gap: '0', entries: call.activityIds.map(activity => ({ id: crypto.randomUUID(), activity, timing: 'order', minutes: '10' })) });
+          }
           if (kind === 'activity') {
             const tile = callbackTiles.find(item => item[0] === button.dataset.callbackTemplate);
             const activity = createActivity();
@@ -28618,7 +28747,7 @@ See you soon!
               Object.assign(activity, { template: key, name: key === 'custom' ? '' : label, category, participation, repeat: key === 'chemistry' });
             }
           }
-          if (kind === 'session') list.push({ id: crypto.randomUUID(), name: '', type: 'group', start: '', end: '', minutes: '10', gap: '0', entries: [] });
+          if (kind === 'session' && action === 'add') list.push({ id: crypto.randomUUID(), name: '', type: 'group', start: '', end: '', minutes: '10', gap: '0', entries: [] });
           if (kind === 'entry') {
             const activity = action === 'create' ? createActivity().id : button.closest('[data-callback-session]').querySelector('[data-callback-field="pick"]').value;
             list.push({ id: crypto.randomUUID(), activity, timing: 'order', minutes: '10' });
@@ -28626,8 +28755,8 @@ See you soon!
         } else if (item) {
           const index = list.indexOf(item);
           if (action === 'remove') {
-            if (kind === 'activity' && ensureDays(record).some(date => callbackSessions(date).some(block => block.entries.some(entry => entry.activity === item.id)))) {
-              showToast('Remove this activity from the running order before deleting it.', true);
+            if (kind === 'activity' && (calls.some(call => call.activityIds.includes(item.id)) || ensureDays(record).some(date => callbackSessions(date).some(block => block.entries.some(entry => entry.activity === item.id))))) {
+              showToast('Remove this activity from calls and the running order before deleting it.', true);
               return;
             }
             list.splice(index, 1);
@@ -28638,11 +28767,12 @@ See you soon!
         }
         save(record);
         refresh();
-        if (kind === 'activity' && action === 'add') {
-          const added = (root.isConnected ? root : document).querySelector(`[data-callback-activity="${CSS.escape(list.at(-1).id)}"]`);
+        if (['activity', 'call', 'part', 'session'].includes(kind) && ['add', 'start', 'schedule'].includes(action) && list.length) {
+          const scope = root.isConnected ? root : document;
+          const added = scope.querySelector(`[data-callback-${kind}="${CSS.escape(list.at(-1).id)}"]`);
           if (added) {
-            added.open = true;
-            added.querySelector('input')?.focus();
+            added.closest('details').open = true;
+            added.querySelector('input')?.focus({ preventScroll: true });
           }
         }
       };
@@ -29648,13 +29778,23 @@ See you soon!
     }
 
     function bind(root, record) {
+      root.querySelectorAll('[data-callback-approximate]').forEach(input => input.onchange = () => {
+        ensureDays(record)[Number(input.dataset.callbackApproximate)].approximateFinish = input.checked;
+        save(record);
+      });
       const library = root.querySelector('[data-callback-library]');
       if (library) {
         const refresh = () => {
-          const open = [...root.querySelectorAll('[data-callback-activity][open]')].map(item => item.dataset.callbackActivity);
+          const open = [...root.querySelectorAll('details[open]')].map(item => item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent);
           const panel = root.querySelector('[data-callback-library]');
-          panel.outerHTML = callbackLibrary(record);
-          root.querySelectorAll('[data-callback-activity]').forEach(item => { item.open = open.includes(item.dataset.callbackActivity); });
+          if (state.step === 5) {
+            const prep = panel.querySelector('[data-field="prep"]');
+            panel.outerHTML = callbackPrepEditor(record);
+            root.querySelector('[data-callback-library] [data-field="prep"]')?.replaceWith(prep);
+          } else {
+            panel.outerHTML = state.step === 3 ? callbackCallEditor(record) : callbackLibrary(record);
+          }
+          root.querySelectorAll('details').forEach(item => { item.open = open.includes(item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent); });
           bindCallbackPlan(root.querySelector('[data-callback-library]'), record, null, refresh);
         };
         bindCallbackPlan(library, record, null, refresh);
