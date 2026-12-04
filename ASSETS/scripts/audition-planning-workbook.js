@@ -26,9 +26,9 @@ const sections = [
     title: 'Audition Cards', icon: 'Auditions.svg',
     guidance: 'Use the key to choose an audition type, method, and booking type for each card below.',
     key: [
-      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition', 'Custom audition 1', 'Custom audition 2'], false, [
-        'First round', 'Focus on dance', 'Invite performers back', 'Name your own call', null, null
-      ], ['Auditions.svg', 'Choreography.svg', 'Star.svg', 'CreativeTeam-Director.svg']],
+      ['Audition type', ['General audition', 'Dance call', 'Callback', 'Custom audition 1', 'Custom audition 2'], false, [
+        'First round', 'Focus on dance', 'Invite performers back', null, null
+      ], ['Auditions.svg', 'Choreography.svg', 'Star.svg', 'CreativeTeam-Director.svg', 'CreativeTeam-Director.svg']],
       ['Method', ['In person', 'Video call', 'Self-tape'], false, [
         'Live at the venue', 'Live online', 'Review a recording later'
       ], ['Department-production-and-rehearsal-support.svg', 'VideoCall.svg', 'SelfTape.svg']],
