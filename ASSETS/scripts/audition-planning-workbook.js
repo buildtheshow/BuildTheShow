@@ -28,13 +28,13 @@ const sections = [
     key: [
       ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition', 'Custom audition 1', 'Custom audition 2'], false, [
         'First round', 'Focus on dance', 'Invite performers back', 'Name your own call', null, null
-      ]],
+      ], ['Auditions.svg', 'Choreography.svg', 'Star.svg', 'CreativeTeam-Director.svg']],
       ['Method', ['In person', 'Video call', 'Self-tape'], false, [
         'Live at the venue', 'Live online', 'Review a recording later'
-      ]],
+      ], ['Department-production-and-rehearsal-support.svg', 'VideoCall.svg', 'SelfTape.svg']],
       ['Booking type', ['Individual Appointment', 'Shared Appointment', 'Group Audition', 'Cattle Call', 'Assigned Appointment'], false, [
         'Book a solo time', 'Arrive together, take turns', 'Audition together', 'Drop in and wait your turn', 'The team sets your time'
-      ]]
+      ], ['audition-booking-type-owntime.svg', 'audition-booking-type-sharedarrival.svg', 'audition-booking-type-groupsession.svg', 'audition-booking-type-walkin.svg', 'audition-booking-type-assigned time.svg']]
     ],
     cardTables: true,
     pairedNotes: ['Booking closes (date and time)', 'Self-tapes due (if offered)']
@@ -125,7 +125,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     doc.text(value, x, y, { align });
   }
 
-  function choices([label, options, single, descriptions], y, reference = false) {
+  function choices([label, options, single, descriptions, optionIcons], y, reference = false) {
     text(label, left, y, 10, true);
     if (!reference) text(single ? 'Choose one' : 'Select all that apply', left, y + 4, 8);
     const optionStart = left + 27;
@@ -142,6 +142,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         x = optionStart + (index % 3) * columnWidth;
         if (index && index % 3 === 0) y += 10;
       }
+      const icon = icons[optionIcons?.[index]];
+      if (icon) doc.addImage(icon, 'PNG', x - 1, y - 3.7, 4.7, 4.7);
       text(option, x + 5, y, 10, Boolean(descriptions));
       if (!reference) {
         const rect = [x, y - 3, 3.5, 3.5];
@@ -336,9 +338,16 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
       if (section.key) {
-        text('Audition options key', left, y, 11, true);
-        y += 7;
+        const keyTop = y - 4;
+        doc.setFillColor(0);
+        doc.rect(left - 2, keyTop, width + 4, 7, 'F');
+        doc.setTextColor(255);
+        text('Reference key', left + 1, y + 1, 11, true);
+        doc.setTextColor(0);
+        y += 10;
         for (const row of section.key) y = choices(row, y, true);
+        doc.rect(left - 2, keyTop, width + 4, y - keyTop - 4);
+        y += 4;
       }
       if (section.cardTables) y = auditionCards(y);
       if (section.table) y = planningTable(section.table, y);
@@ -390,7 +399,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
 export async function saveAuditionPlanningWorkbook(options) {
   const [PDF, icons] = await Promise.all([
     loadPdfLibrary(),
-    Promise.all(sections.map(async ({ icon }) => [icon, await readIcon(icon)]))
+    Promise.all([...new Set(sections.flatMap(({ icon, key }) => [icon, ...(key || []).flatMap(row => row[4] || [])]))]
+      .map(async icon => [icon, await readIcon(icon)]))
   ]);
   const doc = buildWorkbook(PDF, { ...options, icons: Object.fromEntries(icons) });
   const filename = options.production.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'production';
