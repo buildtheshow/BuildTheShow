@@ -28429,21 +28429,33 @@ See you soon!
         `<button type="button" class="btn-secondary" data-callback-action="${kind}:${key}">${label}</button>`).join('')}</div>`;
     }
 
+    function callbackMaterialFiles() {
+      return (prodFiles || []).filter(file => file.tags?.some(tag =>
+        ['callback material', 'audition material', 'dance_call material', 'shared-material:callback', 'shared-material:audition', 'shared-material:dance_call'].includes(tag)
+      ));
+    }
+
+    function callbackStartingPoints(record) {
+      const categories = { singing: 'Singing', acting: 'Scene reading', movement: 'Dancing', workshop: 'Learning material', specialist: 'Other' };
+      const selected = new Set([...(record.activities || []), ...state.records
+        .filter(item => item.type === 'audition' || item.type === 'dance_call')
+        .flatMap(item => item.activities || [])]);
+      return activities.filter(([key]) => selected.has(key)).map(([key, label]) => [key, label, categories[key]]);
+    }
+
     function callbackLibrary(record) {
-      const materialFiles = (prodFiles || []).filter(file => file.tags?.includes('callback material') || file.tags?.includes('shared-material:callback'));
+      const materialFiles = callbackMaterialFiles();
+      const startingPoints = callbackStartingPoints(record);
       return `<section class="callback-plan" data-callback-library>
-        <p>Plan activities here, then put them in running order in Dayplanner. You can also add an activity while you schedule it.</p>
-        <details><summary>Example from The Wizard of Oz</summary>
-          <ul>
-            <li>${niceTimeRange('09:00', '10:00')} · Group Call. Warm up together, learn choreography, then perform it in groups of four.</li>
-            <li>${niceTimeRange('10:00', '10:15')} · Break.</li>
-            <li>${niceTimeRange('10:15', '12:00')} · Character Callbacks. Glinda vocal cut, Dorothy and Scarecrow paired reading, and Tin Man and Cowardly Lion readings in running order.</li>
-            <li>${niceTimeRange('12:00', '12:30')} · Lunch.</li>
-            <li>${niceTimeRange('12:30', '13:30')} · Individual Appointments. Six empty ten-minute appointments.</li>
-            <li>${niceTimeRange('13:30', '14:00')} · Open Session for additional readings.</li>
-          </ul>
-          <p>Katherine Hepburn, Fred Astaire, and Ginger Rogers are sample performers from Build The Show. The example schedule leaves every appointment empty.</p>
-        </details>
+        <div class="callback-start">
+          <h3>Add a callback activity</h3>
+          <div class="callback-fields">
+            ${characters.length ? callbackSelect('Role', 'startRole', [['', 'Any role'], ...characters.map(role => [role.id, role.name])], '') : ''}
+            ${startingPoints.length ? callbackSelect('From your audition activities', 'startActivity', [['', 'Choose an activity'], ...startingPoints.map(([key, label]) => [key, label])], '') : ''}
+            ${materialFiles.length ? callbackSelect('From Materials', 'startMaterial', [['', 'Choose a file or folder'], ...materialFiles.map(file => [file.id, file.name || 'Audition material'])], '') : ''}
+          </div>
+          <button type="button" class="btn-secondary" data-callback-action="activity:add">Add activity</button>
+        </div>
         ${callbackActivities(record).map(activity => `<details data-callback-activity="${e(activity.id)}">
           <summary>${e(activity.name || 'Untitled activity')}</summary>
           <div class="callback-fields">
@@ -28454,14 +28466,13 @@ See you soon!
             ${callbackSelect('Preparation', 'preparation', callbackPreparation.map(value => [value, value]), activity.preparation)}
           </div>
           ${callbackChoices('Characters (optional)', 'roles', characters.map(role => [role.id, role.name]), activity.roles)}
-          ${callbackChoices('Callback materials (optional)', 'materials', materialFiles.map(file => [file.id, file.name || 'Callback material']), activity.materials)}
+          ${callbackChoices('Callback materials (optional)', 'materials', materialFiles.map(file => [file.id, file.name || 'Audition material']), activity.materials)}
           <label class="ap-setup-field">Instructions<textarea data-callback-field="instructions" rows="2">${e(activity.instructions)}</textarea></label>
           <label class="ap-setup-field">Private team notes<textarea data-callback-field="notes" rows="2">${e(activity.notes)}</textarea></label>
           <label><input type="checkbox" data-callback-field="repeat"${activity.repeat ? ' checked' : ''}> Repeat with different combinations</label>
           <label><input type="checkbox" data-callback-field="reader"${activity.reader ? ' checked' : ''}> A supporting reader can take part</label>
           ${callbackActions('activity')}
         </details>`).join('')}
-        <button type="button" class="btn-secondary" data-callback-action="activity:add">Add activity</button>
       </section>`;
     }
 
@@ -28546,7 +28557,7 @@ See you soon!
         const input = event.target.closest('[data-callback-field]');
         if (!input) return;
         const key = input.dataset.callbackField;
-        if (key === 'pick') return;
+        if (['pick', 'startRole', 'startActivity', 'startMaterial'].includes(key)) return;
         const session = find(input, 'session', sessions);
         const target = find(input, 'activity', library) || find(input, 'entry', session?.entries || []) || session;
         if (!target || !input.reportValidity()) return;
@@ -28576,7 +28587,18 @@ See you soon!
         const list = kind === 'activity' ? library : kind === 'entry' ? session.entries : sessions;
         const item = find(button, kind, list);
         if (action === 'add' || action === 'create') {
-          if (kind === 'activity') createActivity();
+          if (kind === 'activity') {
+            const form = button.closest('.callback-start');
+            const selected = key => form.querySelector(`[data-callback-field="${key}"]`)?.value;
+            const role = characters.find(item => String(item.id) === selected('startRole'));
+            const point = callbackStartingPoints(record).find(([key]) => key === selected('startActivity'));
+            const material = callbackMaterialFiles().find(item => String(item.id) === selected('startMaterial'));
+            const activity = createActivity();
+            activity.name = [role?.name, point?.[2]].filter(Boolean).join(' · ') || material?.name || '';
+            if (point) activity.category = point[2];
+            if (role) activity.roles = [role.id];
+            if (material) activity.materials = [material.id];
+          }
           if (kind === 'session') list.push({ id: crypto.randomUUID(), name: '', type: 'group', start: '', end: '', minutes: '10', gap: '0', entries: [] });
           if (kind === 'entry') {
             const activity = action === 'create' ? createActivity().id : button.closest('[data-callback-session]').querySelector('[data-callback-field="pick"]').value;
@@ -29621,7 +29643,7 @@ See you soon!
           Promise.all([
             characters.length ? null : loadCharacters(),
             materialFilesLoadedOnce ? null : ensureMaterialFilesLoaded(),
-          ]).then(() => { if (root.isConnected && !root.contains(document.activeElement)) refresh(); })
+          ]).then(() => { if (root.isConnected && !library.contains(document.activeElement)) refresh(); })
             .catch(error => console.warn('Could not load callback references', error));
         }
       }
