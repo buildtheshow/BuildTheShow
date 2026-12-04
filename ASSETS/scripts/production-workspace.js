@@ -27591,7 +27591,7 @@ See you soon!
       const errorId = `ap-setup-time-error-${uid}-${key}`;
       return `<label class="ap-setup-field">
         <span class="ap-setup-field-title${icon ? ' ap-setup-field-title--icon' : ''}">
-          ${icon ? `<span class="ap-setup-day-field-icon" style="--ap-day-field-icon: url('/ASSETS/Images/Icons/${icon}')" aria-hidden="true"></span>` : ''}${label}
+          ${icon ? `<span class="ap-setup-day-field-icon" style="--ap-day-field-icon: url('/ASSETS/Images/Icons/${encodeURI(icon)}')" aria-hidden="true"></span>` : ''}${label}
         </span>
         <input type="${type}" data-day="${index}" data-day-field="${key}" value="${e(isTime ? BTSFormatTime(value) : value || '')}"${isTime ? ` data-day-time placeholder="${key === 'start' ? '9:00am' : '6:00pm'}" autocomplete="off" spellcheck="false" aria-describedby="${errorId}"` : ''}>
         ${isTime ? `<small class="ap-setup-time-error" id="${errorId}" role="status"></small>` : ''}
@@ -27913,7 +27913,7 @@ See you soon!
         ${missing(record).length ? `<ul>${missing(record).map(issue => `<li>${e(issue.text)}</li>`).join('')}</ul>` : ''}
       </section>`;
       else body = applicantView(record);
-      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${tabOrder.map(index=>`<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${index === 3 ? 'Callback plan' : sections[index]}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>`).join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
+      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${tabOrder.map(index=>`<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${callback ? callbackTileIcon(callbackTabIcons[index]) : ''}${index === 3 ? 'Callback plan' : sections[index]}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>`).join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
     }
 
     function applicantView(record) {
@@ -28404,6 +28404,17 @@ See you soon!
         </label>`).join('');
     }
 
+    const callbackTabIcons = {
+      0: 'Star.svg', 2: 'navproductioncalendar.svg', 3: 'Checklist.svg',
+      4: 'script-scene.svg', 5: 'Materials-Audition-packet.svg', 6: 'visible.svg',
+    };
+    const callbackSessionIcons = {
+      group: 'audition-booking-type-groupsession.svg',
+      individual: 'audition-booking-type-owntime.svg',
+      open: 'time.svg',
+      break: 'break-break.svg',
+    };
+
     const callbackSessionTypes = {
       group: 'Group Call',
       individual: 'Individual Appointments',
@@ -28431,22 +28442,35 @@ See you soon!
     const callbackActivities = record => ensureDays(record)[0].callbackActivities ||= [];
     const callbackSessions = day => day.callbackSessions ||= [];
 
+    const callbackFieldIcons = {
+      start: 'time-start.svg', end: 'time-end.svg', time: 'time.svg',
+      minutes: 'time.svg', gap: 'break-block.svg', participation: 'performer2.svg',
+      preparation: 'Materials-Audition-packet.svg', roles: 'script-chracters.svg',
+      materials: 'folder.svg', activityIds: 'Checklist.svg', callbackMaterials: 'folder.svg',
+      filterRole: 'filter.svg', filterCategory: 'filter.svg',
+    };
+
+    function callbackFieldLabel(label, key) {
+      const icon = callbackFieldIcons[key];
+      return icon ? `<span class="callback-icon-label">${callbackTileIcon(icon)}${label}</span>` : label;
+    }
+
     function callbackSelect(label, key, options, value) {
-      return `<label class="ap-setup-field">${label}<select data-callback-field="${key}">${options.map(([id, name]) => `<option value="${e(id)}"${value === id ? ' selected' : ''}>${e(name)}</option>`).join('')}</select></label>`;
+      return `<label class="ap-setup-field">${callbackFieldLabel(label, key)}<select data-callback-field="${key}">${options.map(([id, name]) => `<option value="${e(id)}"${value === id ? ' selected' : ''}>${e(name)}</option>`).join('')}</select></label>`;
     }
 
     function callbackInput(label, key, value, type = 'text', extra = '') {
-      return `<label class="ap-setup-field">${label}<input data-callback-field="${key}" type="${type}" value="${e(value)}" ${extra}></label>`;
+      return `<label class="ap-setup-field">${callbackFieldLabel(label, key)}<input data-callback-field="${key}" type="${type}" value="${e(value)}" ${extra}></label>`;
     }
 
     function callbackChoices(label, key, options, values = []) {
-      return options.length ? `<fieldset><legend>${label}</legend>${options.map(([id, name]) =>
+      return options.length ? `<fieldset><legend>${callbackFieldLabel(label, key)}</legend>${options.map(([id, name]) =>
         `<label class="ap-setup-choice"><input type="checkbox" data-callback-field="${key}" value="${e(id)}"${values.includes(id) ? ' checked' : ''}> ${e(name)}</label>`).join('')}</fieldset>` : '';
     }
 
     function callbackActions(kind) {
-      return `<div class="callback-actions">${[['up', 'Move up'], ['down', 'Move down'], ['duplicate', 'Duplicate'], ['remove', 'Remove']].map(([key, label]) =>
-        `<button type="button" class="btn-secondary" data-callback-action="${kind}:${key}">${label}</button>`).join('')}</div>`;
+      return `<div class="callback-actions">${[['up', 'Move up', '↑'], ['down', 'Move down', '↓'], ['duplicate', 'Duplicate', 'copy.svg'], ['remove', 'Remove', 'Bin.svg']].map(([key, label, icon]) =>
+        `<button type="button" class="btn-secondary" data-callback-action="${kind}:${key}">${icon.endsWith('.svg') ? callbackTileIcon(icon) : `<span aria-hidden="true">${icon}</span>`}${label}</button>`).join('')}</div>`;
     }
 
     function callbackMaterialFiles() {
@@ -28457,14 +28481,14 @@ See you soon!
 
     const callbackTiles = [
       ['singing', 'Singing', 'Solos, duets, and harmonies', 'script-music-songs.svg', 'Singing', 'One at a time'],
-      ['dancing', 'Dancing', 'Routines and movement', 'type-dance-show.svg', 'Dancing', 'In small groups'],
+      ['dancing', 'Dancing', 'Routines and movement', 'Choreography.svg', 'Dancing', 'In small groups'],
       ['acting', 'Acting', 'Readings and monologues', 'script-scene.svg', 'Acting', 'One at a time'],
-      ['improvisation', 'Improvisation', 'Exercises and unscripted performances', 'script-scene.svg', 'Improvisation', 'Decided on the day'],
+      ['improvisation', 'Improvisation', 'Exercises and unscripted performances', 'speech-buble.svg', 'Improvisation', 'Decided on the day'],
       ['custom', 'Something else', 'Create your own activity', '', 'Other', 'Decided on the day'],
     ];
 
     function callbackTileIcon(icon) {
-      return icon ? `<span class="callback-tile-icon" style="--callback-icon:url('/ASSETS/Images/Icons/${icon}')" aria-hidden="true"></span>`
+      return icon ? `<span class="callback-tile-icon" style="--callback-icon:url('/ASSETS/Images/Icons/${encodeURI(icon)}')" aria-hidden="true"></span>`
         : '<span class="callback-tile-icon callback-tile-plus" aria-hidden="true">+</span>';
     }
 
@@ -28472,14 +28496,14 @@ See you soon!
       const materialFiles = callbackMaterialFiles();
       const list = callbackActivities(record);
       return `<section class="callback-plan callback-library" data-callback-library>
-        <h3>What do you want to see at callbacks?</h3>
+        <h3 class="callback-icon-label">${callbackTileIcon('script-scene.svg')}What do you want to see at callbacks?</h3>
         <p>Add the songs, scenes, choreography, and exercises you want to use. You can put them in order in Dayplanner.</p>
         <div class="callback-tiles">
           ${callbackTiles.map(([key, label, description, icon]) => `<button type="button" class="callback-tile" data-callback-action="activity:add" data-callback-template="${key}">
             ${callbackTileIcon(icon)}<strong>${label}</strong><span>${description}</span>
           </button>`).join('')}
         </div>
-        <div class="callback-list-heading"><h3>Your callback activities</h3><span>${list.length} ${list.length === 1 ? 'activity' : 'activities'}</span></div>
+        <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}Your callback activities</h3><span>${list.length} ${list.length === 1 ? 'activity' : 'activities'}</span></div>
         ${list.length > 3 ? `<div class="callback-fields">
           ${callbackSelect('Filter by role', 'filterRole', [['', 'All roles'], ['none', 'No specific roles'], ...characters.map(role => [role.id, role.name])], '')}
           ${callbackSelect('Filter by activity type', 'filterCategory', [['', 'All activity types'], ...callbackCategories.map(category => [category, category])], '')}
@@ -28505,7 +28529,7 @@ See you soon!
             ${callbackSelect('Preparation', 'preparation', callbackPreparation, activity.preparation)}
           </div>
           ${callbackChoices('Characters (optional)', 'roles', characters.map(role => [role.id, role.name]), activity.roles)}
-          <details><summary>+ Add material</summary>
+          <details><summary class="callback-icon-label">${callbackTileIcon('folder.svg')}+ Add material</summary>
             ${callbackChoices('From Materials', 'materials', materialFiles.map(file => [file.id, file.name || 'Audition material']), activity.materials)}
             <button type="button" class="btn-secondary" onclick="openAuditionPlanningTab('materials')">Open Materials</button>
           </details>
@@ -28522,12 +28546,12 @@ See you soon!
     }
 
     const callbackStarts = [
-      ['together', 'Everyone together', 'Bring everyone in at the same time.', 'group'],
-      ['role', 'By role', 'See performers for specific roles.', 'group'],
-      ['group', 'By group', 'Bring groups in for different parts of callbacks.', 'group'],
-      ['individual', 'Individual appointments', 'Give each performer their own time.', 'individual'],
-      ['mix', 'A mix of these', 'Build callbacks using different types of calls.', ''],
-      ['open', 'Decide on the day', 'Set aside time without planning every activity.', 'open'],
+      ['together', 'Everyone together', 'Bring everyone in at the same time.', 'group', 'Production Team.svg'],
+      ['role', 'By role', 'See performers for specific roles.', 'group', 'Materials-Role-specific.svg'],
+      ['group', 'By group', 'Bring groups in for different parts of callbacks.', 'group', 'audition-booking-type-groupsession.svg'],
+      ['individual', 'Individual appointments', 'Give each performer their own time.', 'individual', 'audition-booking-type-owntime.svg'],
+      ['mix', 'A mix of these', 'Build callbacks using different types of calls.', '', 'Checklist.svg'],
+      ['open', 'Decide on the day', 'Set aside time without planning every activity.', 'open', 'time.svg'],
     ];
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
@@ -28536,14 +28560,14 @@ See you soon!
       const calls = callbackCalls(record);
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
       return `<section class="callback-plan callback-library" data-callback-library>
-        <h3>How do you want to run your callbacks?</h3>
+        <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
         <p>Choose a starting point. You can add or change your calls as you go.</p>
         <div class="callback-tiles">
-          ${callbackStarts.map(([key, label, hint]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}" aria-pressed="${ensureDays(record)[0].callbackStart === key}"><strong>${label}</strong><span>${hint}</span></button>`).join('')}
+          ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}" aria-pressed="${ensureDays(record)[0].callbackStart === key}">${callbackTileIcon(icon)}<strong>${label}</strong><span>${hint}</span></button>`).join('')}
         </div>
-        <div class="callback-list-heading"><h3>Your callback calls</h3></div>
+        <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
         ${calls.map(call => `<details data-callback-call="${e(call.id)}">
-          <summary class="callback-activity-summary"><span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><img src="/ASSETS/Images/Icons/edit-pencil.svg" alt="" class="callback-edit-icon"></summary>
+          <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><img src="/ASSETS/Images/Icons/edit-pencil.svg" alt="" class="callback-edit-icon"></summary>
           <div class="callback-fields">
             ${callbackInput('What are you calling this?', 'name', call.name)}
             ${callbackSelect('How will this call work?', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
@@ -28564,20 +28588,20 @@ See you soon!
       const ids = new Set([...library.flatMap(activity => activity.materials || []), ...(ensureDays(record)[0].callbackMaterials || [])]);
       const files = callbackMaterialFiles();
       return `<section class="callback-plan callback-library" data-callback-library>
-        <h3>What do performers need to prepare?</h3>
+        <h3 class="callback-icon-label">${callbackTileIcon('Materials-Audition-packet.svg')}What do performers need to prepare?</h3>
         <p>Let performers know what to bring, learn, or look over before callbacks.</p>
         <label class="ap-setup-field">General preparation<textarea data-field="prep" rows="4">${e(record.prep)}</textarea></label>
-        <h3>Materials</h3>
+        <h3 class="callback-icon-label">${callbackTileIcon('folder.svg')}Materials</h3>
         ${ids.size ? `<ul>${files.filter(file => ids.has(file.id)).map(file => `<li>${e(file.name || 'Audition material')}</li>`).join('')}</ul>` : ''}
-        <details><summary>+ Add general material</summary>${callbackChoices('From Materials', 'callbackMaterials', files.map(file => [file.id, file.name || 'Audition material']), ensureDays(record)[0].callbackMaterials)}
+        <details><summary class="callback-icon-label">${callbackTileIcon('Materials-shared-folder.svg')}+ Add general material</summary>${callbackChoices('From Materials', 'callbackMaterials', files.map(file => [file.id, file.name || 'Audition material']), ensureDays(record)[0].callbackMaterials)}
           <button type="button" class="btn-secondary" onclick="openAuditionPlanningTab('materials')">Open Materials</button>
         </details>
-        ${library.length ? `<h3>Activity preparation</h3><ul>${library.map(activity => `<li><strong>${e(activity.name || 'Untitled activity')}</strong> · ${e(callbackPrepLabel(activity.preparation))}${activity.parts?.length ? `<ul>${activity.parts.map(part => `<li>${e(part.name || 'Untitled part')} · ${e(callbackPrepLabel(part.preparation || activity.preparation))}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : ''}
+        ${library.length ? `<h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}Activity preparation</h3><ul>${library.map(activity => `<li><strong>${e(activity.name || 'Untitled activity')}</strong> · ${e(callbackPrepLabel(activity.preparation))}${activity.parts?.length ? `<ul>${activity.parts.map(part => `<li>${e(part.name || 'Untitled part')} · ${e(callbackPrepLabel(part.preparation || activity.preparation))}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : ''}
       </section>`;
     }
 
     function callbackActivityParts(activity) {
-      return `<details class="callback-parts"><summary>Activity parts (optional)</summary>
+      return `<details class="callback-parts"><summary class="callback-icon-label">${callbackTileIcon('script-script.svg')}Activity parts (optional)</summary>
         ${(activity.parts || []).map(part => `<fieldset data-callback-part="${e(part.id)}">
           <legend>${e(part.name || 'Untitled part')}</legend>
           <div class="callback-fields">
@@ -28618,7 +28642,7 @@ See you soon!
       let timedIndex = 0;
       for (let i = 0; i < ordered.length; i++) if (ordered[i].start) ordered[i] = timed[timedIndex++];
       return `<section class="callback-plan" data-callback-day="${e(day.id)}" style="--callback-accent:${colour(record)}">
-        <h3>${e(record.name || 'Callback running order')}</h3>
+        <h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}${e(record.name || 'Callback running order')}</h3>
         <p>Build the running order for ${e(niceDate(day.date))}. Leave the plan empty for an informal callback.</p>
         ${ordered.map(session => {
           const issues = callbackIssues(session, day, sessions);
@@ -28627,7 +28651,7 @@ See you soon!
             slot_length: session.minutes, buffer: session.gap,
           }) : [];
           return `<details data-callback-session="${e(session.id)}">
-            <summary>${e(session.name || callbackSessionTypes[session.type])} · ${e(session.start && session.end ? niceTimeRange(session.start, session.end) : 'No fixed time')}${session.entries.length ? ` · ${session.entries.length} activities` : ''}${issues.length ? ' · Check timing' : ''}</summary>
+            <summary class="callback-icon-label">${callbackTileIcon(callbackSessionIcons[session.type])}<span>${e(session.name || callbackSessionTypes[session.type])} · ${e(session.start && session.end ? niceTimeRange(session.start, session.end) : 'No fixed time')}${session.entries.length ? ` · ${session.entries.length} activities` : ''}${issues.length ? ' · Check timing' : ''}</span></summary>
             <div class="callback-fields">
               ${callbackInput('Session name', 'name', session.name)}
               ${callbackSelect('Session type', 'type', Object.entries(callbackSessionTypes), session.type)}
@@ -28635,8 +28659,8 @@ See you soon!
               ${callbackInput('Finish time', 'end', session.end, 'time')}
               ${session.type === 'individual' ? callbackInput('Appointment length (minutes)', 'minutes', session.minutes, 'number', 'min="1" max="240"') + callbackInput('Gap between appointments (minutes)', 'gap', session.gap, 'number', 'min="0" max="120"') : ''}
             </div>
-            ${issues.length ? `<ul class="callback-timing-issues">${issues.map(issue => `<li>${e(issue)}</li>`).join('')}</ul>` : ''}
-            ${slots.length ? `<details><summary>${slots.length} empty appointments</summary><ul>${slots.map(slot => `<li>${e(niceTimeRange(slot.slot_time, auditionSlotClock(timeToMins(slot.slot_time) + Number(session.minutes))))}</li>`).join('')}</ul></details>` : ''}
+            ${issues.length ? `<ul class="callback-timing-issues">${issues.map(issue => `<li class="callback-icon-label">${callbackTileIcon('Alert.svg')}${e(issue)}</li>`).join('')}</ul>` : ''}
+            ${slots.length ? `<details><summary class="callback-icon-label">${callbackTileIcon('time.svg')}${slots.length} empty appointments</summary><ul>${slots.map(slot => `<li>${e(niceTimeRange(slot.slot_time, auditionSlotClock(timeToMins(slot.slot_time) + Number(session.minutes))))}</li>`).join('')}</ul></details>` : ''}
             ${session.type === 'break' ? '' : `<ol>${session.entries.map(entry => {
               const activity = library.find(item => item.id === entry.activity);
               return `<li data-callback-entry="${e(entry.id)}"><strong>${e(activity?.name || 'Untitled activity')}</strong>${activity ? ` <span>· ${e(activity.participation)}</span>` : ''}
@@ -28659,7 +28683,7 @@ See you soon!
         ${callbackCalls(record).length ? callbackSelect('Call to schedule', 'scheduleCall', callbackCalls(record).map(call => [call.id, call.name || 'Untitled call']), '') + '<button type="button" class="btn-secondary" data-callback-action="session:schedule">Schedule call</button>' : ''}
         <button type="button" class="btn-secondary" data-callback-action="session:add">Add session</button>
         <button type="button" class="btn-secondary" data-callback-action="recalculate" data-callback-recalculate hidden>Refresh running order</button>
-        <details><summary>Callback activities</summary>${callbackLibrary(record)}</details>
+        <details><summary class="callback-icon-label">${callbackTileIcon('script-scene.svg')}Callback activities</summary>${callbackLibrary(record)}</details>
       </section>`;
     }
 
