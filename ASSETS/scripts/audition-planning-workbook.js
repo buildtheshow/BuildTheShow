@@ -66,12 +66,7 @@ const sections = [
   {
     title: 'Questions', icon: 'speech-buble.svg',
     guidance: 'Choose one per row. Required means every performer must answer to sign up.',
-    questionPlan: [
-      'Which rehearsal or performance dates can you not attend?',
-      'What shows or roles have you done before?',
-      'What special skills would you like us to know about?',
-      'Which roles would you like to audition for?'
-    ]
+    questionPlan: true
   },
   {
     title: 'Materials', icon: 'Materials-shared-folder.svg',
@@ -132,7 +127,7 @@ async function readIcon(filename) {
   return canvas.toDataURL('image/png');
 }
 
-export function buildWorkbook(PDF, { production, organisation, icons = {}, fillable }) {
+export function buildWorkbook(PDF, { production, organisation, icons = {}, fillable, questionDefaults = window.BTSAuditionQuestions.defaults }) {
   const doc = new PDF({ format: 'a4', unit: 'mm' });
   doc.setProperties({ title: 'Audition Planning Workbook', author: 'Build The Show' });
   const left = 15;
@@ -218,22 +213,27 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + height + 7;
   }
 
-  function questionPlan(questions, y) {
+  function questionPlan(questions, y, title, custom = false) {
     const statuses = ['Skip', 'Optional', 'Required'];
     const statusCenters = [right - 48, right - 29, right - 10];
-    text('Questions performers see', left, y, 10, true);
+    text(title, left, y, 11, true);
     statuses.forEach((label, index) => text(label, statusCenters[index], y, 9, true, 'center'));
-    for (const [index, question] of [...questions, '', ''].entries()) {
+    for (const [key, question] of questions) {
       const top = y + 2;
       doc.line(left, top, right, top);
-      if (question) {
-        text(question, left, y + 8);
+      let rowHeight = 9;
+      if (!custom) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10);
+        const lines = doc.splitTextToSize(question, width - 58);
+        text(lines, left, y + 8);
+        rowHeight += (lines.length - 1) * 4;
       } else {
-        text(`Extra question ${index - questions.length + 1}`, left, y + 8, 9, true);
+        text(question, left, y + 8, 9, true);
         doc.line(left + 27, y + 9, right - 58, y + 9);
         if (fillable) {
           const field = new doc.AcroFormTextField();
-          field.fieldName = `signup-extra-${index + 1}`;
+          field.fieldName = `signup-extra-${key}`;
           field.Rect = [left + 27, y + 4, width - 85, 5];
           field.fontSize = 9;
           doc.addField(field);
@@ -243,7 +243,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       let group;
       if (fillable) {
         group = new doc.AcroFormRadioButton();
-        group.fieldName = `signup-question-${index + 1}-status`;
+        group.fieldName = `signup-question-${key}-status`;
         doc.addField(group);
       }
       statuses.forEach((status, column) => {
@@ -252,7 +252,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         if (group) group.createOption(status).Rect = [x - 1.75, y + 4.25, 3.5, 3.5];
       });
       if (group) group.setAppearance(doc.AcroFormAppearance.RadioButton.Circle);
-      y += 10;
+      y += rowHeight;
     }
     return y + 4;
   }
@@ -278,8 +278,9 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + 16 + 4 * rowHeight;
   }
 
-  const pageStarts = [0, 2, 5, sections.length];
-  for (const [page, firstSection] of pageStarts.entries()) {
+  const builtInQuestions = Object.entries(questionDefaults).map(([key, [, title]]) => [key, title.replaceAll('’', "'")]);
+  const pageSections = [[0, 1], [2, 3], [3, 4], [5], []];
+  for (const [page, sectionIndices] of pageSections.entries()) {
     if (page) doc.addPage();
     const coverHeader = page === 0;
     const center = left + width / 2;
@@ -297,7 +298,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     text(identity, center, identityY, 10, false, 'center');
     let y = headerBottom + 6;
 
-    if (firstSection === sections.length) {
+    if (!sectionIndices.length) {
       text('Notes', left, y + 8, 14, true);
       const lineHeight = 8;
       for (let lineY = y + 20, line = 1; lineY <= 278; lineY += lineHeight, line++) {
@@ -312,10 +313,10 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       }
     }
 
-    const pageSections = sections.slice(firstSection, pageStarts[page + 1]);
-    for (const [index, section] of pageSections.entries()) {
+    for (const index of sectionIndices) {
+      const section = sections[index];
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
-      const heading = `${firstSection + index + 1}. ${section.title}`;
+      const heading = `${index + 1}. ${section.title}${section.questionPlan && page === 2 ? " (continued)" : ""}`;
       text(heading, left + 10, y + 8, 14, true);
       y += page === 0 ? 16 : 14;
       doc.setFont('helvetica', 'normal');
@@ -325,7 +326,15 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
       if (section.table) y = planningTable(section.table, y);
-      if (section.questionPlan) y = questionPlan(section.questionPlan, y);
+      if (section.questionPlan) {
+        const continuing = page === 2;
+        const questions = continuing ? builtInQuestions.slice(9) : builtInQuestions.slice(0, 9);
+        y = questionPlan(questions, y, continuing ? 'Pre-written questions (continued)' : 'Pre-written questions');
+        if (continuing) {
+          const customQuestions = [['1', 'Question 1'], ['2', 'Question 2'], ['3', 'Question 3']];
+          y = questionPlan(customQuestions, y + 5, 'Additional questions', true);
+        }
+      }
       if (page === 0) y += 3;
       if (section.pairedNotes) {
         const gap = 8;
@@ -349,7 +358,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         }
       }
     }
-    text(`${page + 1} / ${pageStarts.length}`, left, 289, 9);
+    text(`${page + 1} / ${pageSections.length}`, left, 289, 9);
     text("Build The Show", right, 289, 9, false, "right");
   }
   return doc;
