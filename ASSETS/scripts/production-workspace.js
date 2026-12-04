@@ -25822,11 +25822,10 @@ See you soon!
     if (!wrap) return;
     if (wrap.style.display !== 'none') { wrap.style.display = 'none'; return; }
     wrap.style.display = 'block';
-    const cbId = `__loc_cb_${type}`;
-    VenuePicker.render(pickerId, '', (venueName, venueId) => {
+    VenuePicker.render(pickerId, '', venueName => {
       if (!venueName) return;
       const field = LOC_FIELDS[type];
-      const locs  = [...getProductionDefaultLocations(field)];
+      const locs = getProductionDefaultLocations(field).filter(name => name.trim().toLowerCase() !== 'tbd');
       if (!locs.includes(venueName)) {
         locs.push(venueName);
         prod[field] = locs;
@@ -25834,7 +25833,7 @@ See you soon!
         scheduleSettingsSave();
       }
       wrap.style.display = 'none';
-    });
+    }, { hideTbd: true, searchImmediately: true });
   }
 
   function _removeLocation(type, idx) {
