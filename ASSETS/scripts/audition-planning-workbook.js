@@ -110,7 +110,7 @@ async function readIcon(filename) {
 
 export function buildWorkbook(PDF, { production, organisation, icons = {}, fillable, questionDefaults = window.BTSAuditionQuestions.defaults }) {
   const doc = new PDF({ format: 'a4', unit: 'mm' });
-  doc.setProperties({ title: 'Audition Planning Workbook', author: 'Build The Show' });
+  doc.setProperties({ title: `${organisation} - ${production} - Audition Planning Guide`, author: 'Build The Show' });
   const left = 15;
   const right = 195;
   const width = right - left;
@@ -266,31 +266,44 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
 
   function auditionCards(y) {
     const rows = [
-      [['Audition name', 46], ['Audition type', 35], ['Method', 34], ['Booking type', 65]],
-      [['Date', 30], ['Start time', 24], ['End time', 24], ['Location', 102]]
+      [['Audition name', 0, 0.59], ['Audition type', 0.59, 0.41]],
+      [['Method', 0, 0.41], ['Booking type', 0.41, 0.59]],
+      [['Date', 0, 0.40], ['Start time', 0.40, 0.30], ['End time', 0.70, 0.30]],
+      [['Location', 0, 1]]
     ];
+    const gap = 6;
+    const cardWidth = (width - gap) / 2;
+    const cardHeight = 62;
+    const headerHeight = 7;
+    const rowHeight = 13;
+    const inset = 3;
+    const writingWidth = cardWidth - 2 * inset;
     for (let card = 1; card <= 4; card++) {
-      text(`Audition Card ${card}`, left, y, 10, true);
-      for (const [rowIndex, columns] of rows.entries()) {
-        let x = left;
-        const top = y + 5 + rowIndex * 13;
-        for (const [label, columnWidth] of columns) {
-          const fieldWidth = columnWidth - (x + columnWidth < right ? 3 : 0);
-          text(label, x, top, 8);
-          doc.line(x, top + 9.5, x + fieldWidth, top + 9.5);
+      const x = left + ((card - 1) % 2) * (cardWidth + gap);
+      const top = y - 3 + Math.floor((card - 1) / 2) * (cardHeight + gap);
+      doc.rect(x, top, cardWidth, cardHeight);
+      doc.setFillColor(0);
+      doc.rect(x, top, cardWidth, headerHeight, 'F');
+      doc.setTextColor(255);
+      text(`Audition Card ${card}`, x + inset, top + 4.8, 10, true);
+      doc.setTextColor(0);
+      for (const [index, fields] of rows.entries()) {
+        const rowTop = top + headerHeight + index * rowHeight;
+        doc.line(x + inset, rowTop + rowHeight, x + cardWidth - inset, rowTop + rowHeight);
+        for (const [label, offset, fraction] of fields) {
+          const fieldX = x + inset + offset * writingWidth;
+          text(label, fieldX, rowTop + 4.2, 8);
           if (fillable) {
             const field = new doc.AcroFormTextField();
             field.fieldName = `audition-${card}-${label}`;
-            field.Rect = [x, top + 0.5, fieldWidth, 9];
+            field.Rect = [fieldX, rowTop + 4.8, fraction * writingWidth - 2, rowHeight - 5.2];
             field.fontSize = 10;
             doc.addField(field);
           }
-          x += columnWidth;
         }
       }
-      y += 33;
     }
-    return y;
+    return y + 2 * cardHeight + gap + 2;
   }
 
   const builtInQuestions = Object.entries(questionDefaults).map(([key, [, title]]) => [key, title.replaceAll('’', "'")]);
@@ -301,7 +314,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     const center = left + width / 2;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    const productionLines = doc.splitTextToSize(`${production} | ${organisation}`, width - 10);
+    const productionLines = doc.splitTextToSize(`${organisation} - ${production}`, width - 10);
     const identity = productionLines.slice(0, 2);
     if (productionLines.length > 2) identity[1] = identity[1].slice(0, -3).trimEnd() + '...';
 
@@ -309,8 +322,8 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     const headerBottom = identityY + 3 + (identity.length - 1) * 4;
     doc.rect(left, 8, width, headerBottom - 8);
     text('BUILD THE SHOW', center, 12, 8, true, 'center');
-    text('Audition Planning Workbook', center, coverHeader ? 20 : 17, coverHeader ? 18 : 12, true, 'center');
-    text(identity, center, identityY, 10, false, 'center');
+    text(identity, center, 17, 10, false, 'center');
+    text('Audition Planning Guide', center, headerBottom - 3, coverHeader ? 18 : 12, true, 'center');
     let y = headerBottom + 6;
 
     if (!sectionIndices.length) {
@@ -406,6 +419,9 @@ export async function saveAuditionPlanningWorkbook(options) {
       .map(async icon => [icon, await readIcon(icon)]))
   ]);
   const doc = buildWorkbook(PDF, { ...options, icons: Object.fromEntries(icons) });
-  const filename = options.production.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'production';
-  doc.save(`${filename}-audition-planning-${options.fillable ? 'fillable' : 'printable'}.pdf`);
+  const filename = [options.organisation, options.production, 'Audition Planning Guide']
+    .map(part => String(part ?? '').replace(/[<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' - ');
+  doc.save(`${filename} - ${options.fillable ? 'Fillable' : 'Printable'}.pdf`);
 }
