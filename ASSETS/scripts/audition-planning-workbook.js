@@ -328,7 +328,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         y = radioTable(questions, y, continuing ? 'Pre-written questions (continued)' : 'Pre-written questions');
         if (continuing) {
           const customQuestions = [['1', 'Question 1'], ['2', 'Question 2'], ['3', 'Question 3']];
-          y = radioTable(customQuestions, y + 5, 'Additional questions', { writeIn: true });
+          y = radioTable(customQuestions, y + 5, 'Additional questions', { writeIn: true, statuses: ['Optional', 'Required'] });
         }
       }
       if (section.materialsPlan) {
