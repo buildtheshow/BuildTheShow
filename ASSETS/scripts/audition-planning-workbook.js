@@ -275,13 +275,14 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         let x = left;
         const top = y + 5 + rowIndex * 13;
         for (const [label, columnWidth] of columns) {
-          text(label, x + 1.5, top, 8);
-          doc.rect(x, top + 1.5, columnWidth, 7);
+          const fieldWidth = columnWidth - (x + columnWidth < right ? 3 : 0);
+          text(label, x, top, 8);
+          doc.line(x, top + 9.5, x + fieldWidth, top + 9.5);
           if (fillable) {
             const field = new doc.AcroFormTextField();
             field.fieldName = `audition-${card}-${label}`;
-            field.Rect = [x + 1, top + 2, columnWidth - 2, 6];
-            field.fontSize = 9;
+            field.Rect = [x, top + 0.5, fieldWidth, 9];
+            field.fontSize = 10;
             doc.addField(field);
           }
           x += columnWidth;
