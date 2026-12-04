@@ -27913,7 +27913,7 @@ See you soon!
         ${missing(record).length ? `<ul>${missing(record).map(issue => `<li>${e(issue.text)}</li>`).join('')}</ul>` : ''}
       </section>`;
       else body = applicantView(record);
-      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${tabOrder.map(index=>`<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${callback ? callbackTileIcon(callbackTabIcons[index]) : ''}${index === 3 ? 'Callback plan' : sections[index]}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>`).join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
+      return `<div class="ap-setup-editor" data-audition-type="${e(record.type)}" style="--ap-accent:${accent}"><nav class="ap-setup-tabs" aria-label="Audition details">${tabOrder.map(index=>`<button type="button" data-step="${index}" aria-pressed="${state.step===index}">${index === 3 ? 'Callback plan' : sections[index]}${missing(record).some(item=>item.step===index)?'<span class="ap-setup-star" aria-hidden="true">✱</span>':''}</button>`).join('')}</nav><div class="ap-setup-fields">${body}</div><footer><div class="ap-setup-draft-status"><span data-save-status role="status">${e(draftSaveStatus(record.id))}</span></div><button type="button" data-close-editor>Done</button></footer></div>`;
     }
 
     function applicantView(record) {
@@ -28404,10 +28404,6 @@ See you soon!
         </label>`).join('');
     }
 
-    const callbackTabIcons = {
-      0: 'Star.svg', 2: 'navproductioncalendar.svg', 3: 'Checklist.svg',
-      4: 'script-scene.svg', 5: 'Materials-Audition-packet.svg', 6: 'visible.svg',
-    };
     const callbackSessionIcons = {
       group: 'audition-booking-type-groupsession.svg',
       individual: 'audition-booking-type-owntime.svg',
