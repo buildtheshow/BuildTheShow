@@ -24,8 +24,8 @@ function loadPdfLibrary() {
 const sections = [
   {
     title: 'Audition Cards', icon: 'Auditions.svg',
-    guidance: 'Use one Audition Card per call. Here, mark the options you plan to use across all calls.',
-    choices: [
+    guidance: 'Use the key to choose an audition type, method, and booking type for each card below.',
+    key: [
       ['Audition type', ['General audition', 'Dance call', 'Callback', 'Another audition', 'Custom audition 1', 'Custom audition 2'], false, [
         'First round', 'Focus on dance', 'Invite performers back', 'Name your own call', null, null
       ]],
@@ -36,14 +36,7 @@ const sections = [
         'Book a solo time', 'Arrive together, take turns', 'Audition together', 'Drop in and wait your turn', 'The team sets your time'
       ]]
     ],
-    table: {
-      id: 'audition',
-      instruction: 'Use one row per audition date. For self-tapes, record the deadline below.',
-      columns: [
-        ['Audition', 28], ['Method', 22], ['Booking type', 39],
-        ['Date', 19], ['Start time', 17], ['End time', 17], ['Location', 38]
-      ]
-    },
+    cardTables: true,
     pairedNotes: ['Booking closes (date and time)', 'Self-tapes due (if offered)']
   },
   {
@@ -132,9 +125,9 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     doc.text(value, x, y, { align });
   }
 
-  function choices([label, options, single, descriptions], y) {
+  function choices([label, options, single, descriptions], y, reference = false) {
     text(label, left, y, 10, true);
-    text(single ? 'Choose one' : 'Select all that apply', left, y + 4, 8);
+    if (!reference) text(single ? 'Choose one' : 'Select all that apply', left, y + 4, 8);
     const optionStart = left + 27;
     const columnWidth = (right - optionStart) / 3;
     let x = optionStart;
@@ -150,18 +143,20 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         if (index && index % 3 === 0) y += 10;
       }
       text(option, x + 5, y, 10, Boolean(descriptions));
-      const rect = [x, y - 3, 3.5, 3.5];
-      if (single) {
-        doc.circle(x + 1.75, y - 1.25, 1.75);
-        if (group) group.createOption(`Option${index + 1}`).Rect = rect;
-      } else {
-        doc.rect(...rect);
-        if (fillable) {
-          const box = new doc.AcroFormCheckBox();
-          box.fieldName = `choice-${++fieldNumber}-${option}`;
-          box.value = box.appearanceState = 'Off';
-          box.Rect = rect;
-          doc.addField(box);
+      if (!reference) {
+        const rect = [x, y - 3, 3.5, 3.5];
+        if (single) {
+          doc.circle(x + 1.75, y - 1.25, 1.75);
+          if (group) group.createOption(`Option${index + 1}`).Rect = rect;
+        } else {
+          doc.rect(...rect);
+          if (fillable) {
+            const box = new doc.AcroFormCheckBox();
+            box.fieldName = `choice-${++fieldNumber}-${option}`;
+            box.value = box.appearanceState = 'Off';
+            box.Rect = rect;
+            doc.addField(box);
+          }
         }
       }
       if (!descriptions) {
@@ -265,8 +260,36 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + 16 + 4 * rowHeight;
   }
 
+  function auditionCards(y) {
+    const rows = [
+      [['Audition name', 46], ['Audition type', 35], ['Method', 34], ['Booking type', 65]],
+      [['Date', 30], ['Start time', 24], ['End time', 24], ['Location', 102]]
+    ];
+    for (let card = 1; card <= 4; card++) {
+      text(`Audition Card ${card}`, left, y, 10, true);
+      for (const [rowIndex, columns] of rows.entries()) {
+        let x = left;
+        const top = y + 5 + rowIndex * 13;
+        for (const [label, columnWidth] of columns) {
+          text(label, x + 1.5, top, 8);
+          doc.rect(x, top + 1.5, columnWidth, 7);
+          if (fillable) {
+            const field = new doc.AcroFormTextField();
+            field.fieldName = `audition-${card}-${label}`;
+            field.Rect = [x + 1, top + 2, columnWidth - 2, 6];
+            field.fontSize = 9;
+            doc.addField(field);
+          }
+          x += columnWidth;
+        }
+      }
+      y += 33;
+    }
+    return y;
+  }
+
   const builtInQuestions = Object.entries(questionDefaults).map(([key, [, title]]) => [key, title.replaceAll('’', "'")]);
-  const pageSections = [[0, 1], [2, 3], [3, 4], [5], []];
+  const pageSections = [[0], [1, 2, 3], [3, 4], [5], []];
   for (const [page, sectionIndices] of pageSections.entries()) {
     if (page) doc.addPage();
     const coverHeader = page === 0;
@@ -312,10 +335,16 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       text(guidance, left, y);
       y += guidance.length * 4 + 4;
       for (const row of section.choices || []) y = choices(row, y);
+      if (section.key) {
+        text('Audition options key', left, y, 11, true);
+        y += 7;
+        for (const row of section.key) y = choices(row, y, true);
+      }
+      if (section.cardTables) y = auditionCards(y);
       if (section.table) y = planningTable(section.table, y);
       if (section.questionPlan) {
         const continuing = page === 2;
-        const questions = continuing ? builtInQuestions.slice(9) : builtInQuestions.slice(0, 9);
+        const questions = continuing ? builtInQuestions.slice(6) : builtInQuestions.slice(0, 6);
         y = radioTable(questions, y, continuing ? 'Pre-written questions (continued)' : 'Pre-written questions');
         if (continuing) {
           const customQuestions = [['1', 'Question 1'], ['2', 'Question 2'], ['3', 'Question 3']];
