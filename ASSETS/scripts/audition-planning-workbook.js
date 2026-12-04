@@ -275,7 +275,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     return y + 16 + 4 * rowHeight;
   }
 
-  const pageStarts = [0, 2, 5];
+  const pageStarts = [0, 2, 5, sections.length];
   for (const [page, firstSection] of pageStarts.entries()) {
     if (page) doc.addPage();
     const coverHeader = page === 0;
@@ -293,6 +293,21 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     text('Audition Planning Workbook', center, coverHeader ? 20 : 17, coverHeader ? 18 : 12, true, 'center');
     text(identity, center, identityY, 10, false, 'center');
     let y = headerBottom + 6;
+
+    if (firstSection === sections.length) {
+      text('Notes', left, y + 8, 14, true);
+      const lineHeight = 8;
+      for (let lineY = y + 20, line = 1; lineY <= 278; lineY += lineHeight, line++) {
+        doc.line(left, lineY, right, lineY);
+        if (fillable) {
+          const field = new doc.AcroFormTextField();
+          field.fieldName = `Notes line ${line}`;
+          field.Rect = [left, lineY - lineHeight + 1, width, lineHeight - 1];
+          field.fontSize = 10;
+          doc.addField(field);
+        }
+      }
+    }
 
     const pageSections = sections.slice(firstSection, pageStarts[page + 1]);
     for (const [index, section] of pageSections.entries()) {
