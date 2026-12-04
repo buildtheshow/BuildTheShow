@@ -29694,7 +29694,16 @@ See you soon!
       root.querySelectorAll('[data-step]').forEach(button => button.onclick = () => {
         flushDraft(record);
         state.step = Number(button.dataset.step);
-        render();
+        const card = root.closest('.aud-session-card');
+        const tabs = root.querySelector('.ap-setup-tabs');
+        const tabsTop = tabs.getBoundingClientRect().top;
+        root.outerHTML = editor(record);
+        const nextEditor = card.querySelector('.ap-setup-editor');
+        bind(nextEditor, record);
+        updateMissing(card, record);
+        nextEditor.querySelector('[data-step][aria-pressed="true"]')?.focus({ preventScroll: true });
+        const offset = nextEditor.querySelector('.ap-setup-tabs').getBoundingClientRect().top - tabsTop;
+        if (offset) window.scrollBy({ top: offset, behavior: 'instant' });
       });
       root.querySelectorAll('[data-review-tab]').forEach(button=>button.onclick=()=>{state.reviewTab=button.dataset.reviewTab;render();});
       root.querySelector('[data-close-editor]')?.addEventListener('click',()=>{flushDraft(record);state.openId=null;render();});
