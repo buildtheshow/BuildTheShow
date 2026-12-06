@@ -28548,11 +28548,11 @@ See you soon!
     }
 
     const callbackStarts = [
-      ['together', 'Everyone together', 'Bring everyone in at the same time.', 'group', 'Production Team.svg'],
-      ['role', 'By role', 'See performers for specific roles.', 'group', 'performer-outline.svg'],
-      ['group', 'By group', 'Bring groups in for different parts of callbacks.', 'group', 'audition-booking-type-groupsession.svg'],
-      ['individual', 'Individual appointments', 'Give each performer their own time.', 'individual', 'audition-booking-type-owntime.svg'],
-      ['open', 'Decide on the day', 'Set aside time without planning every activity.', 'open', 'time.svg'],
+      ['together', 'Everyone together', 'Give everyone the same arrival time, like a shared warm-up.', 'group', 'Production Team.svg'],
+      ['role', 'By role', 'See who fits a particular role, like hearing everyone up for Dorothy sing.', 'group', 'performer-outline.svg'],
+      ['group', 'By group', 'See how performers work together, like pairing Dorothy and Scarecrow for a scene.', 'group', 'audition-booking-type-groupsession.svg'],
+      ['individual', 'Individual appointments', 'Give each performer a separate time slot, like ten minutes for a solo.', 'individual', 'audition-booking-type-owntime.svg'],
+      ['open', 'Decide on the day', 'Keep time open for anything you want to see again, like another reading.', 'open', 'time.svg'],
     ];
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
