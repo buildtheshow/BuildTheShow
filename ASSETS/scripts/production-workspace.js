@@ -28646,9 +28646,13 @@ See you soon!
           ${callbackStarts.map(([key, label, , icon]) => `
             <article class="callback-option-card">
               <h4>${callbackTileIcon(icon)}${e(label)}</h4>
-              <dl>${['What is it?', 'Why choose this?', 'How does it work?', 'For example'].map((heading, index) =>
-                `<dt>${heading}</dt><dd>${e(callbackOptionGuide[key][index])}</dd>`
-              ).join('')}</dl>
+              <p>${e(callbackOptionGuide[key][0])}</p>
+              <details class="callback-option-details" data-callback-option-details="${key}">
+                <summary aria-label="Call details for ${e(label)}">Call details <span class="pi-builder-chevron" aria-hidden="true"></span></summary>
+                <dl>${['Why choose this?', 'How does it work?', 'For example'].map((heading, index) =>
+                  `<dt>${heading}</dt><dd>${e(callbackOptionGuide[key][index + 1])}</dd>`
+                ).join('')}</dl>
+              </details>
               <button type="button" class="btn-secondary callback-tile" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">Add call</button>
             </article>`).join('')}
         </div>
@@ -30162,7 +30166,7 @@ See you soon!
       const library = root.querySelector('[data-callback-library]');
       if (library) {
         const refresh = () => {
-          const open = [...root.querySelectorAll('details[open]')].map(item => item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent);
+          const open = [...root.querySelectorAll('details[open]')].map(item => item.dataset.callbackActivity || item.dataset.callbackCall || item.dataset.callbackOptionDetails || item.className || item.querySelector('summary')?.textContent);
           const panel = root.querySelector('[data-callback-library]');
           if (state.step === 5) {
             const prep = panel.querySelector('[data-field="prep"]');
@@ -30171,7 +30175,7 @@ See you soon!
           } else {
             panel.outerHTML = state.step === 3 ? callbackCallEditor(record) : callbackLibrary(record);
           }
-          root.querySelectorAll('details').forEach(item => { item.open = open.includes(item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent); });
+          root.querySelectorAll('details').forEach(item => { item.open = open.includes(item.dataset.callbackActivity || item.dataset.callbackCall || item.dataset.callbackOptionDetails || item.className || item.querySelector('summary')?.textContent); });
           bindCallbackPlan(root.querySelector('[data-callback-library]'), record, null, refresh);
         };
         bindCallbackPlan(library, record, null, refresh);
