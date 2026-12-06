@@ -28719,32 +28719,42 @@ See you soon!
         };
         grip.onpointerdown = event => {
           if (!event.isPrimary || event.button !== 0) return;
+          event.preventDefault();
+          grip.focus({ preventScroll: true });
           const startY = event.clientY;
-          let target = null;
-          let after = false;
+          const rows = [...root.querySelectorAll('[data-callback-call]')];
+          const otherRows = rows.filter(item => item !== row);
+          let marker;
+          let destination;
           grip.setPointerCapture(event.pointerId);
-          grip.onpointermove = moveEvent => {
-            target?.removeAttribute('data-callback-drop');
-            target = null;
-            if (Math.abs(moveEvent.clientY - startY) < 5) return;
-            const hovered = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('[data-callback-call]');
-            if (!hovered || hovered === row || !root.contains(hovered)) return;
-            target = hovered;
-            const bounds = hovered.getBoundingClientRect();
-            after = moveEvent.clientY > bounds.top + bounds.height / 2;
-            target.dataset.callbackDrop = after ? 'after' : 'before';
+          const track = pointer => {
+            marker?.removeAttribute('data-callback-drop');
+            marker = null;
+            destination = undefined;
+            if (Math.abs(pointer.clientY - startY) < 5) return;
+            const first = rows[0].getBoundingClientRect();
+            const last = rows.at(-1).getBoundingClientRect();
+            if (pointer.clientX < first.left || pointer.clientX > first.right ||
+                pointer.clientY < first.top - 24 || pointer.clientY > last.bottom + 24) return;
+            const before = otherRows.findIndex(item => {
+              const bounds = item.querySelector('summary').getBoundingClientRect();
+              return pointer.clientY < bounds.top + bounds.height / 2;
+            });
+            destination = before < 0 ? otherRows.length : before;
+            if (destination === calls.findIndex(call => call.id === id)) return;
+            marker = otherRows[before] || otherRows.at(-1);
+            marker.dataset.callbackDrop = before < 0 ? 'after' : 'before';
           };
           const clear = () => {
-            target?.removeAttribute('data-callback-drop');
+            marker?.removeAttribute('data-callback-drop');
             grip.onpointermove = grip.onpointerup = grip.onlostpointercapture = null;
           };
+          grip.onpointermove = track;
           grip.onlostpointercapture = clear;
-          grip.onpointerup = () => {
-            if (!target) { clear(); return; }
-            const origin = calls.findIndex(call => call.id === id);
-            const hovered = calls.findIndex(call => call.id === target.dataset.callbackCall);
+          grip.onpointerup = pointer => {
+            track(pointer);
             clear();
-            if (hovered >= 0) move(hovered + Number(after) - Number(origin < hovered));
+            if (destination !== undefined) move(destination);
           };
         };
       }
