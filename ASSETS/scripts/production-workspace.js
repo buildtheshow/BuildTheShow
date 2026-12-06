@@ -28565,9 +28565,9 @@ See you soon!
         <span class="sr-only" data-callback-reorder-status role="status"></span>
         ${calls.map(call => `<details data-callback-call="${e(call.id)}">
           <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><span class="callback-call-controls">
-            <span class="callback-call-edit"><span class="callback-call-chevron" aria-hidden="true">▸</span></span>
+            <span class="pi-builder-chevron callback-call-chevron" aria-hidden="true"></span>
             <button type="button" class="callback-call-grip" data-callback-grip aria-label="Reorder ${e(call.name || 'call')}" title="Drag to reorder or use the up and down arrow keys"${calls.length < 2 ? ' disabled' : ''}><span aria-hidden="true">⠿</span></button>
-            <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:remove">${callbackTileIcon('Bin.svg')}Delete</button>
+            <button type="button" class="btn-secondary callback-row-button callback-call-delete" data-callback-action="call:remove" aria-label="Delete ${e(call.name || 'call')}" title="Delete call">${callbackTileIcon('Bin.svg')}</button>
           </span></summary>
           <div class="callback-fields">
             ${callbackInput('What are you calling this?', 'name', call.name)}
