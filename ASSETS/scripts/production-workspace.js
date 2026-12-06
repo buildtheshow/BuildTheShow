@@ -28462,11 +28462,22 @@ See you soon!
     function callbackChoices(label, key, options, values = []) {
       if (!options.length) return '';
       const isRolePicker = key === 'roles';
+      const groups = new Map();
+      if (isRolePicker) for (const option of options) {
+        const type = option[2]?.trim() || 'No role type';
+        if (!groups.has(type)) groups.set(type, []);
+        groups.get(type).push(option);
+      }
+      const renderOptions = entries => `<div class="callback-choice-grid">${entries.map(([id, name]) => `<label class="ap-setup-choice"><input type="checkbox" data-callback-field="${key}" value="${e(id)}"${values.includes(id) ? ' checked' : ''}> <span>${e(name)}</span></label>`).join('')}</div>`;
       const allSelected = options.every(([id]) => values.includes(id));
       return `<fieldset class="callback-choice-set">
         <legend>${callbackFieldLabel(label, key)}</legend>
         ${isRolePicker ? `<div class="callback-role-tools"><span>Choose any roles that apply.</span><button type="button" class="btn-secondary" data-callback-all-roles>${allSelected ? 'Clear all' : 'Select all'}</button></div>` : ''}
-        <div class="callback-choice-grid">${options.map(([id, name]) => `<label class="ap-setup-choice"><input type="checkbox" data-callback-field="${key}" value="${e(id)}"${values.includes(id) ? ' checked' : ''}> <span>${e(name)}</span></label>`).join('')}</div>
+        ${isRolePicker ? [...groups].sort(([a], [b]) => {
+          const order = Object.keys(ROLE_TYPE_CLASSES);
+          const rank = type => order.includes(type) ? order.indexOf(type) : type === 'No role type' ? order.length + 1 : order.length;
+          return rank(a) - rank(b) || a.localeCompare(b);
+        }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><strong>${e(type)}</strong>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
       </fieldset>`;
     }
 
@@ -28530,7 +28541,7 @@ See you soon!
             ${activity.participation === 'In small groups' ? callbackInput('Performers per group (optional)', 'groupSize', activity.groupSize, 'number', 'min="2" max="100"') : ''}
             ${callbackSelect('Preparation', 'preparation', callbackPreparation, activity.preparation)}
           </div>
-          ${callbackChoices('Characters (optional)', 'roles', characters.map(role => [role.id, role.name]), activity.roles)}
+          ${callbackChoices('Characters (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), activity.roles)}
           <details><summary class="callback-icon-label">${callbackTileIcon('folder.svg')}+ Add material</summary>
             ${callbackChoices('From Materials', 'materials', materialFiles.map(file => [file.id, file.name || 'Audition material']), activity.materials)}
             <button type="button" class="btn-secondary" onclick="openAuditionPlanningTab('materials')">Open Materials</button>
@@ -28595,7 +28606,7 @@ See you soon!
             </div>
             ${callbackCallIncludesAllRoles(call)
               ? '<p class="ap-setup-field-help">Everyone invited to callbacks can take part, regardless of role.</p>'
-              : callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
+              : callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}
             ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
             <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
             <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
