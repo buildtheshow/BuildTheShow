@@ -28615,8 +28615,20 @@ See you soon!
       return call.type === 'group' && (call.preset === 'together' || (call.preset == null && call.name === 'Everyone together'));
     }
 
+    function callbackIsRoleCall(call) {
+      return call.type === 'group' && (call.preset === 'role' || (call.preset == null && call.name === 'By role'));
+    }
+
+    function callbackRoleId(call) {
+      return call.roles?.length === 1 ? call.roles[0] : '';
+    }
+
+    function callbackAllowsGrouping(call) {
+      return call.type === 'group' && !callbackCallIncludesAllRoles(call) && !callbackIsRoleCall(call);
+    }
+
     function callbackGroupPlan(call) {
-      if (call.type !== 'group' || callbackCallIncludesAllRoles(call) || call.groupMode !== 'split') return null;
+      if (!callbackAllowsGrouping(call) || call.groupMode !== 'split') return null;
       const [performers, min, max, minutes] = [call.expectedPerformers, call.minGroupSize, call.maxGroupSize, call.groupMinutes].map(Number);
       if (![performers, min, max, minutes].every(value => Number.isInteger(value) && value > 0) || min > max) {
         return { sizes: [], minutes: 0, message: 'Enter an expected headcount, a valid group size range, and minutes per group.' };
@@ -28661,6 +28673,7 @@ See you soon!
         <span class="sr-only" data-callback-reorder-status role="status"></span>
         ${calls.map(call => {
           const groupPlan = callbackGroupPlan(call);
+          const byRole = callbackIsRoleCall(call);
           return `<details data-callback-call="${e(call.id)}">
           <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span data-callback-call-summary>${e(callbackSessionTypes[call.type])}${callbackCallMinutes(call) ? ' · ' + callbackDurationLabel(callbackCallMinutes(call)) : ''}${call.description ? ' · ' + e(call.description) : ''}</span></span><span class="callback-call-controls">
             <span class="pi-builder-chevron callback-call-chevron" aria-hidden="true"></span>
@@ -28669,13 +28682,16 @@ See you soon!
           </span></summary>
           <div class="callback-call-body">
             <details class="callback-call-settings" data-callback-call-settings${!call.name ? ' open' : ''}>
-              <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}Edit name and call type</summary>
+              <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}${byRole ? 'Edit call name' : 'Edit name and call type'}</summary>
               <div class="callback-fields">
                 ${callbackInput('Call name', 'name', call.name)}
-                ${callbackSelect('Call type', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
+                ${byRole ? '' : callbackSelect('Call type', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
               </div>
             </details>
-            ${call.type === 'group' && !callbackCallIncludesAllRoles(call)
+            ${byRole ? `<p class="ap-setup-field-help">Everyone invited for this role arrives at the same time.</p>
+              ${callbackSelect('Role for this call', 'callRole', [['', 'Choose one role'], ...characters.map(role => [role.id, role.name])], callbackRoleId(call))}
+              ${call.roles?.length > 1 ? '<p class="ap-setup-field-help">This call has multiple roles saved. Choose one role here and create a separate call for each other role.</p>' : ''}` : ''}
+            ${callbackAllowsGrouping(call)
               ? callbackSelect('How should performers be grouped?', 'groupMode', [
                   ['', 'One group'], ['fixed', 'One specific group'], ['split', 'Split into smaller groups'],
                 ], call.groupMode || '')
@@ -28693,10 +28709,10 @@ See you soon!
               ${callbackInput('Short description (optional)', 'description', call.description)}
             </div>
             ${groupPlan ? `<p class="ap-setup-field-help">For an exact group size, enter the same minimum and maximum.</p><p class="ap-setup-field-help" data-callback-group-summary role="status">${e(callbackGroupSummary(groupPlan))}</p>` : ''}
-            ${call.type === 'group' && !callbackCallIncludesAllRoles(call) && call.groupMode === 'fixed'
+            ${callbackAllowsGrouping(call) && call.groupMode === 'fixed'
               ? callbackInput('Performers to keep together (optional, team only)', 'groupPerformers', call.groupPerformers)
               : ''}
-            ${callbackCallIncludesAllRoles(call)
+            ${byRole ? '' : callbackCallIncludesAllRoles(call)
               ? '<p class="ap-setup-field-help">Everyone invited to callbacks can take part, regardless of role.</p>'
               : callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}
             ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
@@ -28760,6 +28776,7 @@ See you soon!
     }
 
     function callbackCallMinutes(call) {
+      if (callbackIsRoleCall(call) && !callbackRoleId(call)) return 0;
       const groupPlan = callbackGroupPlan(call);
       if (groupPlan) return groupPlan.sizes.length * groupPlan.minutes;
       const duration = callbackHasIndividualTurns(call.type)
@@ -28829,11 +28846,18 @@ See you soon!
       </div>`;
     }
 
+    function callbackRoleSessionFields(call) {
+      const roleId = callbackRoleId(call);
+      const roleName = characters.find(role => role.id === roleId)?.name || call.roleName;
+      return { roleId, roleName };
+    }
+
     function callbackSessionFromCall(call, group) {
       return {
         id: crypto.randomUUID(), callId: call.id, name: call.name, type: call.type,
+        ...(callbackIsRoleCall(call) ? callbackRoleSessionFields(call) : {}),
         ...(group ? { groupIndex: group.index, groupSize: group.size } : {}),
-        ...(call.type === 'group' && !callbackCallIncludesAllRoles(call) && call.groupMode === 'fixed'
+        ...(callbackAllowsGrouping(call) && call.groupMode === 'fixed'
           ? { groupPerformers: call.groupPerformers } : {}),
         start: '', end: '', minutes: call.appointmentMinutes || '10', gap: '0',
         entries: (call.activityIds || []).map(activity => ({ id: crypto.randomUUID(), activity, timing: 'order', minutes: '10' })),
@@ -28857,6 +28881,7 @@ See you soon!
           (session.groupIndex === group?.index || (group?.index === 0 && session.groupIndex === undefined)) &&
           !session.start && !session.end && !session.locked);
         const session = existing || callbackSessionFromCall(call, group);
+        if (callbackIsRoleCall(call)) Object.assign(session, callbackRoleSessionFields(call));
         if (call.type === 'shared') session.minutes = call.appointmentMinutes;
         if (group) Object.assign(session, { groupIndex: group.index, groupSize: group.size });
         session.start = auditionSlotClock(gap[0]);
@@ -28871,6 +28896,7 @@ See you soon!
     function callbackPlanner(record, day) {
       const sessions = callbackSessions(day);
       const library = callbackActivities(record);
+      const manuallySchedulable = callbackCalls(record).filter(call => !callbackGroupPlan(call) && (!callbackIsRoleCall(call) || callbackRoleId(call)));
       const ordered = [...sessions];
       const timed = ordered.filter(session => session.start).sort((a, b) => a.start.localeCompare(b.start));
       let timedIndex = 0;
@@ -28895,6 +28921,7 @@ See you soon!
               ${callbackInput('Finish time', 'end', session.end, 'time', session.locked ? 'disabled' : '')}
               ${callbackHasIndividualTurns(session.type) ? callbackInput('Appointment length (minutes)', 'minutes', session.minutes, 'number', 'min="1" max="240"') + callbackInput('Gap between appointments (minutes)', 'gap', session.gap, 'number', 'min="0" max="120"') : ''}
             </div>
+            ${session.type === 'group' && session.roleId ? `<p>${session.roleName ? `<strong>${e(session.roleName)}</strong> · ` : ''}Everyone invited for this role arrives${session.start ? ` at <strong>${e(niceTime(session.start))}</strong>` : ' together'}.</p>` : ''}
             ${session.type === 'shared' && session.start ? `<p>Shared arrival time for all performers <strong>${e(niceTime(session.start))}</strong></p>` : ''}
             ${session.type === 'group' && session.groupPerformers ? `<p>Performers to keep together: ${e(session.groupPerformers)}</p>` : ''}
             ${session.start && session.end && session.end > session.start ? `<label><input type="checkbox" data-callback-field="locked"${session.locked ? ' checked' : ''}> Lock this time</label>` : ''}
@@ -28919,7 +28946,7 @@ See you soon!
             ${callbackActions('session')}
           </details>`;
         }).join('')}
-        ${callbackCalls(record).some(call => !callbackGroupPlan(call)) ? callbackSelect('Call to schedule', 'scheduleCall', callbackCalls(record).filter(call => !callbackGroupPlan(call)).map(call => [call.id, call.name || 'Untitled call']), '') + '<button type="button" class="btn-secondary" data-callback-action="session:schedule">Schedule call</button>' : ''}
+        ${manuallySchedulable.length ? callbackSelect('Call to schedule', 'scheduleCall', manuallySchedulable.map(call => [call.id, call.name || 'Untitled call']), '') + '<button type="button" class="btn-secondary" data-callback-action="session:schedule">Schedule call</button>' : ''}
         <button type="button" class="btn-secondary" data-callback-action="session:add">Add session</button>
         <button type="button" class="btn-secondary callback-row-button" data-callback-action="session:add" data-callback-template="open">${callbackTileIcon('time.svg')}Reserve flexible time</button>
         <button type="button" class="btn-secondary" data-callback-action="recalculate" data-callback-recalculate hidden>Refresh running order</button>
@@ -29029,6 +29056,10 @@ See you soon!
           if (!destination || !session?.entries.includes(target)) return;
           session.entries.splice(session.entries.indexOf(target), 1);
           destination.entries.push({ ...target, appointment: '' });
+        } else if (key === 'callRole') {
+          const role = characters.find(item => item.id === input.value);
+          target.roles = role ? [role.id] : [];
+          target.roleName = role?.name || '';
         } else if (['roles', 'materials', 'activityIds', 'callbackMaterials'].includes(key)) {
           const fieldset = input.closest('fieldset');
           target[key] = [...fieldset.querySelectorAll('input:checked')].map(box => box.value);
@@ -29039,6 +29070,7 @@ See you soon!
           }
         } else {
           if (key === 'name' && target === find(input, 'call', calls) && callbackCallIncludesAllRoles(target)) target.preset = 'together';
+          if (key === 'name' && callbackIsRoleCall(target)) target.preset = 'role';
           target[key] = input.type === 'checkbox' ? input.checked : input.value;
           if (key === 'name' && target === find(input, 'call', calls)) {
             const title = input.closest('[data-callback-call]').querySelector('summary .callback-activity-text strong');
@@ -29108,7 +29140,7 @@ See you soon!
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
           if (kind === 'session' && action === 'schedule') {
             const call = calls.find(item => item.id === root.querySelector('[data-callback-field="scheduleCall"]')?.value);
-            if (call) list.push(callbackSessionFromCall(call));
+            if (call && (!callbackIsRoleCall(call) || callbackRoleId(call))) list.push(callbackSessionFromCall(call));
           }
           if (kind === 'activity') {
             const tile = callbackTiles.find(item => item[0] === button.dataset.callbackTemplate);
