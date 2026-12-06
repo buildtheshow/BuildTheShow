@@ -28426,6 +28426,10 @@ See you soon!
       open: 'Open Session',
       break: 'Break',
     };
+    function callbackSessionTypeOptions(currentType) {
+      return Object.entries(callbackSessionTypes).filter(([type]) => type !== 'shared' || currentType === 'shared');
+    }
+
     const callbackHasIndividualTurns = type => type === 'individual' || type === 'shared';
     const callbackCategories = ['Singing', 'Dancing', 'Acting', 'Scene reading', 'Monologue', 'Improvisation', 'Warm-up', 'Learning material', 'Other'];
     const callbackParticipation = ['Everyone together', 'One at a time', 'In pairs', 'In small groups', 'Decided on the day'];
@@ -28573,7 +28577,6 @@ See you soon!
       ['together', 'Everyone together', 'group', 'Production Team.svg'],
       ['role', 'By role', 'group', 'performer-outline.svg'],
       ['group', 'By group', 'group', callbackSessionIcons.group],
-      ['shared', 'Shared Appointment', 'shared', callbackSessionIcons.shared],
       ['individual', 'Individual appointments', 'individual', callbackSessionIcons.individual],
       ['staggered', 'Staggered Callbacks', 'group', 'time-start.svg'],
     ];
@@ -28596,12 +28599,6 @@ See you soon!
         'Your team wants to see how potential casting choices work alongside one another. You might be looking at character relationships, vocal compatibility, comedic timing, or how naturally performers interact.',
         'Choose which roles you want to see together and set aside time for the call. Your team can then try different combinations of performers using the same material.',
         "You're considering two performers for Dorothy and three for Scarecrow. You invite all five to attend the same call so your team can try different pairings and see which performers work best together.",
-      ],
-      shared: [
-        'A group of performers arrives at the same time. Each performer then auditions individually.',
-        'Your team can hear several performers sing or read the same material on their own while everyone is ready to take their turn.',
-        'Enter how many performers will arrive together and how many minutes each person needs. Dayplanner reserves one block with a turn for each performer.',
-        'Four performers arrive together to sing for Dorothy. Each gets 15 minutes on their own, so Dayplanner reserves an hour for the group.',
       ],
       staggered: [
         'Performers arrive and leave at different times, with overlapping attendance so your team can see them perform alongside different people.',
@@ -28780,7 +28777,7 @@ See you soon!
               <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}${byRole || staggered ? 'Edit call name' : 'Edit name and call type'}</summary>
               <div class="callback-fields">
                 ${callbackInput('Call name', 'name', call.name)}
-                ${byRole || staggered ? '' : callbackSelect('Call type', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
+                ${byRole || staggered ? '' : callbackSelect('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break'), call.type)}
               </div>
             </details>
             ${byRole ? `<p class="ap-setup-field-help">Everyone invited for the same character arrives together.</p>
@@ -29085,7 +29082,7 @@ See you soon!
             <summary class="callback-icon-label">${callbackTileIcon(callbackSessionIcons[session.type])}<span>${e(sessionLabel)} · ${e(session.start && session.end ? niceTimeRange(session.start, session.end) : 'No fixed time')}${session.type === 'group' && session.groupSize ? ` · Group ${session.groupIndex + 1} · ${session.groupSize} performers` : ''}${session.entries.length ? ` · ${session.entries.length} activities` : ''}${session.locked ? ' · Locked' : ''}${issues.length ? ' · Check timing' : ''}</span></summary>
             <div class="callback-fields">
               ${callbackInput('Session name', 'name', session.name)}
-              ${callbackSelect('Session type', 'type', Object.entries(callbackSessionTypes), session.type)}
+              ${callbackSelect('Session type', 'type', callbackSessionTypeOptions(session.type), session.type)}
               ${callbackInput('Start time', 'start', session.start, 'time', session.locked ? 'disabled' : '')}
               ${callbackInput('Finish time', 'end', session.end, 'time', session.locked ? 'disabled' : '')}
               ${callbackHasIndividualTurns(session.type) ? callbackInput('Appointment length (minutes)', 'minutes', session.minutes, 'number', 'min="1" max="240"') + callbackInput('Gap between appointments (minutes)', 'gap', session.gap, 'number', 'min="0" max="120"') : ''}
