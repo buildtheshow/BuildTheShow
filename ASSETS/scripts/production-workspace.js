@@ -28549,7 +28549,7 @@ See you soon!
 
     const callbackStarts = [
       ['together', 'Everyone together', 'Bring everyone in at the same time.', 'group', 'Production Team.svg'],
-      ['role', 'By role', 'See performers for specific roles.', 'group', 'performer2.svg'],
+      ['role', 'By role', 'See performers for specific roles.', 'group', 'performer-outline.svg'],
       ['group', 'By group', 'Bring groups in for different parts of callbacks.', 'group', 'audition-booking-type-groupsession.svg'],
       ['individual', 'Individual appointments', 'Give each performer their own time.', 'individual', 'audition-booking-type-owntime.svg'],
       ['open', 'Decide on the day', 'Set aside time without planning every activity.', 'open', 'time.svg'],
