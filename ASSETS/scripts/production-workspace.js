@@ -27814,13 +27814,25 @@ See you soon!
           </div>`;
     }
 
+    function bookingTypeChoices(record) {
+      return `${modes.map(([value,label,desc,icon]) => `<label class="ap-setup-booking ${record.mode === value ? 'selected' : ''}"><input type="radio" data-field="mode" name="mode-${e(record.id)}" value="${value}" ${record.mode === value ? 'checked' : ''}><span class="ap-setup-booking-icon" aria-hidden="true" style="--booking-icon:url('${encodeURI('/ASSETS/Images/Icons/' + icon)}')"></span><span><strong>${label}</strong><small>${desc}</small></span></label>`).join('')}`;
+    }
+
     function editor(record) {
       const callback = record.type === 'callback';
       const tabOrder = callback ? [0, 2, 3, 4, 5, 6] : [0, 1, 2, 4, 5, 6];
       const step = callback && state.step === 3 ? 'callback-plan' : ([0, 1, 2, null, 3, 4, 6][state.step] ?? state.step);
       const accent = colour(record);
       let body = '';
-      if (step === 0) body = `<div class="ap-setup-grid">${field('Audition name', 'name', record.name)}<fieldset class="ap-setup-full"><legend>Audition type</legend><div class="ap-setup-types">${types.map(type => `<label class="ap-setup-type ${record.type === type.value ? 'selected' : ''}" style="--type-colour:${type.colour}"><input type="radio" data-field="type" name="type-${e(record.id)}" value="${type.value}" ${record.type === type.value ? 'checked' : ''}><span><img src="/ASSETS/Images/Icons/${type.icon}" alt=""><strong>${type.label}</strong></span></label>`).join('')}</div></fieldset></div>`;
+      if (step === 0) body = `<div class="ap-setup-grid">${field('Audition name', 'name', record.name)}<fieldset class="ap-setup-full"><legend>Audition type</legend><div class="ap-setup-types">${types.map(type => `<label class="ap-setup-type ${record.type === type.value ? 'selected' : ''}" style="--type-colour:${type.colour}"><input type="radio" data-field="type" name="type-${e(record.id)}" value="${type.value}" ${record.type === type.value ? 'checked' : ''}><span><img src="/ASSETS/Images/Icons/${type.icon}" alt=""><strong>${type.label}</strong></span></label>`).join('')}</div></fieldset>
+        ${callback ? `<fieldset class="ap-setup-full">
+          <legend>Booking type</legend>
+          ${record.methods.length === 1 && record.methods.includes('self_tape')
+            ? '<p>Performers submit a self-tape without booking a time.</p>'
+            : `<p>Choose how invited performers will get their times. Plan the timing of each call in Dayplanner.</p>
+              <div class="ap-setup-booking-grid">${bookingTypeChoices(record)}</div>`}
+        </fieldset>` : ''}
+      </div>`;
       else if (step === 1) {
         const tape = record.methods.length === 1 && record.methods.includes('self_tape');
         const groupBooking = record.mode === 'group';
@@ -27849,10 +27861,8 @@ See you soon!
             </div>`}
           </section>` : '';
         const bookingSettings = tape ? modeSettings : `<div class="ap-setup-mode-panel${record.mode === 'group' ? ' ap-setup-mode-panel--group' : ''}">${modeExplainer}${modeSettings}</div>`;
-        const bookingMethods = tape ? '' : `<fieldset><legend>How should people book?</legend><p>Choose how performers will reserve or receive their audition time.</p><div class="ap-setup-booking-grid">${modes.map(([value,label,desc,icon]) => `<label class="ap-setup-booking ${record.mode === value ? 'selected' : ''}"><input type="radio" data-field="mode" name="mode-${e(record.id)}" value="${value}" ${record.mode === value ? 'checked' : ''}><span class="ap-setup-booking-icon" aria-hidden="true" style="--booking-icon:url('${encodeURI('/ASSETS/Images/Icons/' + icon)}')"></span><span><strong>${label}</strong><small>${desc}</small></span></label>`).join('')}${bookingSettings}</div></fieldset>`;
-        body = record.type === 'callback'
-          ? '<p>Choose how the callback will take place. Set group calls, individual appointments, and breaks in Dayplanner.</p>' + additionalOptions
-          : `${bookingMethods}${additionalOptions}`;
+        const bookingMethods = tape ? '' : `<fieldset><legend>How should people book?</legend><p>Choose how performers will reserve or receive their audition time.</p><div class="ap-setup-booking-grid">${bookingTypeChoices(record)}${bookingSettings}</div></fieldset>`;
+        body = `${bookingMethods}${additionalOptions}`;
       } else if (step === 2) {
         const hasSelfTape = record.methods.includes('self_tape');
         const tapeOnly = hasSelfTape && record.methods.length === 1;
