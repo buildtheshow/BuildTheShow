@@ -28561,11 +28561,12 @@ See you soon!
           ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}">${callbackTileIcon(icon)}<strong>${label}</strong><span>${hint}</span></button>`).join('')}
         </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
-        ${calls.map((call, index) => `<details data-callback-call="${e(call.id)}">
+        ${calls.length > 1 ? '<p class="ap-setup-field-help">Drag the handles to reorder calls.</p>' : ''}
+        <span class="sr-only" data-callback-reorder-status role="status"></span>
+        ${calls.map(call => `<details data-callback-call="${e(call.id)}">
           <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><span class="callback-call-controls">
-            <span class="callback-call-edit">${callbackTileIcon('edit-pencil.svg')}Edit</span>
-            <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:up" aria-label="Move up"${index === 0 ? ' disabled' : ''}><span aria-hidden="true">↑</span> Move up</button>
-            <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:down" aria-label="Move down"${index === calls.length - 1 ? ' disabled' : ''}><span aria-hidden="true">↓</span> Move down</button>
+            <span class="callback-call-edit"><span class="callback-call-chevron" aria-hidden="true">▸</span></span>
+            <button type="button" class="callback-call-grip" data-callback-grip aria-label="Reorder ${e(call.name || 'call')}" title="Drag to reorder or use the up and down arrow keys"${calls.length < 2 ? ' disabled' : ''}><span aria-hidden="true">⠿</span></button>
             <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:remove">${callbackTileIcon('Bin.svg')}Delete</button>
           </span></summary>
           <div class="callback-fields">
@@ -28687,10 +28688,67 @@ See you soon!
       </section>`;
     }
 
+    function bindCallbackCallReorder(root, calls, record, refresh) {
+      const grips = root.querySelectorAll('[data-callback-grip]');
+      for (const grip of grips) {
+        const row = grip.closest('[data-callback-call]');
+        const id = row.dataset.callbackCall;
+        const move = destination => {
+          const index = calls.findIndex(call => call.id === id);
+          if (index < 0 || destination < 0 || destination >= calls.length || destination === index) return;
+          calls.splice(destination, 0, ...calls.splice(index, 1));
+          save(record);
+          refresh();
+          const updated = (root.isConnected ? root : document).querySelector(`[data-callback-call="${CSS.escape(id)}"]`);
+          updated?.querySelector('[data-callback-grip]')?.focus({ preventScroll: true });
+          const status = updated?.closest('[data-callback-library]')?.querySelector('[data-callback-reorder-status]');
+          if (status) status.textContent = `Moved to position ${destination + 1} of ${calls.length}.`;
+        };
+
+        grip.onclick = event => event.preventDefault();
+        grip.onkeydown = event => {
+          if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+          event.preventDefault();
+          move(calls.findIndex(call => call.id === id) + (event.key === 'ArrowUp' ? -1 : 1));
+        };
+        grip.onpointerdown = event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          const startY = event.clientY;
+          let target = null;
+          let after = false;
+          grip.setPointerCapture(event.pointerId);
+          grip.onpointermove = moveEvent => {
+            target?.removeAttribute('data-callback-drop');
+            target = null;
+            if (Math.abs(moveEvent.clientY - startY) < 5) return;
+            const hovered = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('[data-callback-call]');
+            if (!hovered || hovered === row || !root.contains(hovered)) return;
+            target = hovered;
+            const bounds = hovered.getBoundingClientRect();
+            after = moveEvent.clientY > bounds.top + bounds.height / 2;
+            target.dataset.callbackDrop = after ? 'after' : 'before';
+          };
+          const clear = () => {
+            target?.removeAttribute('data-callback-drop');
+            grip.onpointermove = grip.onpointerup = grip.onlostpointercapture = null;
+          };
+          grip.onlostpointercapture = clear;
+          grip.onpointerup = () => {
+            if (!target) { clear(); return; }
+            const origin = calls.findIndex(call => call.id === id);
+            const hovered = calls.findIndex(call => call.id === target.dataset.callbackCall);
+            clear();
+            if (hovered >= 0) move(hovered + Number(after) - Number(origin < hovered));
+          };
+        };
+      }
+    }
+
     function bindCallbackPlan(root, record, day, refresh) {
       const library = callbackActivities(record);
       const sessions = day ? callbackSessions(day) : [];
       const calls = callbackCalls(record);
+      bindCallbackCallReorder(root, calls, record, refresh);
       const find = (element, key, list) => list.find(item => item.id === element.closest(`[data-callback-${key}]`)?.dataset[`callback${key[0].toUpperCase()}${key.slice(1)}`]);
       const createActivity = () => {
         const activity = { id: crypto.randomUUID(), name: '', category: 'Scene reading', participation: 'Decided on the day', preparation: 'Decide later', roles: [], materials: [] };
@@ -28787,16 +28845,17 @@ See you soon!
         }
         save(record);
         refresh();
-        if (kind === 'call' && ['up', 'down', 'remove'].includes(action)) {
-          const target = action === 'remove' ? list[Math.min(removedCallIndex, list.length - 1)] : item;
+        if (kind === 'call' && action === 'remove') {
+          const target = list[Math.min(removedCallIndex, list.length - 1)];
           const row = target && document.querySelector(`[data-callback-call="${CSS.escape(target.id)}"]`);
-          const control = row?.querySelector(`[data-callback-action="call:${action}"]:not(:disabled)`) || row?.querySelector('summary');
+          const control = row?.querySelector('summary');
           (control || document.querySelector('[data-callback-action="call:add"]'))?.focus({ preventScroll: true });
         }
         if (['activity', 'call', 'part', 'session'].includes(kind) && ['add', 'start', 'schedule'].includes(action) && list.length) {
           const scope = root.isConnected ? root : document;
           const added = scope.querySelector(`[data-callback-${kind}="${CSS.escape(list.at(-1).id)}"]`);
           if (added) {
+            if (kind === 'call') added.parentElement.querySelectorAll('[data-callback-call][open]').forEach(other => { other.open = false; });
             added.closest('details').open = true;
             added.querySelector('input')?.focus({ preventScroll: true });
           }
