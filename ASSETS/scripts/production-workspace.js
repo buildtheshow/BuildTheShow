@@ -28556,6 +28556,10 @@ See you soon!
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
 
+    function callbackCallIncludesAllRoles(call) {
+      return call.type === 'group' && (call.preset === 'together' || (call.preset == null && call.name === 'Everyone together'));
+    }
+
     function callbackCallEditor(record) {
       const calls = callbackCalls(record);
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
@@ -28583,7 +28587,9 @@ See you soon!
               </div>
             </details>
             ${callbackInput('Short description (optional)', 'description', call.description)}
-            ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
+            ${callbackCallIncludesAllRoles(call)
+              ? '<p class="ap-setup-field-help">Everyone invited to callbacks can take part, regardless of role.</p>'
+              : callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
             ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
             <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
             <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
@@ -28806,6 +28812,7 @@ See you soon!
           const bulk = fieldset.querySelector('[data-callback-all-roles]');
           if (bulk) bulk.textContent = target[key].length === fieldset.querySelectorAll('input').length ? 'Clear all' : 'Select all';
         } else {
+          if (key === 'name' && target === find(input, 'call', calls) && callbackCallIncludesAllRoles(target)) target.preset = 'together';
           target[key] = input.type === 'checkbox' ? input.checked : input.value;
           if (key === 'name' && target === find(input, 'call', calls)) {
             const title = input.closest('[data-callback-call]').querySelector('summary .callback-activity-text strong');
@@ -28845,7 +28852,7 @@ See you soon!
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call') {
             const preset = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate);
-            list.push({ id: crypto.randomUUID(), name: preset?.[3] ? preset[1] : '', type: preset?.[3] || 'group', roles: [], activityIds: [] });
+            list.push({ id: crypto.randomUUID(), name: preset?.[3] ? preset[1] : '', type: preset?.[3] || 'group', preset: preset?.[0] || '', roles: [], activityIds: [] });
           }
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
           if (kind === 'session' && action === 'schedule') {
