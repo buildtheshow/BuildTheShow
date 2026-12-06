@@ -28460,8 +28460,14 @@ See you soon!
     }
 
     function callbackChoices(label, key, options, values = []) {
-      return options.length ? `<fieldset><legend>${callbackFieldLabel(label, key)}</legend>${options.map(([id, name]) =>
-        `<label class="ap-setup-choice"><input type="checkbox" data-callback-field="${key}" value="${e(id)}"${values.includes(id) ? ' checked' : ''}> ${e(name)}</label>`).join('')}</fieldset>` : '';
+      if (!options.length) return '';
+      const isRolePicker = key === 'roles';
+      const allSelected = options.every(([id]) => values.includes(id));
+      return `<fieldset class="callback-choice-set">
+        <legend>${callbackFieldLabel(label, key)}</legend>
+        ${isRolePicker ? `<div class="callback-role-tools"><span>Choose any roles that apply.</span><button type="button" class="btn-secondary" data-callback-all-roles>${allSelected ? 'Clear all' : 'Select all'}</button></div>` : ''}
+        <div class="callback-choice-grid">${options.map(([id, name]) => `<label class="ap-setup-choice"><input type="checkbox" data-callback-field="${key}" value="${e(id)}"${values.includes(id) ? ' checked' : ''}> <span>${e(name)}</span></label>`).join('')}</div>
+      </fieldset>`;
     }
 
     function callbackActions(kind) {
@@ -28781,7 +28787,10 @@ See you soon!
           session.entries.splice(session.entries.indexOf(target), 1);
           destination.entries.push({ ...target, appointment: '' });
         } else if (['roles', 'materials', 'activityIds', 'callbackMaterials'].includes(key)) {
-          target[key] = [...input.closest('fieldset').querySelectorAll('input:checked')].map(box => box.value);
+          const fieldset = input.closest('fieldset');
+          target[key] = [...fieldset.querySelectorAll('input:checked')].map(box => box.value);
+          const bulk = fieldset.querySelector('[data-callback-all-roles]');
+          if (bulk) bulk.textContent = target[key].length === fieldset.querySelectorAll('input').length ? 'Clear all' : 'Select all';
         } else {
           target[key] = input.type === 'checkbox' ? input.checked : input.value;
         }
@@ -28790,6 +28799,14 @@ See you soon!
         else if (day) root.querySelector('[data-callback-recalculate]').hidden = false;
       };
       root.onclick = event => {
+        const bulk = event.target.closest('[data-callback-all-roles]');
+        if (bulk) {
+          const boxes = [...bulk.closest('fieldset').querySelectorAll('input[type="checkbox"]')];
+          const checked = !boxes.every(box => box.checked);
+          boxes.forEach(box => { box.checked = checked; });
+          boxes[0]?.dispatchEvent(new Event('change', { bubbles: true }));
+          return;
+        }
         const button = event.target.closest('[data-callback-action]');
         if (!button) return;
         event.preventDefault();
