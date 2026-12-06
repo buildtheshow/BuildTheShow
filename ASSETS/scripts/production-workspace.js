@@ -27818,6 +27818,10 @@ See you soon!
       return `${modes.map(([value,label,desc,icon]) => `<label class="ap-setup-booking ${record.mode === value ? 'selected' : ''}"><input type="radio" data-field="mode" name="mode-${e(record.id)}" value="${value}" ${record.mode === value ? 'checked' : ''}><span class="ap-setup-booking-icon" aria-hidden="true" style="--booking-icon:url('${encodeURI('/ASSETS/Images/Icons/' + icon)}')"></span><span><strong>${label}</strong><small>${desc}</small></span></label>`).join('')}`;
     }
 
+    function auditionMethodChoices(record, callback = false) {
+      return `<fieldset class="ap-setup-additional-options"><legend>${callback ? 'How will callbacks take place?' : 'How can people take part?'}</legend><p>Select all that apply. Performers can choose more than one.</p><div class="ap-setup-method-list">${methods.map(([key,label,icon,description])=>`<label class="ap-setup-method-card ${record.methods.includes(key)?'selected':''}"><input type="checkbox" data-multi="methods" value="${key}" ${record.methods.includes(key)?'checked':''}><span class="ap-setup-method-icon" aria-hidden="true" style="--method-icon:url('${encodeURI('/ASSETS/Images/Icons/' + icon)}')"></span><span class="ap-setup-method-copy"><strong>${callback && key === 'video_call' ? 'Zoom call' : label}</strong><small>${description}</small></span></label>`).join('')}</div></fieldset>`;
+    }
+
     function editor(record) {
       const callback = record.type === 'callback';
       const tabOrder = callback ? [0, 2, 3, 4, 5, 6] : [0, 1, 2, 4, 5, 6];
@@ -27825,19 +27829,13 @@ See you soon!
       const accent = colour(record);
       let body = '';
       if (step === 0) body = `<div class="ap-setup-grid">${field('Audition name', 'name', record.name)}<fieldset class="ap-setup-full"><legend>Audition type</legend><div class="ap-setup-types">${types.map(type => `<label class="ap-setup-type ${record.type === type.value ? 'selected' : ''}" style="--type-colour:${type.colour}"><input type="radio" data-field="type" name="type-${e(record.id)}" value="${type.value}" ${record.type === type.value ? 'checked' : ''}><span><img src="/ASSETS/Images/Icons/${type.icon}" alt=""><strong>${type.label}</strong></span></label>`).join('')}</div></fieldset>
-        ${callback ? `<fieldset class="ap-setup-full">
-          <legend>Booking type</legend>
-          ${record.methods.length === 1 && record.methods.includes('self_tape')
-            ? '<p>Performers submit a self-tape without booking a time.</p>'
-            : `<p>Choose how invited performers will get their times. Plan the timing of each call in Dayplanner.</p>
-              <div class="ap-setup-booking-grid">${bookingTypeChoices(record)}</div>`}
-        </fieldset>` : ''}
+        ${callback ? auditionMethodChoices(record, true) : ''}
       </div>`;
       else if (step === 1) {
         const tape = record.methods.length === 1 && record.methods.includes('self_tape');
         const groupBooking = record.mode === 'group';
         const timingHelpId = `ap-setup-timing-${escapeId(record.id)}`;
-        const additionalOptions = `<fieldset class="ap-setup-additional-options"><legend>How can people take part?</legend><p>Select all that apply. Performers can choose more than one.</p><div class="ap-setup-method-list">${methods.map(([key,label,icon,description])=>`<label class="ap-setup-method-card ${record.methods.includes(key)?'selected':''}"><input type="checkbox" data-multi="methods" value="${key}" ${record.methods.includes(key)?'checked':''}><span class="ap-setup-method-icon" aria-hidden="true" style="--method-icon:url('${encodeURI('/ASSETS/Images/Icons/' + icon)}')"></span><span class="ap-setup-method-copy"><strong>${label}</strong><small>${description}</small></span></label>`).join('')}</div></fieldset>`;
+        const additionalOptions = auditionMethodChoices(record);
         const modeExplainer = tape ? '' : `<aside class="ap-setup-mode-explainer"><strong>${e(modes.find(mode => mode[0] === record.mode)?.[1] || 'Booking option')}</strong><p>${e(modeExamples[record.mode] || '')}</p></aside>`;
         const placesPanel = ['group','arrival'].includes(record.mode) && !tape ? `<section class="ap-setup-capacity"><h3>${record.mode === 'group' ? 'Places in each group session' : 'Performers per arrival time'}</h3><label class="ap-setup-field ap-setup-capacity-field"><input type="number" data-field="capacity" value="${e(record.capacity || '1')}" aria-label="${record.mode === 'group' ? 'Places per group session' : 'Performers per arrival time'}" min="1" max="200" step="1"></label><p>${record.mode === 'group' ? 'How many performers can book a place in each group session?' : 'How many performers can arrive together and take turns auditioning?'}</p></section>` : '';
         const modeSettings = tape ? '<p class="ap-setup-note">People submit a recording. They do not book a live audition time.</p>' : record.mode !== 'walkin' ? `
@@ -27883,7 +27881,6 @@ See you soon!
             <span class="ap-setup-date-icon" aria-hidden="true"><span class="ap-setup-date-tab-icon"></span></span>
             <span><h3>${dateTitle}</h3><p>${dateHelp}</p></span>
           </header>
-          ${callback ? `<details><summary>How will callbacks take place?</summary><div class="ap-setup-grid">${methods.map(([key, label]) => multiChoice(label, 'methods', key, record.methods.includes(key))).join('')}</div></details>` : ''}
           <div class="ap-setup-days">
             <nav class="ap-setup-day-tabs" aria-label="Audition dates">
               ${tapeOnly ? '' : days.map((day, index) => `<button type="button" data-day-tab="${index}" aria-current="${!showSelfTape && dayIndex === index}">${headerDaySummary(day, `Day ${index + 1}`)}</button>`).join('')}
