@@ -28565,7 +28565,7 @@ See you soon!
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
       return `<section class="callback-plan callback-library" data-callback-library>
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Add as many calls as you need. You can mix different types of call in the same callback.</p>
+        <p>Add the calls you need and how much time each will take. Use Fill the day in Dayplanner to find times for them.</p>
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}">${callbackTileIcon(icon)}<span class="callback-start-copy"><strong>${label}</strong><span>${hint}</span></span></button>`).join('')}
         </div>
@@ -28573,7 +28573,7 @@ See you soon!
         ${calls.length > 1 ? '<p class="ap-setup-field-help">Drag the handles to reorder calls.</p>' : ''}
         <span class="sr-only" data-callback-reorder-status role="status"></span>
         ${calls.map(call => `<details data-callback-call="${e(call.id)}">
-          <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${call.description ? ' · ' + e(call.description) : ''}</span></span><span class="callback-call-controls">
+          <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong>${e(call.name || 'Untitled call')}</strong><span>${e(callbackSessionTypes[call.type])}${callbackCallMinutes(call) ? ' · ' + callbackDurationLabel(callbackCallMinutes(call)) : ''}${call.description ? ' · ' + e(call.description) : ''}</span></span><span class="callback-call-controls">
             <span class="pi-builder-chevron callback-call-chevron" aria-hidden="true"></span>
             <button type="button" class="callback-call-grip" data-callback-grip aria-label="Reorder ${e(call.name || 'call')}" title="Drag to reorder or use the up and down arrow keys"${calls.length < 2 ? ' disabled' : ''}><span aria-hidden="true">⠿</span></button>
             <button type="button" class="btn-secondary callback-row-button callback-call-delete" data-callback-action="call:remove" aria-label="Delete ${e(call.name || 'call')}" title="Delete call">${callbackTileIcon('Bin.svg')}</button>
@@ -28586,7 +28586,13 @@ See you soon!
                 ${callbackSelect('Call type', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
               </div>
             </details>
-            ${callbackInput('Short description (optional)', 'description', call.description)}
+            <div class="callback-fields">
+              ${call.type === 'individual'
+                ? callbackInput('Minutes per performer', 'appointmentMinutes', call.appointmentMinutes, 'number', 'min="1" max="240"') +
+                  callbackInput('How many appointments do you expect?', 'appointmentCount', call.appointmentCount, 'number', 'min="1" max="1440"')
+                : callbackInput('How much time do you need for this call? (minutes)', 'durationMinutes', call.durationMinutes, 'number', 'min="1" max="1440"')}
+              ${callbackInput('Short description (optional)', 'description', call.description)}
+            </div>
             ${callbackCallIncludesAllRoles(call)
               ? '<p class="ap-setup-field-help">Everyone invited to callbacks can take part, regardless of role.</p>'
               : callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
@@ -28650,6 +28656,86 @@ See you soon!
       return issues;
     }
 
+    function callbackCallMinutes(call) {
+      const duration = call.type === 'individual'
+        ? Number(call.appointmentMinutes) * Number(call.appointmentCount)
+        : Number(call.durationMinutes);
+      return Number.isInteger(duration) && duration > 0 ? duration : 0;
+    }
+
+    function callbackDurationLabel(minutes) {
+      const hours = Math.floor(minutes / 60);
+      const remaining = minutes % 60;
+      return [hours ? `${hours} hr` : '', remaining || !hours ? `${remaining} min` : ''].filter(Boolean).join(' ');
+    }
+
+    function callbackDayBudget(day) {
+      const start = day.start ? timeToMins(day.start) : 0;
+      const end = day.end ? timeToMins(day.end) : start;
+      const blocks = [...callbackSessions(day), ...(day.breaks || [])]
+        .filter(item => item.start && item.end)
+        .map(item => [Math.max(start, timeToMins(item.start)), Math.min(end, timeToMins(item.end))])
+        .filter(([from, to]) => to > from)
+        .sort(([a], [b]) => a - b);
+      const gaps = [];
+      let cursor = start;
+      for (const [from, to] of blocks) {
+        if (from > cursor) gaps.push([cursor, from]);
+        cursor = Math.max(cursor, to);
+      }
+      if (end > cursor) gaps.push([cursor, end]);
+      const available = day.start && day.end ? Math.max(0, end - start) : 0;
+      const free = available ? gaps.reduce((total, [from, to]) => total + to - from, 0) : 0;
+      return { available, used: available - free, free, gaps };
+    }
+
+    function unscheduledCallbackCalls(record, targetDay) {
+      const linked = new Set(ensureDays(record).flatMap(day => callbackSessions(day)
+        .filter(session => day !== targetDay || session.start || session.end || session.locked)
+        .map(session => session.callId)));
+      return callbackCalls(record).filter(call => !linked.has(call.id));
+    }
+
+    function callbackBudgetMarkup(record, day) {
+      const { available, used, free } = callbackDayBudget(day);
+      const pending = unscheduledCallbackCalls(record, day);
+      return `<div data-callback-budget aria-live="polite">
+        ${available ? `<p><strong>${callbackDurationLabel(available)} available</strong> · ${callbackDurationLabel(used)} used · ${callbackDurationLabel(free)} free</p>` : '<p>Add the callback hours before filling the day.</p>'}
+        ${pending.length ? `<details><summary>Unscheduled calls (${pending.length}) · ${callbackDurationLabel(pending.reduce((sum, call) => sum + callbackCallMinutes(call), 0))} planned</summary><ul>${pending.map(call => `<li>${e(call.name || 'Untitled call')} · ${callbackCallMinutes(call) ? callbackDurationLabel(callbackCallMinutes(call)) : 'Add a duration in Callback plan'}</li>`).join('')}</ul></details>` : ''}
+      </div>`;
+    }
+
+    function callbackSessionFromCall(call) {
+      return {
+        id: crypto.randomUUID(), callId: call.id, name: call.name, type: call.type,
+        start: '', end: '', minutes: call.appointmentMinutes || '10', gap: '0',
+        entries: (call.activityIds || []).map(activity => ({ id: crypto.randomUUID(), activity, timing: 'order', minutes: '10' })),
+      };
+    }
+
+    function fillCallbackDay(record, day) {
+      const { available, gaps } = callbackDayBudget(day);
+      if (!available) return 0;
+      const sessions = callbackSessions(day);
+      const candidates = unscheduledCallbackCalls(record, day)
+        .map(call => ({ call, minutes: callbackCallMinutes(call) }))
+        .filter(item => item.minutes)
+        .sort((a, b) => b.minutes - a.minutes);
+      let added = 0;
+      for (const { call, minutes } of candidates) {
+        const gap = gaps.find(([from, to]) => to - from >= minutes);
+        if (!gap) continue;
+        const existing = sessions.find(session => session.callId === call.id && !session.start && !session.end && !session.locked);
+        const session = existing || callbackSessionFromCall(call);
+        session.start = auditionSlotClock(gap[0]);
+        session.end = auditionSlotClock(gap[0] + minutes);
+        gap[0] += minutes;
+        if (!existing) sessions.push(session);
+        added++;
+      }
+      return added;
+    }
+
     function callbackPlanner(record, day) {
       const sessions = callbackSessions(day);
       const library = callbackActivities(record);
@@ -28659,7 +28745,9 @@ See you soon!
       for (let i = 0; i < ordered.length; i++) if (ordered[i].start) ordered[i] = timed[timedIndex++];
       return `<section class="callback-plan" data-callback-day="${e(day.id)}" style="--callback-accent:${colour(record)}">
         <h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}${e(record.name || 'Callback running order')}</h3>
-        <p>Build the running order for ${e(niceDate(day.date))}. Leave the plan empty for an informal callback.</p>
+        <p>Running order for ${e(niceDate(day.date))}. Fill the day fits unscheduled calls around existing sessions and breaks.</p>
+        ${callbackBudgetMarkup(record, day)}
+        ${unscheduledCallbackCalls(record, day).length && callbackDayBudget(day).available ? '<button type="button" class="btn-secondary" data-callback-action="fillDay">Fill the day</button>' : ''}
         ${ordered.map(session => {
           const issues = callbackIssues(session, day, sessions);
           const slots = session.type === 'individual' && !issues.length ? buildProposedAuditionSlots(record.id, {
@@ -28667,14 +28755,15 @@ See you soon!
             slot_length: session.minutes, buffer: session.gap,
           }) : [];
           return `<details data-callback-session="${e(session.id)}">
-            <summary class="callback-icon-label">${callbackTileIcon(callbackSessionIcons[session.type])}<span>${e(session.name || callbackSessionTypes[session.type])} · ${e(session.start && session.end ? niceTimeRange(session.start, session.end) : 'No fixed time')}${session.entries.length ? ` · ${session.entries.length} activities` : ''}${issues.length ? ' · Check timing' : ''}</span></summary>
+            <summary class="callback-icon-label">${callbackTileIcon(callbackSessionIcons[session.type])}<span>${e(session.name || callbackSessionTypes[session.type])} · ${e(session.start && session.end ? niceTimeRange(session.start, session.end) : 'No fixed time')}${session.entries.length ? ` · ${session.entries.length} activities` : ''}${session.locked ? ' · Locked' : ''}${issues.length ? ' · Check timing' : ''}</span></summary>
             <div class="callback-fields">
               ${callbackInput('Session name', 'name', session.name)}
               ${callbackSelect('Session type', 'type', Object.entries(callbackSessionTypes), session.type)}
-              ${callbackInput('Start time', 'start', session.start, 'time')}
-              ${callbackInput('Finish time', 'end', session.end, 'time')}
+              ${callbackInput('Start time', 'start', session.start, 'time', session.locked ? 'disabled' : '')}
+              ${callbackInput('Finish time', 'end', session.end, 'time', session.locked ? 'disabled' : '')}
               ${session.type === 'individual' ? callbackInput('Appointment length (minutes)', 'minutes', session.minutes, 'number', 'min="1" max="240"') + callbackInput('Gap between appointments (minutes)', 'gap', session.gap, 'number', 'min="0" max="120"') : ''}
             </div>
+            ${session.start && session.end && session.end > session.start ? `<label><input type="checkbox" data-callback-field="locked"${session.locked ? ' checked' : ''}> Lock this time</label>` : ''}
             ${issues.length ? `<ul class="callback-timing-issues">${issues.map(issue => `<li class="callback-icon-label">${callbackTileIcon('Alert.svg')}${e(issue)}</li>`).join('')}</ul>` : ''}
             ${slots.length ? `<details><summary class="callback-icon-label">${callbackTileIcon('time.svg')}${slots.length} empty appointments</summary><ul>${slots.map(slot => `<li>${e(niceTimeRange(slot.slot_time, auditionSlotClock(timeToMins(slot.slot_time) + Number(session.minutes))))}</li>`).join('')}</ul></details>` : ''}
             ${session.type === 'break' ? '' : `<ol>${session.entries.map(entry => {
@@ -28820,8 +28909,11 @@ See you soon!
           }
         }
         save(record);
-        if (input.matches('select') || key === 'repeat') refresh();
-        else if (day) root.querySelector('[data-callback-recalculate]').hidden = false;
+        if (input.matches('select') || key === 'repeat' || key === 'locked') refresh();
+        else if (day) {
+          root.querySelector('[data-callback-recalculate]').hidden = false;
+          root.querySelector('[data-callback-budget]').outerHTML = callbackBudgetMarkup(record, day);
+        }
       };
       root.onclick = event => {
         const bulk = event.target.closest('[data-callback-all-roles]');
@@ -28838,6 +28930,18 @@ See you soon!
         const [kind, action] = button.dataset.callbackAction.split(':');
         if (kind === 'choose') {
           button.closest('[data-callback-library]').querySelector('.callback-tile')?.focus();
+          return;
+        }
+        if (kind === 'fillDay') {
+          const added = fillCallbackDay(record, day);
+          if (added) {
+            save(record);
+            refresh();
+          }
+          const remaining = unscheduledCallbackCalls(record, day).length;
+          showToast(added
+            ? `${added} ${added === 1 ? 'call scheduled' : 'calls scheduled'}.${remaining ? ` ${remaining} still unscheduled.` : ''}`
+            : 'No calls fit yet. Check their durations and the gaps in the day.');
           return;
         }
         if (kind === 'recalculate') {
@@ -28857,7 +28961,7 @@ See you soon!
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
           if (kind === 'session' && action === 'schedule') {
             const call = calls.find(item => item.id === root.querySelector('[data-callback-field="scheduleCall"]')?.value);
-            if (call) list.push({ id: crypto.randomUUID(), callId: call.id, name: call.name, type: call.type, start: '', end: '', minutes: '10', gap: '0', entries: call.activityIds.map(activity => ({ id: crypto.randomUUID(), activity, timing: 'order', minutes: '10' })) });
+            if (call) list.push(callbackSessionFromCall(call));
           }
           if (kind === 'activity') {
             const tile = callbackTiles.find(item => item[0] === button.dataset.callbackTemplate);
