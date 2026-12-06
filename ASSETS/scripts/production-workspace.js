@@ -28563,8 +28563,8 @@ See you soon!
       return `<section class="callback-plan callback-library" data-callback-library>
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
         <p>Add as many calls as you need. You can mix different types of call in the same callback.</p>
-        <div class="callback-tiles">
-          ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}">${callbackTileIcon(icon)}<strong>${label}</strong><span>${hint}</span></button>`).join('')}
+        <div class="callback-tiles callback-start-tiles">
+          ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}">${callbackTileIcon(icon)}<span class="callback-start-copy"><strong>${label}</strong><span>${hint}</span></span></button>`).join('')}
         </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
         ${calls.length > 1 ? '<p class="ap-setup-field-help">Drag the handles to reorder calls.</p>' : ''}
