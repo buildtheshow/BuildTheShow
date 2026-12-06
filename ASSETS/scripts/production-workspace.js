@@ -28457,7 +28457,7 @@ See you soon!
     };
 
     function callbackFieldLabel(label, key) {
-      const icon = callbackFieldIcons[key];
+      const icon = callbackFieldIcons[key === 'callRole' ? 'roles' : key];
       return icon ? `<span class="callback-icon-label">${callbackTileIcon(icon)}${label}</span>` : label;
     }
 
@@ -28469,25 +28469,26 @@ See you soon!
       return `<label class="ap-setup-field">${callbackFieldLabel(label, key)}<input data-callback-field="${key}" type="${type}" value="${e(value)}" ${extra}></label>`;
     }
 
-    function callbackChoices(label, key, options, values = []) {
+    function callbackChoices(label, key, options, values = [], radioName = '') {
       if (!options.length) return '';
-      const isRolePicker = key === 'roles';
+      const isSingleRole = key === 'callRole';
+      const isRolePicker = key === 'roles' || isSingleRole;
       const groups = new Map();
       if (isRolePicker) for (const option of options) {
         const type = option[2]?.trim() || 'No role type';
         if (!groups.has(type)) groups.set(type, []);
         groups.get(type).push(option);
       }
-      const renderOptions = entries => `<div class="callback-choice-grid">${entries.map(([id, name]) => `<label class="ap-setup-choice"><input type="checkbox" data-callback-field="${key}" value="${e(id)}"${values.includes(id) ? ' checked' : ''}> <span>${e(name)}</span></label>`).join('')}</div>`;
+      const renderOptions = entries => `<div class="callback-choice-grid">${entries.map(([id, name]) => `<label class="ap-setup-choice"><input ${isSingleRole ? `type="radio" name="${e(radioName)}"` : 'type="checkbox"'} data-callback-field="${key}" value="${e(id)}"${values.includes(id) ? ' checked' : ''}> <span>${e(name)}</span></label>`).join('')}</div>`;
       const allSelected = options.every(([id]) => values.includes(id));
       return `<fieldset class="callback-choice-set">
         <legend>${callbackFieldLabel(label, key)}</legend>
-        ${isRolePicker ? `<div class="callback-role-tools"><span>Choose any roles that apply.</span><button type="button" class="btn-secondary" data-callback-all-roles>${allSelected ? 'Clear all' : 'Select all'}</button></div>` : ''}
+        ${isSingleRole ? '<p class="ap-setup-field-help">Choose one character.</p>' : isRolePicker ? `<div class="callback-role-tools"><span>Choose any roles that apply.</span><button type="button" class="btn-secondary" data-callback-all-roles>${allSelected ? 'Clear all' : 'Select all'}</button></div>` : ''}
         ${isRolePicker ? [...groups].sort(([a], [b]) => {
           const order = ['Principal', 'Supporting', 'Featured', 'Cameo', 'Group', 'Ensemble'];
           const rank = type => order.includes(type) ? order.indexOf(type) : type === 'No role type' ? order.length + 1 : order.length;
           return rank(a) - rank(b) || a.localeCompare(b);
-        }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><div class="callback-role-tools"><strong>${e(type)}</strong><button type="button" class="btn-secondary" data-callback-all-roles>${entries.every(([id]) => values.includes(id)) ? 'Clear all' : 'Select all'}</button></div>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
+        }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><div class="callback-role-tools"><strong>${e(type)}</strong>${isSingleRole ? '' : `<button type="button" class="btn-secondary" data-callback-all-roles>${entries.every(([id]) => values.includes(id)) ? 'Clear all' : 'Select all'}</button>`}</div>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
       </fieldset>`;
     }
 
@@ -28708,8 +28709,8 @@ See you soon!
               </div>
             </details>
             ${byRole ? `<p class="ap-setup-field-help">Everyone invited for this role arrives at the same time.</p>
-              ${callbackSelect('Role for this call', 'callRole', [['', 'Choose one role'], ...characters.map(role => [role.id, role.name])], callbackRoleId(call))}
-              ${call.roles?.length > 1 ? '<p class="ap-setup-field-help">This call has multiple roles saved. Choose one role here and create a separate call for each other role.</p>' : ''}` : ''}
+              ${callbackChoices('Role for this call', 'callRole', characters.map(role => [role.id, role.name, role.role_type]), [callbackRoleId(call)], `callback-role-${call.id}`)}
+              ${call.roles?.length > 1 ? '<p class="ap-setup-field-help" data-callback-role-warning>This call has multiple roles saved. Choose one role here and create a separate call for each other role.</p>' : ''}` : ''}
             ${callbackAllowsGrouping(call)
               ? callbackSelect('How should performers be grouped?', 'groupMode', [
                   ['', 'One group'], ['fixed', 'One specific group'], ['split', 'Split into smaller groups'],
@@ -29084,6 +29085,7 @@ See you soon!
           const role = characters.find(item => item.id === input.value);
           target.roles = role ? [role.id] : [];
           target.roleName = role?.name || '';
+          input.closest('[data-callback-call]').querySelector('[data-callback-role-warning]')?.remove();
         } else if (['roles', 'materials', 'activityIds', 'callbackMaterials'].includes(key)) {
           const fieldset = input.closest('fieldset');
           target[key] = [...fieldset.querySelectorAll('input:checked')].map(box => box.value);
