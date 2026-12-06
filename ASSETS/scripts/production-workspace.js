@@ -28477,7 +28477,7 @@ See you soon!
           const order = Object.keys(ROLE_TYPE_CLASSES);
           const rank = type => order.includes(type) ? order.indexOf(type) : type === 'No role type' ? order.length + 1 : order.length;
           return rank(a) - rank(b) || a.localeCompare(b);
-        }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><strong>${e(type)}</strong>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
+        }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><div class="callback-role-tools"><strong>${e(type)}</strong><button type="button" class="btn-secondary" data-callback-all-roles>${entries.every(([id]) => values.includes(id)) ? 'Clear all' : 'Select all'}</button></div>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
       </fieldset>`;
     }
 
@@ -28909,8 +28909,11 @@ See you soon!
         } else if (['roles', 'materials', 'activityIds', 'callbackMaterials'].includes(key)) {
           const fieldset = input.closest('fieldset');
           target[key] = [...fieldset.querySelectorAll('input:checked')].map(box => box.value);
-          const bulk = fieldset.querySelector('[data-callback-all-roles]');
-          if (bulk) bulk.textContent = target[key].length === fieldset.querySelectorAll('input').length ? 'Clear all' : 'Select all';
+          for (const bulk of fieldset.querySelectorAll('[data-callback-all-roles]')) {
+            const scope = bulk.closest('.callback-role-group') || fieldset;
+            const boxes = [...scope.querySelectorAll('[data-callback-field="roles"]')];
+            bulk.textContent = boxes.every(box => box.checked) ? 'Clear all' : 'Select all';
+          }
         } else {
           if (key === 'name' && target === find(input, 'call', calls) && callbackCallIncludesAllRoles(target)) target.preset = 'together';
           target[key] = input.type === 'checkbox' ? input.checked : input.value;
@@ -28929,7 +28932,8 @@ See you soon!
       root.onclick = event => {
         const bulk = event.target.closest('[data-callback-all-roles]');
         if (bulk) {
-          const boxes = [...bulk.closest('fieldset').querySelectorAll('input[type="checkbox"]')];
+          const scope = bulk.closest('.callback-role-group') || bulk.closest('fieldset');
+          const boxes = [...scope.querySelectorAll('[data-callback-field="roles"]')];
           const checked = !boxes.every(box => box.checked);
           boxes.forEach(box => { box.checked = checked; });
           boxes[0]?.dispatchEvent(new Event('change', { bubbles: true }));
