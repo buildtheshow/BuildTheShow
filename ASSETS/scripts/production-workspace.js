@@ -28569,11 +28569,11 @@ See you soon!
     }
 
     const callbackStarts = [
-      ['together', 'Everyone together', 'Give everyone invited to the call the same arrival time, regardless of role.', 'group', 'Production Team.svg'],
-      ['role', 'By role', 'Bring in performers being considered for the same role.', 'group', 'performer-outline.svg'],
-      ['group', 'By group', 'See how performers being considered for different roles work together.', 'group', 'audition-booking-type-groupsession.svg'],
-      ['shared', 'Shared Appointment', 'Give a group one arrival time, then audition each performer in turn.', 'shared', callbackSessionIcons.shared],
-      ['individual', 'Individual appointments', 'Give each performer their own scheduled callback appointment.', 'individual', 'audition-booking-type-owntime.svg'],
+      ['together', 'Everyone together', 'group', 'Production Team.svg'],
+      ['role', 'By role', 'group', 'performer-outline.svg'],
+      ['group', 'By group', 'group', callbackSessionIcons.group],
+      ['shared', 'Shared Appointment', 'shared', callbackSessionIcons.shared],
+      ['individual', 'Individual appointments', 'individual', callbackSessionIcons.individual],
     ];
 
     const callbackOptionGuide = {
@@ -28594,6 +28594,12 @@ See you soon!
         'Your team wants to see how potential casting choices work alongside one another. You might be looking at character relationships, vocal compatibility, comedic timing, or how naturally performers interact.',
         'Choose which roles you want to see together and set aside time for the call. Your team can then try different combinations of performers using the same material.',
         "You're considering two performers for Dorothy and three for Scarecrow. You invite all five to attend the same call so your team can try different pairings and see which performers work best together.",
+      ],
+      shared: [
+        'A group of performers arrives at the same time. Each performer then auditions individually.',
+        'Your team can hear several performers sing or read the same material on their own while everyone is ready to take their turn.',
+        'Enter how many performers will arrive together and how many minutes each person needs. Dayplanner reserves one block with a turn for each performer.',
+        'Four performers arrive together to sing for Dorothy. Each gets 15 minutes on their own, so Dayplanner reserves an hour for the group.',
       ],
       individual: [
         'Each performer is given their own scheduled callback appointment, rather than arriving at the same time as other performers.',
@@ -28637,18 +28643,15 @@ See you soon!
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
         <p>Add the calls you need and how much time each will take. Use Fill the day in Dayplanner to find times for them.</p>
         <div class="callback-tiles callback-start-tiles">
-          ${callbackStarts.map(([key, label, hint, , icon]) => `<button type="button" class="callback-tile" data-callback-action="call:start" data-callback-template="${key}">${callbackTileIcon(icon)}<span class="callback-start-copy"><strong>${label}</strong><span>${hint}</span></span></button>`).join('')}
-        </div>
-        <details class="callback-option-guide">
-          <summary>Learn about callback options</summary>
-          ${callbackStarts.filter(([key]) => callbackOptionGuide[key]).map(([key, label]) => `
-            <details>
-              <summary>${e(label)}</summary>
+          ${callbackStarts.map(([key, label, , icon]) => `
+            <article class="callback-option-card">
+              <h4>${callbackTileIcon(icon)}${e(label)}</h4>
               <dl>${['What is it?', 'Why choose this?', 'How does it work?', 'For example'].map((heading, index) =>
                 `<dt>${heading}</dt><dd>${e(callbackOptionGuide[key][index])}</dd>`
               ).join('')}</dl>
-            </details>`).join('')}
-        </details>
+              <button type="button" class="btn-secondary callback-tile" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">Add call</button>
+            </article>`).join('')}
+        </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
         ${calls.length > 1 ? '<p class="ap-setup-field-help">Drag the handles to reorder calls.</p>' : ''}
         <span class="sr-only" data-callback-reorder-status role="status"></span>
@@ -29095,8 +29098,8 @@ See you soon!
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call') {
-            const preset = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate);
-            list.push({ id: crypto.randomUUID(), name: preset?.[3] ? preset[1] : '', type: preset?.[3] || 'group', preset: preset?.[0] || '', roles: [], activityIds: [] });
+            const [preset, name, type] = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate) || ['', '', 'group'];
+            list.push({ id: crypto.randomUUID(), name, type, preset, roles: [], activityIds: [] });
           }
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
           if (kind === 'session' && action === 'schedule') {
