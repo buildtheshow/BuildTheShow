@@ -28640,7 +28640,10 @@ See you soon!
       const type = callbackIsRoleCall(call)
         ? (callbackRoleId(call) ? 'By role' : 'By role · Choose one role')
         : callbackSessionTypes[call.type];
-      return [type, minutes ? callbackDurationLabel(minutes) : '', call.description].filter(Boolean).join(' · ');
+      const time = minutes && callbackHasIndividualTurns(call.type)
+        ? `${Number(call.appointmentCount)} × ${callbackDurationLabel(Number(call.appointmentMinutes))} = ${callbackDurationLabel(minutes)}`
+        : minutes ? callbackDurationLabel(minutes) : 'Time needed';
+      return [type, time, call.description].filter(Boolean).join(' · ');
     }
 
     function callbackAllowsGrouping(call) {
@@ -28673,7 +28676,7 @@ See you soon!
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
       return `<section class="callback-plan callback-library" data-callback-library>
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Add the calls you need and how much time each will take. Use Fill the day in Dayplanner to find times for them.</p>
+        <p>Add what you want to see and how long it will take. Dayplanner finds times for your calls.</p>
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon]) => `
             <article class="callback-option-card">
@@ -28689,15 +28692,13 @@ See you soon!
             </article>`).join('')}
         </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
-        ${calls.length > 1 ? '<p class="ap-setup-field-help">Drag the handles to reorder calls.</p>' : ''}
-        <span class="sr-only" data-callback-reorder-status role="status"></span>
+        <div data-callback-plan-time aria-live="polite">${callbackPlanTime(record)}</div>
         ${calls.map(call => {
           const groupPlan = callbackGroupPlan(call);
           const byRole = callbackIsRoleCall(call);
           return `<details data-callback-call="${e(call.id)}">
           <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong data-callback-call-title>${e(callbackCallLabel(call))}</strong><span data-callback-call-summary>${e(callbackCallSummary(call))}</span></span><span class="callback-call-controls">
             <span class="pi-builder-chevron callback-call-chevron" aria-hidden="true"></span>
-            <button type="button" class="callback-call-grip" data-callback-grip aria-label="Reorder ${e(call.name || 'call')}" title="Drag to reorder or use the up and down arrow keys"${calls.length < 2 ? ' disabled' : ''}><span aria-hidden="true">⠿</span></button>
             <button type="button" class="btn-secondary callback-row-button callback-call-delete" data-callback-action="call:remove" aria-label="Delete ${e(call.name || 'call')}" title="Delete call">${callbackTileIcon('Bin.svg')}</button>
           </span></summary>
           <div class="callback-call-body">
@@ -28835,7 +28836,7 @@ See you soon!
       const plan = callbackGroupPlan(call);
       if (!plan) return [];
       const scheduled = new Set(ensureDays(record).flatMap(day => callbackSessions(day)
-        .filter(session => session.callId === call.id && (day !== targetDay || session.start || session.end || session.locked))
+        .filter(session => session.callId === call.id && ((targetDay && day !== targetDay) || session.start || session.end || session.locked))
         .map(session => session.groupIndex)));
       if (scheduled.has(undefined)) return [];
       return plan.sizes.map((size, index) => ({ size, index, minutes: plan.minutes }))
@@ -28849,6 +28850,34 @@ See you soon!
       return callbackCalls(record).filter(call => !linked.has(call.id) || pendingCallbackGroups(record, targetDay, call).length);
     }
 
+    function pendingCallbackMinutes(record, day, call) {
+      return callbackGroupPlan(call)
+        ? pendingCallbackGroups(record, day, call).reduce((sum, group) => sum + group.minutes, 0)
+        : callbackCallMinutes(call);
+    }
+
+    function callbackPlanTime(record) {
+      const days = ensureDays(record);
+      const budgets = days.map(callbackDayBudget);
+      const dayIndex = budgets.findIndex((budget, index) => budget.available && days[index].date);
+      const scheduledDays = budgets.filter((_, index) => days[index].date);
+      const available = scheduledDays.reduce((sum, budget) => sum + budget.available, 0);
+      const free = scheduledDays.reduce((sum, budget) => sum + budget.free, 0);
+      const calls = callbackCalls(record);
+      const planned = calls.reduce((sum, call) => sum + callbackCallMinutes(call), 0);
+      const pending = unscheduledCallbackCalls(record, null);
+      const pendingMinutes = pending.reduce((sum, call) => sum + pendingCallbackMinutes(record, null, call), 0);
+      const left = free - pendingMinutes;
+      const needsRole = pending.filter(call => callbackIsRoleCall(call) && !callbackRoleId(call));
+      const needsTime = pending.filter(call => !needsRole.includes(call) && !callbackCallMinutes(call));
+      return `<p><strong>${callbackDurationLabel(planned)} planned</strong>${available
+        ? ` · ${callbackDurationLabel(available)} in callback hours · ${left < 0 ? `${callbackDurationLabel(-left)} over` : `${callbackDurationLabel(left)} left`}`
+        : ' · Add a date and callback hours in Dates &amp; location.'}</p>
+        ${needsRole.length ? `<p>Choose a role for ${needsRole.length} ${needsRole.length === 1 ? 'call' : 'calls'}.</p>` : ''}
+        ${needsTime.length ? `<p>Add timing for ${needsTime.length} ${needsTime.length === 1 ? 'call' : 'calls'}.</p>` : ''}
+        ${dayIndex >= 0 && calls.length ? `<button type="button" class="btn-secondary" data-callback-action="openDayplanner" data-callback-day-index="${dayIndex}">Open Dayplanner</button>` : ''}`;
+    }
+
     function callbackBudgetMarkup(record, day) {
       const { available, used, free } = callbackDayBudget(day);
       const pending = unscheduledCallbackCalls(record, day);
@@ -28856,9 +28885,7 @@ See you soon!
         const plan = callbackGroupPlan(call);
         return plan?.minutes && plan.message ? [`<li>${e(callbackCallLabel(call))} · ${e(plan.message)}</li>`] : [];
       });
-      const minutesFor = call => callbackGroupPlan(call)
-        ? pendingCallbackGroups(record, day, call).reduce((sum, group) => sum + group.minutes, 0)
-        : callbackCallMinutes(call);
+      const minutesFor = call => pendingCallbackMinutes(record, day, call);
       return `<div data-callback-budget aria-live="polite">
         ${available ? `<p><strong>${callbackDurationLabel(available)} available</strong> · ${callbackDurationLabel(used)} used · ${callbackDurationLabel(free)} free</p>` : '<p>Add the callback hours before filling the day.</p>'}
         ${pending.length ? `<details><summary>Unscheduled calls (${pending.length}) · ${callbackDurationLabel(pending.reduce((sum, call) => sum + minutesFor(call), 0))} planned</summary><ul>${pending.map(call => `<li>${e(callbackCallLabel(call))} · ${minutesFor(call) ? callbackDurationLabel(minutesFor(call)) : 'Check the call settings'}</li>`).join('')}</ul></details>` : ''}
@@ -28979,77 +29006,10 @@ See you soon!
       </section>`;
     }
 
-    function bindCallbackCallReorder(root, calls, record, refresh) {
-      const grips = root.querySelectorAll('[data-callback-grip]');
-      for (const grip of grips) {
-        const row = grip.closest('[data-callback-call]');
-        const id = row.dataset.callbackCall;
-        const move = destination => {
-          const index = calls.findIndex(call => call.id === id);
-          if (index < 0 || destination < 0 || destination >= calls.length || destination === index) return;
-          calls.splice(destination, 0, ...calls.splice(index, 1));
-          save(record);
-          refresh();
-          const updated = (root.isConnected ? root : document).querySelector(`[data-callback-call="${CSS.escape(id)}"]`);
-          updated?.querySelector('[data-callback-grip]')?.focus({ preventScroll: true });
-          const status = updated?.closest('[data-callback-library]')?.querySelector('[data-callback-reorder-status]');
-          if (status) status.textContent = `Moved to position ${destination + 1} of ${calls.length}.`;
-        };
-
-        grip.onclick = event => event.preventDefault();
-        grip.onkeydown = event => {
-          if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
-          event.preventDefault();
-          move(calls.findIndex(call => call.id === id) + (event.key === 'ArrowUp' ? -1 : 1));
-        };
-        grip.onpointerdown = event => {
-          if (!event.isPrimary || event.button !== 0) return;
-          event.preventDefault();
-          grip.focus({ preventScroll: true });
-          const startY = event.clientY;
-          const rows = [...root.querySelectorAll('[data-callback-call]')];
-          const otherRows = rows.filter(item => item !== row);
-          let marker;
-          let destination;
-          grip.setPointerCapture(event.pointerId);
-          const track = pointer => {
-            marker?.removeAttribute('data-callback-drop');
-            marker = null;
-            destination = undefined;
-            if (Math.abs(pointer.clientY - startY) < 5) return;
-            const first = rows[0].getBoundingClientRect();
-            const last = rows.at(-1).getBoundingClientRect();
-            if (pointer.clientX < first.left || pointer.clientX > first.right ||
-                pointer.clientY < first.top - 24 || pointer.clientY > last.bottom + 24) return;
-            const before = otherRows.findIndex(item => {
-              const bounds = item.querySelector('summary').getBoundingClientRect();
-              return pointer.clientY < bounds.top + bounds.height / 2;
-            });
-            destination = before < 0 ? otherRows.length : before;
-            if (destination === calls.findIndex(call => call.id === id)) return;
-            marker = otherRows[before] || otherRows.at(-1);
-            marker.dataset.callbackDrop = before < 0 ? 'after' : 'before';
-          };
-          const clear = () => {
-            marker?.removeAttribute('data-callback-drop');
-            grip.onpointermove = grip.onpointerup = grip.onlostpointercapture = null;
-          };
-          grip.onpointermove = track;
-          grip.onlostpointercapture = clear;
-          grip.onpointerup = pointer => {
-            track(pointer);
-            clear();
-            if (destination !== undefined) move(destination);
-          };
-        };
-      }
-    }
-
     function bindCallbackPlan(root, record, day, refresh) {
       const library = callbackActivities(record);
       const sessions = day ? callbackSessions(day) : [];
       const calls = callbackCalls(record);
-      bindCallbackCallReorder(root, calls, record, refresh);
       const find = (element, key, list) => list.find(item => item.id === element.closest(`[data-callback-${key}]`)?.dataset[`callback${key[0].toUpperCase()}${key.slice(1)}`]);
       const createActivity = () => {
         const activity = { id: crypto.randomUUID(), name: '', category: 'Scene reading', participation: 'Decided on the day', preparation: 'Decide later', roles: [], materials: [] };
@@ -29107,6 +29067,8 @@ See you soon!
           if (groupSummary) groupSummary.textContent = callbackGroupSummary(callbackGroupPlan(target));
         }
         save(record);
+        const planTime = root.querySelector('[data-callback-plan-time]');
+        if (planTime) planTime.innerHTML = callbackPlanTime(record);
         if (input.matches('select') || key === 'repeat' || key === 'locked') refresh();
         else if (day) {
           root.querySelector('[data-callback-recalculate]').hidden = false;
@@ -29129,6 +29091,10 @@ See you soon!
         const [kind, action] = button.dataset.callbackAction.split(':');
         if (kind === 'choose') {
           button.closest('[data-callback-library]').querySelector('.callback-tile')?.focus();
+          return;
+        }
+        if (kind === 'openDayplanner') {
+          openDayplanner(record, Number(button.dataset.callbackDayIndex));
           return;
         }
         if (kind === 'fillDay') {
