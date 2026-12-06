@@ -28741,7 +28741,7 @@ See you soon!
             <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
           </div>
         </details>`; }).join('')}
-        <button type="button" class="callback-add-another" data-callback-action="call:add">+ Add a call</button>
+        <button type="button" class="callback-add-another" data-callback-action="choose">+ Add a call</button>
       </section>`;
     }
 
@@ -28843,14 +28843,32 @@ See you soon!
         .filter(group => !scheduled.has(group.index));
     }
 
+    function pendingIndividualAppointments(record, call) {
+      const count = Number(call.appointmentCount);
+      if (!callbackCallMinutes(call)) return 0;
+      const scheduled = ensureDays(record).flatMap(callbackSessions)
+        .filter(session => session.callId === call.id && session.type === 'individual' && session.start && session.end)
+        .reduce((sum, session) => {
+          const minutes = Number(session.minutes);
+          const gap = Number(session.gap);
+          const length = timeToMins(session.end) - timeToMins(session.start);
+          return sum + (minutes > 0 && gap >= 0 && length >= minutes ? Math.floor((length + gap) / (minutes + gap)) : 0);
+        }, 0);
+      return Math.max(0, count - scheduled);
+    }
+
     function unscheduledCallbackCalls(record, targetDay) {
       const linked = new Set(ensureDays(record).flatMap(day => callbackSessions(day)
-        .filter(session => day !== targetDay || session.start || session.end || session.locked)
+        .filter(session => (targetDay && day !== targetDay) || session.start || session.end || session.locked)
         .map(session => session.callId)));
-      return callbackCalls(record).filter(call => !linked.has(call.id) || pendingCallbackGroups(record, targetDay, call).length);
+      return callbackCalls(record).filter(call => {
+        if (call.type === 'individual' && linked.has(call.id)) return pendingIndividualAppointments(record, call) > 0;
+        return !linked.has(call.id) || pendingCallbackGroups(record, targetDay, call).length;
+      });
     }
 
     function pendingCallbackMinutes(record, day, call) {
+      if (call.type === 'individual') return pendingIndividualAppointments(record, call) * (Number(call.appointmentMinutes) || 0);
       return callbackGroupPlan(call)
         ? pendingCallbackGroups(record, day, call).reduce((sum, group) => sum + group.minutes, 0)
         : callbackCallMinutes(call);
@@ -28918,24 +28936,33 @@ See you soon!
       const candidates = unscheduledCallbackCalls(record, day).flatMap(call => {
         if (callbackGroupPlan(call)) return pendingCallbackGroups(record, day, call)
           .map(group => ({ call, group, minutes: group.minutes }));
+        if (call.type === 'individual') return [{
+          call, minutes: Number(call.appointmentMinutes), appointments: pendingIndividualAppointments(record, call),
+        }].filter(item => item.appointments);
         return [{ call, minutes: callbackCallMinutes(call) }];
       }).filter(item => item.minutes).sort((a, b) => b.minutes - a.minutes);
       let added = 0;
-      for (const { call, group, minutes } of candidates) {
-        const gap = gaps.find(([from, to]) => to - from >= minutes);
-        if (!gap) continue;
-        const existing = sessions.find(session => session.callId === call.id &&
-          (session.groupIndex === group?.index || (group?.index === 0 && session.groupIndex === undefined)) &&
-          !session.start && !session.end && !session.locked);
-        const session = existing || callbackSessionFromCall(call, group);
-        if (callbackIsRoleCall(call)) Object.assign(session, callbackRoleSessionFields(call));
-        if (call.type === 'shared') session.minutes = call.appointmentMinutes;
-        if (group) Object.assign(session, { groupIndex: group.index, groupSize: group.size });
-        session.start = auditionSlotClock(gap[0]);
-        session.end = auditionSlotClock(gap[0] + minutes);
-        gap[0] += minutes;
-        if (!existing) sessions.push(session);
-        added++;
+      for (const { call, group, minutes, appointments = 1 } of candidates) {
+        let remaining = appointments;
+        for (const gap of gaps) {
+          const count = Math.min(remaining, Math.floor((gap[1] - gap[0]) / minutes));
+          if (!count) continue;
+          const existing = sessions.find(session => session.callId === call.id &&
+            (session.groupIndex === group?.index || (group?.index === 0 && session.groupIndex === undefined)) &&
+            !session.start && !session.end && !session.locked);
+          const session = existing || callbackSessionFromCall(call, group);
+          if (callbackIsRoleCall(call)) Object.assign(session, callbackRoleSessionFields(call));
+          if (call.type === 'shared') session.minutes = call.appointmentMinutes;
+          if (call.type === 'individual') Object.assign(session, { minutes: call.appointmentMinutes, gap: '0' });
+          if (group) Object.assign(session, { groupIndex: group.index, groupSize: group.size });
+          session.start = auditionSlotClock(gap[0]);
+          gap[0] += minutes * count;
+          session.end = auditionSlotClock(gap[0]);
+          if (!existing) sessions.push(session);
+          added++;
+          remaining -= count;
+          if (!remaining) break;
+        }
       }
       return added;
     }
@@ -29119,7 +29146,7 @@ See you soon!
         const item = find(button, kind, list);
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
-          if (kind === 'call') {
+          if (kind === 'call' && action === 'start') {
             const [preset, name, type] = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate) || ['', '', 'group'];
             list.push({ id: crypto.randomUUID(), name, type, preset, roles: [], activityIds: [] });
           }
@@ -29163,7 +29190,7 @@ See you soon!
           const target = list[Math.min(removedCallIndex, list.length - 1)];
           const row = target && document.querySelector(`[data-callback-call="${CSS.escape(target.id)}"]`);
           const control = row?.querySelector('summary');
-          (control || document.querySelector('[data-callback-action="call:add"]'))?.focus({ preventScroll: true });
+          (control || document.querySelector('[data-callback-library] .callback-add-another'))?.focus({ preventScroll: true });
         }
         if (['activity', 'call', 'part', 'session'].includes(kind) && ['add', 'start', 'schedule'].includes(action) && list.length) {
           const scope = root.isConnected ? root : document;
