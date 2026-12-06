@@ -28552,7 +28552,6 @@ See you soon!
       ['role', 'By role', 'See who fits a particular role, like hearing everyone up for Dorothy sing.', 'group', 'performer-outline.svg'],
       ['group', 'By group', 'See how performers work together, like pairing Dorothy and Scarecrow for a scene.', 'group', 'audition-booking-type-groupsession.svg'],
       ['individual', 'Individual appointments', 'Give each performer a separate time slot, like ten minutes for a solo.', 'individual', 'audition-booking-type-owntime.svg'],
-      ['open', 'Decide on the day', 'Keep time open for anything you want to see again, like another reading.', 'open', 'time.svg'],
     ];
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
@@ -28691,6 +28690,7 @@ See you soon!
         }).join('')}
         ${callbackCalls(record).length ? callbackSelect('Call to schedule', 'scheduleCall', callbackCalls(record).map(call => [call.id, call.name || 'Untitled call']), '') + '<button type="button" class="btn-secondary" data-callback-action="session:schedule">Schedule call</button>' : ''}
         <button type="button" class="btn-secondary" data-callback-action="session:add">Add session</button>
+        <button type="button" class="btn-secondary callback-row-button" data-callback-action="session:add" data-callback-template="open">${callbackTileIcon('time.svg')}Reserve flexible time</button>
         <button type="button" class="btn-secondary" data-callback-action="recalculate" data-callback-recalculate hidden>Refresh running order</button>
         <details><summary class="callback-icon-label">${callbackTileIcon('script-scene.svg')}Callback activities</summary>${callbackLibrary(record)}</details>
       </section>`;
@@ -28858,7 +28858,10 @@ See you soon!
               Object.assign(activity, { template: key, name: key === 'custom' ? '' : label, category, participation, repeat: key === 'chemistry' });
             }
           }
-          if (kind === 'session' && action === 'add') list.push({ id: crypto.randomUUID(), name: '', type: 'group', start: '', end: '', minutes: '10', gap: '0', entries: [] });
+          if (kind === 'session' && action === 'add') {
+            const flexible = button.dataset.callbackTemplate === 'open';
+            list.push({ id: crypto.randomUUID(), name: flexible ? 'Flexible time' : '', type: flexible ? 'open' : 'group', start: '', end: '', minutes: '10', gap: '0', entries: [] });
+          }
           if (kind === 'entry') {
             const activity = action === 'create' ? createActivity().id : button.closest('[data-callback-session]').querySelector('[data-callback-field="pick"]').value;
             list.push({ id: crypto.randomUUID(), activity, timing: 'order', minutes: '10' });
