@@ -28574,18 +28574,20 @@ See you soon!
             <button type="button" class="callback-call-grip" data-callback-grip aria-label="Reorder ${e(call.name || 'call')}" title="Drag to reorder or use the up and down arrow keys"${calls.length < 2 ? ' disabled' : ''}><span aria-hidden="true">⠿</span></button>
             <button type="button" class="btn-secondary callback-row-button callback-call-delete" data-callback-action="call:remove" aria-label="Delete ${e(call.name || 'call')}" title="Delete call">${callbackTileIcon('Bin.svg')}</button>
           </span></summary>
-          <details class="callback-call-settings" data-callback-call-settings${!call.name ? ' open' : ''}>
-            <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}Edit name and call type</summary>
-            <div class="callback-fields">
-              ${callbackInput('Call name', 'name', call.name)}
-              ${callbackSelect('Call type', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
-            </div>
-          </details>
-          ${callbackInput('Short description (optional)', 'description', call.description)}
-          ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
-          ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
-          <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
-          <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
+          <div class="callback-call-body">
+            <details class="callback-call-settings" data-callback-call-settings${!call.name ? ' open' : ''}>
+              <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}Edit name and call type</summary>
+              <div class="callback-fields">
+                ${callbackInput('Call name', 'name', call.name)}
+                ${callbackSelect('Call type', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
+              </div>
+            </details>
+            ${callbackInput('Short description (optional)', 'description', call.description)}
+            ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
+            ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
+            <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
+            <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
+          </div>
         </details>`).join('')}
         <button type="button" class="callback-add-another" data-callback-action="call:add">+ Add a call</button>
       </section>`;
