@@ -28474,7 +28474,7 @@ See you soon!
         <legend>${callbackFieldLabel(label, key)}</legend>
         ${isRolePicker ? `<div class="callback-role-tools"><span>Choose any roles that apply.</span><button type="button" class="btn-secondary" data-callback-all-roles>${allSelected ? 'Clear all' : 'Select all'}</button></div>` : ''}
         ${isRolePicker ? [...groups].sort(([a], [b]) => {
-          const order = Object.keys(ROLE_TYPE_CLASSES);
+          const order = ['Principal', 'Supporting', 'Featured', 'Cameo', 'Group', 'Ensemble'];
           const rank = type => order.includes(type) ? order.indexOf(type) : type === 'No role type' ? order.length + 1 : order.length;
           return rank(a) - rank(b) || a.localeCompare(b);
         }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><div class="callback-role-tools"><strong>${e(type)}</strong><button type="button" class="btn-secondary" data-callback-all-roles>${entries.every(([id]) => values.includes(id)) ? 'Clear all' : 'Select all'}</button></div>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
