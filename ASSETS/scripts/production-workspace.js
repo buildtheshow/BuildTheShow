@@ -28575,12 +28575,14 @@ See you soon!
             <button type="button" class="callback-call-grip" data-callback-grip aria-label="Reorder ${e(call.name || 'call')}" title="Drag to reorder or use the up and down arrow keys"${calls.length < 2 ? ' disabled' : ''}><span aria-hidden="true">⠿</span></button>
             <button type="button" class="btn-secondary callback-row-button callback-call-delete" data-callback-action="call:remove" aria-label="Delete ${e(call.name || 'call')}" title="Delete call">${callbackTileIcon('Bin.svg')}</button>
           </span></summary>
-          <div class="callback-fields">
-            ${callbackInput('What are you calling this?', 'name', call.name)}
-            ${callbackSelect('How will this call work?', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
-            ${callbackInput('Short description (optional)', 'description', call.description)}
-          </div>
-          <p>${{group:'Bring performers in together. They can perform together, individually, in pairs, or in smaller groups.',individual:'Give performers separate appointment times.',open:'Set aside time for anything your team still needs to see.'}[call.type]}</p>
+          <details class="callback-call-settings" data-callback-call-settings${!call.name ? ' open' : ''}>
+            <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}Edit name and call type</summary>
+            <div class="callback-fields">
+              ${callbackInput('Call name', 'name', call.name)}
+              ${callbackSelect('Call type', 'type', Object.entries(callbackSessionTypes).filter(([key]) => key !== 'break'), call.type)}
+            </div>
+          </details>
+          ${callbackInput('Short description (optional)', 'description', call.description)}
           ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name]), call.roles)}
           ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
           <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
@@ -28803,6 +28805,10 @@ See you soon!
           if (bulk) bulk.textContent = target[key].length === fieldset.querySelectorAll('input').length ? 'Clear all' : 'Select all';
         } else {
           target[key] = input.type === 'checkbox' ? input.checked : input.value;
+          if (key === 'name' && target === find(input, 'call', calls)) {
+            const title = input.closest('[data-callback-call]').querySelector('summary .callback-activity-text strong');
+            title.textContent = target.name || 'Untitled call';
+          }
         }
         save(record);
         if (input.matches('select') || key === 'repeat') refresh();
