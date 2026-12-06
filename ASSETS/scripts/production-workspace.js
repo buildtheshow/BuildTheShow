@@ -28546,7 +28546,6 @@ See you soon!
       ['role', 'By role', 'See performers for specific roles.', 'group', 'performer2.svg'],
       ['group', 'By group', 'Bring groups in for different parts of callbacks.', 'group', 'audition-booking-type-groupsession.svg'],
       ['individual', 'Individual appointments', 'Give each performer their own time.', 'individual', 'audition-booking-type-owntime.svg'],
-      ['mix', 'A mix of these', 'Build callbacks using different types of calls.', '', 'Checklist.svg'],
       ['open', 'Decide on the day', 'Set aside time without planning every activity.', 'open', 'time.svg'],
     ];
 
