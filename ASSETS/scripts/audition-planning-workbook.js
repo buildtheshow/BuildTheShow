@@ -23,6 +23,16 @@ function loadPdfLibrary() {
 
 const sections = [
   {
+    title: 'Roles', icon: 'Performer.svg',
+    guidance: 'For each role, consider which skills, vocal range, or playing age matter for casting.',
+    choices: [['Advertise', ['All roles', 'Selected roles'], true]],
+    notes: [
+      ['Which roles are open for auditions?', 2],
+      ['Does any role have a specific casting requirement? Write the role and requirement.', 2],
+      'Which roles, if any, should stay off the public page?'
+    ]
+  },
+  {
     title: 'Audition Cards', icon: 'Auditions.svg',
     guidance: 'Use the key to choose an audition type, method, and booking type for each card below.',
     key: [
@@ -48,16 +58,6 @@ const sections = [
       columns: [['Date', 35], ['Break', 65], ['Start time', 40], ['Length (minutes)', 40]],
       rowHeight: 7
     }
-  },
-  {
-    title: 'Roles', icon: 'Performer.svg',
-    guidance: 'For each role, consider which skills, vocal range, or playing age matter for casting.',
-    choices: [['Advertise', ['All roles', 'Selected roles'], true]],
-    notes: [
-      ['Which roles are open for auditions?', 2],
-      ['Does any role have a specific casting requirement? Write the role and requirement.', 2],
-      'Which roles, if any, should stay off the public page?'
-    ]
   },
   {
     title: 'Questions', icon: 'speech-buble.svg',
@@ -307,7 +307,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
   }
 
   const builtInQuestions = Object.entries(questionDefaults).map(([key, [, title]]) => [key, title.replaceAll('’', "'")]);
-  const pageSections = [[0], [1, 2, 3], [3, 4], [5], []];
+  const pageSections = [[0], [1], [2, 3], [3, 4], [5], []];
   for (const [page, sectionIndices] of pageSections.entries()) {
     if (page) doc.addPage();
     const coverHeader = page === 0;
@@ -344,9 +344,9 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
     for (const index of sectionIndices) {
       const section = sections[index];
       if (icons[section.icon]) doc.addImage(icons[section.icon], 'PNG', left, y + 3, 7, 7);
-      const heading = `${index + 1}. ${section.title}${section.questionPlan && page === 2 ? " (continued)" : ""}`;
+      const heading = `${index + 1}. ${section.title}${section.questionPlan && page === 3 ? " (continued)" : ""}`;
       text(heading, left + 10, y + 8, 14, true);
-      y += page === 0 ? 16 : 14;
+      y += page <= 1 ? 16 : 14;
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(10);
       const guidance = doc.splitTextToSize(section.guidance, width);
@@ -368,7 +368,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
       if (section.cardTables) y = auditionCards(y);
       if (section.table) y = planningTable(section.table, y);
       if (section.questionPlan) {
-        const continuing = page === 2;
+        const continuing = page === 3;
         const questions = continuing ? builtInQuestions.slice(6) : builtInQuestions.slice(0, 6);
         y = radioTable(questions, y, continuing ? 'Pre-written questions (continued)' : 'Pre-written questions');
         if (continuing) {
@@ -383,7 +383,7 @@ export function buildWorkbook(PDF, { production, organisation, icons = {}, filla
         });
         y += 4;
       }
-      if (page === 0) y += 3;
+      if (page <= 1) y += 3;
       if (section.pairedNotes) {
         const gap = 8;
         const fieldWidth = (width - gap) / 2;
