@@ -28576,9 +28576,9 @@ See you soon!
     const callbackStarts = [
       ['activity', 'By Activity', 'group', 'script-scene.svg'],
       ['role', 'By Role', 'group', 'performer-outline.svg'],
-      ['group', 'By group', 'group', callbackSessionIcons.group],
-      ['individual', 'Individual appointments', 'individual', callbackSessionIcons.individual],
-      ['staggered', 'Staggered Callbacks', 'group', 'time-start.svg'],
+      ['group', 'By Group', 'group', callbackSessionIcons.group],
+      ['individual', 'By Performer', 'individual', callbackSessionIcons.individual],
+      ['staggered', 'By Arrival Time', 'group', 'time-start.svg'],
     ];
 
     const callbackOptionGuide = {
@@ -28694,7 +28694,7 @@ See you soon!
     }
 
     function callbackRoleLabel(name, roleName) {
-      if (!roleName) return name || 'By role';
+      if (!roleName) return name || 'By Role';
       return !name || name === 'By role' || name === 'By Role' || name === roleName ? roleName : `${name} · ${roleName}`;
     }
 
@@ -28714,9 +28714,11 @@ See you soon!
         ? callbackCharacterCalls(call).reduce((total, item) => total + callbackCallMinutes(item), 0)
         : callbackCallMinutes(call);
       const type = callbackIsRoleCall(call)
-        ? (call.roles?.length ? 'By role' : 'By role · Choose characters')
+        ? (call.roles?.length ? 'By Role' : 'By Role · Choose characters')
         : callbackIsActivityCall(call) ? (callbackCallReady(call) ? 'By Activity' : 'By Activity · Choose an activity')
-          : callbackIsStaggered(call) ? 'Staggered Callbacks' : callbackSessionTypes[call.type];
+          : callbackIsStaggered(call) ? 'By Arrival Time'
+            : call.preset === 'group' && call.type === 'group' ? 'By Group'
+              : call.preset === 'individual' && call.type === 'individual' ? 'By Performer' : callbackSessionTypes[call.type];
       const time = minutes && callbackHasIndividualTurns(call.type)
         ? `${Number(call.appointmentCount)} × ${callbackDurationLabel(Number(call.appointmentMinutes))} = ${callbackDurationLabel(minutes)}`
         : minutes ? callbackDurationLabel(minutes) : 'Time needed';
