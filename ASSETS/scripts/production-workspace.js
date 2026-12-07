@@ -28851,8 +28851,12 @@ See you soon!
         </details>`;
       };
       return `<section class="callback-plan callback-library" data-callback-library>
-        <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Add the calls you need, then schedule them in Dayplanner.</p>
+        <div class="callback-chooser-heading">
+          <h3>Add a call</h3>
+          <button type="button" class="callback-staggered-add" data-callback-action="call:start" data-callback-template="staggered" aria-label="Add call: By Arrival Time">
+            ${callbackTileIcon('time-start.svg')}<span>Staggered arrivals</span><span aria-hidden="true">+</span>
+          </button>
+        </div>
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon, description, example]) => `
             <article class="callback-option-card">
@@ -28863,11 +28867,6 @@ See you soon!
               </details>
               <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
             </article>`).join('')}
-        </div>
-        <div class="callback-arrival-option">
-          ${callbackTileIcon('time-start.svg')}
-          <p><strong>Need staggered arrival times?</strong> Plan overlapping arrival and departure times for your groups.</p>
-          <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="staggered" aria-label="Add call: By Arrival Time">+</button>
         </div>
         <div class="callback-list-heading callback-list-toolbar">
           <h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3>
