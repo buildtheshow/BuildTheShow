@@ -28504,7 +28504,7 @@ See you soon!
           const order = ['Principal', 'Supporting', 'Featured', 'Cameo', 'Group', 'Ensemble'];
           const rank = type => order.includes(type) ? order.indexOf(type) : type === 'No role type' ? order.length + 1 : order.length;
           return rank(a) - rank(b) || a.localeCompare(b);
-        }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><div class="callback-role-tools"><strong>${e(type)}</strong>${isPerCharacter ? '' : `<button type="button" class="btn-secondary" data-callback-all-roles>${entries.every(([id]) => values.includes(id)) ? 'Clear all' : 'Select all'}</button>`}</div>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
+        }).map(([type, entries]) => `<div class="callback-role-group" role="group" aria-label="${e(type)}"><div class="callback-role-tools"><strong>${e(type)}</strong>${isPerCharacter || context === 'single-group' ? '' : `<button type="button" class="btn-secondary" data-callback-all-roles>${entries.every(([id]) => values.includes(id)) ? 'Clear all' : 'Select all'}</button>`}</div>${renderOptions(entries)}</div>`).join('') : renderOptions(options)}
       </fieldset>`;
     }
 
@@ -28653,22 +28653,26 @@ See you soon!
 
     function callbackGroupAudienceEditor(call) {
       const everyone = callbackCallIncludesAllRoles(call);
-      return `<h3>Creating a Character or Group Call</h3>
-        ${callbackRadios('Who would you like to see?', 'preset', [
-          ['group', 'Performers being considered for specific characters', 'performer-outline.svg'],
-          ['together', 'Everyone invited to callbacks', 'Production Team.svg'],
-        ], call.preset, call.id)}
-        <div class="callback-inline-group-fields">
-          <div>
+      return `<div class="callback-inline-group-fields">
+          <div class="callback-inline-timing">
             ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
             ${callbackInput('Time needed (minutes)', 'durationMinutes', call.durationMinutes, 'number', 'min="1" max="1440"')}
           </div>
-          ${everyone ? '' : callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles, 'single-group')}
+          <div class="callback-inline-audience">
+            ${callbackRadios('Who would you like to see?', 'preset', [
+              ['group', 'Specific characters', 'performer-outline.svg'],
+              ['together', 'Everyone invited', 'Production Team.svg'],
+            ], call.preset, call.id)}
+            ${everyone ? '' : callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles, 'single-group')}
+          </div>
         </div>
-        <label class="ap-setup-field">Notes for your team (optional)<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>
-        <p class="ap-setup-field-help">Anything you want your team to remember? Perhaps a scene you’d like to work through or a particular casting combination you’d like to try.</p>
-        <div class="callback-actions"><button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button><button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button>
-          <button type="button" class="btn-secondary" data-callback-action="call:saveAnother">Save &amp; add another</button></div>`;
+        <label class="ap-setup-field callback-inline-notes">Team notes (optional)<textarea data-callback-field="notes" rows="2" placeholder="Scenes, combinations, or reminders">${e(call.notes)}</textarea></label>
+        <div class="callback-actions">
+          <button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button>
+          <button type="button" class="btn-secondary" data-callback-action="call:saveAnother">Save &amp; add another</button>
+          <button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button>
+        </div>`;
+
     }
 
     function callbackCallLabel(call) {
@@ -28848,7 +28852,7 @@ See you soon!
       };
       return `<section class="callback-plan callback-library" data-callback-library>
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Every creative team runs callbacks a little differently. You can use any combination of the options below to build a callback day that works for your team.</p>
+        <p>Add the calls you need, then schedule them in Dayplanner.</p>
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon, description, example]) => `
             <article class="callback-option-card">
@@ -28863,17 +28867,17 @@ See you soon!
           <p><strong>Need staggered arrival times?</strong> Plan overlapping arrival and departure times for your groups.</p>
           <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="staggered" aria-label="Add call: By Arrival Time">+</button>
         </div>
-        <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
-        <p>Here’s what you’ve planned so far! You’ll choose which performers to invite after your initial auditions.</p>
+        <div class="callback-list-heading callback-list-toolbar">
+          <h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3>
+          ${calls.some(call => call.type === 'group' && !callbackIsActivityCall(call) && !callbackIsStaggered(call))
+            ? '<button type="button" class="btn-secondary" data-callback-action="call:start" data-callback-template="role">+ Add separate character calls</button>' : ''}
+        </div>
+        <p>Choose which performers to invite after your initial auditions.</p>
         ${calls.length ? `<div class="callback-call-list">
           <div class="callback-list-row callback-list-head" aria-hidden="true"><strong>Call</strong><strong>Characters / Group</strong><strong>Time needed</strong></div>
           ${calls.map(renderCall).join('')}
         </div>` : ''}
         <div data-callback-plan-time aria-live="polite">${callbackPlanTime(record)}</div>
-        ${calls.some(call => call.type === 'group' && !callbackIsActivityCall(call) && !callbackIsStaggered(call)) ? `<div class="callback-actions">
-          <button type="button" class="btn-secondary" data-callback-action="call:start" data-callback-template="group">+ Add a group call</button>
-          <button type="button" class="btn-secondary" data-callback-action="call:start" data-callback-template="role">+ Add separate character calls</button>
-        </div>` : ''}
       </section>`;
     }
 
