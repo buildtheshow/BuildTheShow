@@ -28574,6 +28574,7 @@ See you soon!
     }
 
     const callbackStarts = [
+      ['activity', 'By Activity', 'group', 'script-scene.svg'],
       ['together', 'Everyone together', 'group', 'Production Team.svg'],
       ['role', 'By role', 'group', 'performer-outline.svg'],
       ['group', 'By group', 'group', callbackSessionIcons.group],
@@ -28582,6 +28583,13 @@ See you soon!
     ];
 
     const callbackOptionGuide = {
+      activity: [
+        'Performers attend callbacks based on the specific activities your team needs to see them complete, regardless of which roles they’re being considered for.',
+        'Your team wants to assess particular skills, such as singing, dancing, or acting, before making casting decisions. This allows your team to focus on one activity at a time without requiring performers to attend callbacks they aren’t needed for.',
+        'Choose which activities you want to hold callbacks for and set aside time for each one. Performers can be invited to one or more activities, depending on what your team needs to see from them.',
+        'Your choreographer wants to see 20 performers dance together, while your vocal director wants to hear 12 performers sing in harmony. You create separate dance and vocal callbacks, and each performer attends the activities they’re invited to.',
+      ],
+
       together: [
         'Everyone invited to this call arrives at the same time, regardless of which roles they are being considered for.',
         'Your team is still exploring casting possibilities. Having everyone together allows you to see performers in different roles and alongside different people before making casting decisions.',
@@ -28663,6 +28671,7 @@ See you soon!
     }
 
     function callbackCallLabel(call) {
+      if (callbackIsActivityCall(call) && call.name === 'By Activity') return call.activityName || call.name;
       if (callbackIsRoleCall(call) && call.characterDetails) {
         const names = callbackCharacterCalls(call).map(item => callbackRoleSessionFields(item).roleName).filter(Boolean);
         if (names.length) return callbackRoleLabel(call.name, names.join(', '));
@@ -28678,7 +28687,8 @@ See you soon!
         : callbackCallMinutes(call);
       const type = callbackIsRoleCall(call)
         ? (call.roles?.length ? 'By role' : 'By role · Choose characters')
-        : callbackIsStaggered(call) ? 'Staggered Callbacks' : callbackSessionTypes[call.type];
+        : callbackIsActivityCall(call) ? (callbackCallReady(call) ? 'By Activity' : 'By Activity · Choose an activity')
+          : callbackIsStaggered(call) ? 'Staggered Callbacks' : callbackSessionTypes[call.type];
       const time = minutes && callbackHasIndividualTurns(call.type)
         ? `${Number(call.appointmentCount)} × ${callbackDurationLabel(Number(call.appointmentMinutes))} = ${callbackDurationLabel(minutes)}`
         : minutes ? callbackDurationLabel(minutes) : 'Time needed';
@@ -28716,8 +28726,12 @@ See you soon!
       return item.name || characters.filter(role => item.roles?.includes(role.id)).map(role => role.name).join(', ') || 'Attendance group';
     }
 
+    const callbackIsActivityCall = call => call.type === 'group' && call.preset === 'activity';
+    const callbackCallReady = call => (!callbackIsRoleCall(call) || callbackRoleId(call)) &&
+      (!callbackIsActivityCall(call) || call.activityIds?.length === 1);
+
     function callbackAllowsGrouping(call) {
-      return call.type === 'group' && !callbackCallIncludesAllRoles(call) && !callbackIsRoleCall(call) && !callbackIsStaggered(call);
+      return call.type === 'group' && !callbackCallIncludesAllRoles(call) && !callbackIsRoleCall(call) && !callbackIsStaggered(call) && !callbackIsActivityCall(call);
     }
 
     function callbackGroupPlan(call) {
@@ -28764,6 +28778,7 @@ See you soon!
           const groupPlan = callbackGroupPlan(call);
           const byRole = callbackIsRoleCall(call);
           const staggered = callbackIsStaggered(call);
+          const byActivity = callbackIsActivityCall(call);
           return `<details data-callback-call="${e(call.id)}">
           <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong data-callback-call-title>${e(callbackCallLabel(call))}</strong><span data-callback-call-summary>${e(callbackCallSummary(call))}</span></span><span class="callback-call-controls">
             <span class="pi-builder-chevron callback-call-chevron" aria-hidden="true"></span>
@@ -28771,10 +28786,10 @@ See you soon!
           </span></summary>
           <div class="callback-call-body">
             <details class="callback-call-settings" data-callback-call-settings${!call.name ? ' open' : ''}>
-              <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}${byRole || staggered ? 'Edit call name' : 'Edit name and call type'}</summary>
+              <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}${byRole || staggered || byActivity ? 'Edit call name' : 'Edit name and call type'}</summary>
               <div class="callback-fields">
                 ${callbackInput('Call name', 'name', call.name)}
-                ${byRole || staggered ? '' : callbackSelect('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break'), call.type)}
+                ${byRole || staggered || byActivity ? '' : callbackSelect('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break'), call.type)}
               </div>
             </details>
             ${byRole ? `<p class="ap-setup-field-help">Everyone invited for the same character arrives together.</p>
@@ -28793,6 +28808,10 @@ See you soon!
                 ], call.groupMode || '')
               : ''}
             ${staggered ? callbackAttendanceEditor(call) : ''}
+            ${byActivity ? (activityOptions.length
+              ? callbackSelect('Activity for this call', 'callActivity', [['', 'Choose an activity'], ...activityOptions], call.activityIds?.[0] || '')
+              : '<p class="ap-setup-field-help">Add an activity in the Activities tab, then choose it here.</p>') : ''}
+
             ${byRole ? '' : `<div class="callback-fields">
               ${staggered ? '' : callbackHasIndividualTurns(call.type)
                 ? callbackInput('Minutes per performer', 'appointmentMinutes', call.appointmentMinutes, 'number', 'min="1" max="240"') +
@@ -28809,10 +28828,10 @@ See you soon!
             ${callbackAllowsGrouping(call) && call.groupMode === 'fixed'
               ? callbackInput('Performers to keep together (optional, team only)', 'groupPerformers', call.groupPerformers)
               : ''}
-            ${byRole || staggered ? '' : callbackCallIncludesAllRoles(call)
+            ${byRole || staggered || byActivity ? '' : callbackCallIncludesAllRoles(call)
               ? '<p class="ap-setup-field-help">Everyone invited to callbacks can take part, regardless of role.</p>'
               : callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}
-            ${callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
+            ${byActivity ? '' : callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
             ${byRole ? '' : `<label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>`}
             <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
           </div>
@@ -28874,7 +28893,7 @@ See you soon!
 
     function callbackCallMinutes(call) {
       if (callbackIsStaggered(call)) return callbackAttendanceMinutes(call);
-      if (callbackIsRoleCall(call) && !callbackRoleId(call)) return 0;
+      if (!callbackCallReady(call)) return 0;
       const groupPlan = callbackGroupPlan(call);
       if (groupPlan) return groupPlan.sizes.length * groupPlan.minutes;
       const duration = callbackHasIndividualTurns(call.type)
@@ -28964,11 +28983,13 @@ See you soon!
       const pendingMinutes = pending.reduce((sum, call) => sum + pendingCallbackMinutes(record, null, call), 0);
       const left = free - pendingMinutes;
       const needsRole = pending.filter(call => callbackIsRoleCall(call) && !callbackRoleId(call));
-      const needsTime = pending.filter(call => !needsRole.includes(call) && !callbackCallMinutes(call));
+      const needsActivity = pending.filter(call => callbackIsActivityCall(call) && !callbackCallReady(call));
+      const needsTime = pending.filter(call => callbackCallReady(call) && !callbackCallMinutes(call));
       return `<p><strong>${callbackDurationLabel(planned)} planned</strong>${available
         ? ` · ${callbackDurationLabel(available)} in callback hours · ${left < 0 ? `${callbackDurationLabel(-left)} over` : `${callbackDurationLabel(left)} left`}`
         : ' · Add a date and callback hours in Dates &amp; location.'}</p>
         ${needsRole.length ? `<p>Choose a role for ${needsRole.length} ${needsRole.length === 1 ? 'call' : 'calls'}.</p>` : ''}
+        ${needsActivity.length ? `<p>Choose an activity for ${needsActivity.length} ${needsActivity.length === 1 ? 'call' : 'calls'}.</p>` : ''}
         ${needsTime.length ? `<p>Add timing for ${needsTime.length} ${needsTime.length === 1 ? 'call' : 'calls'}.</p>` : ''}
         ${dayIndex >= 0 && calls.length ? `<button type="button" class="btn-secondary" data-callback-action="openDayplanner" data-callback-day-index="${dayIndex}">Open Dayplanner</button>` : ''}`;
     }
@@ -28996,7 +29017,7 @@ See you soon!
 
     function callbackSessionFromCall(call, group) {
       return {
-        id: crypto.randomUUID(), callId: call.id, name: call.name, type: call.type,
+        id: crypto.randomUUID(), callId: call.id, name: callbackIsActivityCall(call) ? callbackCallLabel(call) : call.name, type: call.type,
         ...(callbackIsRoleCall(call) ? callbackRoleSessionFields(call) : {}),
         ...(callbackIsStaggered(call) ? { attendance: structuredClone(call.attendance || []) } : {}),
         ...(group ? { groupIndex: group.index, groupSize: group.size } : {}),
@@ -29050,7 +29071,7 @@ See you soon!
       const sessions = callbackSessions(day);
       const library = callbackActivities(record);
       const plannedCalls = callbackScheduledCalls(record);
-      const manuallySchedulable = plannedCalls.filter(call => !callbackGroupPlan(call) && (!callbackIsRoleCall(call) || callbackRoleId(call)));
+      const manuallySchedulable = plannedCalls.filter(call => !callbackGroupPlan(call) && callbackCallReady(call));
       const ordered = [...sessions];
       const timed = ordered.filter(session => session.start).sort((a, b) => a.start.localeCompare(b.start));
       let timedIndex = 0;
@@ -29164,6 +29185,10 @@ See you soon!
           if (!destination || !session?.entries.includes(target)) return;
           session.entries.splice(session.entries.indexOf(target), 1);
           destination.entries.push({ ...target, appointment: '' });
+        } else if (key === 'callActivity') {
+          const selected = library.find(item => item.id === input.value);
+          target.activityIds = selected ? [selected.id] : [];
+          target.activityName = selected?.name || '';
         } else if (key === 'callRole') {
           target.characterDetails = callbackCharacterDetails(target);
           const role = characters.find(item => item.id === input.value);
@@ -29281,7 +29306,7 @@ See you soon!
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
           if (kind === 'session' && action === 'schedule') {
             const call = callbackScheduledCalls(record).find(item => item.id === root.querySelector('[data-callback-field="scheduleCall"]')?.value);
-            if (call && (!callbackIsRoleCall(call) || callbackRoleId(call))) list.push(callbackSessionFromCall(call));
+            if (call && callbackCallReady(call)) list.push(callbackSessionFromCall(call));
           }
           if (kind === 'activity') {
             const tile = callbackTiles.find(item => item[0] === button.dataset.callbackTemplate);
