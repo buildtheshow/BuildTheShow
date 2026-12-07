@@ -28469,6 +28469,18 @@ See you soon!
       return `<label class="ap-setup-field">${callbackFieldLabel(label, key)}<select data-callback-field="${key}">${options.map(([id, name]) => `<option value="${e(id)}"${value === id ? ' selected' : ''}>${e(name)}</option>`).join('')}</select></label>`;
     }
 
+    function callbackRadios(label, key, options, value, callId) {
+      return `<fieldset class="callback-choice-set">
+        <legend>${e(label)}</legend>
+        <div class="callback-choice-grid">${options.map(([id, name, icon]) => `
+          <label class="ap-setup-choice">
+            <input type="radio" name="${e(`callback-${callId}-${key}`)}" data-callback-field="${key}" value="${e(id)}"${id === value ? ' checked' : ''}>
+            <span class="ap-setup-radio-mark" aria-hidden="true"></span>
+            ${callbackTileIcon(icon)}<span>${e(name)}</span>
+          </label>`).join('')}</div>
+      </fieldset>`;
+    }
+
     function callbackInput(label, key, value, type = 'text', extra = '') {
       return `<label class="ap-setup-field">${callbackFieldLabel(label, key)}<input data-callback-field="${key}" type="${type}" value="${e(value)}" ${extra}></label>`;
     }
@@ -28641,14 +28653,10 @@ See you soon!
     function callbackGroupAudienceEditor(call) {
       const everyone = callbackCallIncludesAllRoles(call);
       return `<h3>Creating a Character or Group Call</h3>
-        <fieldset class="callback-choice-set">
-          <legend>Who would you like to see?</legend>
-          <div class="callback-choice-grid">
-            ${[['group', 'Performers being considered for specific characters'], ['together', 'Everyone invited to callbacks']].map(([value, label]) =>
-              `<label class="ap-setup-choice"><input type="radio" name="callback-audience-${e(call.id)}" data-callback-field="preset" value="${value}"${call.preset === value ? ' checked' : ''}> <span>${label}</span></label>`
-            ).join('')}
-          </div>
-        </fieldset>
+        ${callbackRadios('Who would you like to see?', 'preset', [
+          ['group', 'Performers being considered for specific characters', 'performer-outline.svg'],
+          ['together', 'Everyone invited to callbacks', 'Production Team.svg'],
+        ], call.preset, call.id)}
         ${everyone ? '' : `<p class="ap-setup-field-help">Select one character or as many as you’d like to see together. You can include the same character in more than one call.</p>
           ${callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles, 'single-group')}`}
         ${callbackInput('Give this call a name', 'name', call.name || callbackGroupSuggestedName(call))}
@@ -28791,15 +28799,15 @@ See you soon!
               <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}${byRole || staggered || byActivity || call.groupChoice ? 'Edit call name' : 'Edit name and call type'}</summary>
               <div class="callback-fields">
                 ${callbackInput('Call name', 'name', call.name)}
-                ${byRole || staggered || byActivity || call.groupChoice ? '' : callbackSelect('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break'), call.type)}
+                ${byRole || staggered || byActivity || call.groupChoice ? '' : callbackRadios('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break').map(([key, label]) => [key, label, callbackSessionIcons[key]]), call.type, call.id)}
               </div>
             </details>
             ${call.groupChoice ? (hasSessions ? `<p class="ap-setup-field-help">${e({ role: 'Separate calls by character', group: 'Selected characters together', together: 'Everyone together' }[call.preset])}</p>`
-              : callbackSelect('Who needs this call?', 'preset', [
-                  ['role', 'Separate calls by character'],
-                  ['group', 'Selected characters together'],
-                  ['together', 'Everyone together'],
-                ], call.preset)) : ''}
+              : callbackRadios('Who needs this call?', 'preset', [
+                  ['role', 'Separate calls by character', 'performer-outline.svg'],
+                  ['group', 'Selected characters together', callbackSessionIcons.group],
+                  ['together', 'Everyone together', 'Production Team.svg'],
+                ], call.preset, call.id)) : ''}
             ${byRole ? `<p class="ap-setup-field-help">Everyone invited for the same character arrives together.</p>
               ${callbackChoices('Characters for these calls', 'callRole', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}
               ${callbackCharacterCalls(call).map(characterCall => `<fieldset class="callback-choice-set" data-callback-character="${e(characterCall.roles[0])}">
@@ -28811,9 +28819,11 @@ See you soon!
                 <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(characterCall.notes)}</textarea></label>
               </fieldset>`).join('')}` : ''}
             ${callbackAllowsGrouping(call)
-              ? callbackSelect('How should performers be grouped?', 'groupMode', [
-                  ['', 'One group'], ['fixed', 'One specific group'], ['split', 'Split into smaller groups'],
-                ], call.groupMode || '')
+              ? callbackRadios('How should performers be grouped?', 'groupMode', [
+                  ['', 'One group', callbackSessionIcons.group],
+                  ['fixed', 'One specific group', 'Materials-Role-specific.svg'],
+                  ['split', 'Split into smaller groups', 'Production Team.svg'],
+                ], call.groupMode || '', call.id)
               : ''}
             ${staggered ? callbackAttendanceEditor(call) : ''}
             ${byActivity ? (activityOptions.length
@@ -29259,7 +29269,11 @@ See you soon!
         save(record);
         const planTime = root.querySelector('[data-callback-plan-time]');
         if (planTime) planTime.innerHTML = callbackPlanTime(record);
-        if (input.matches('select') || key === 'preset' || key === 'repeat' || key === 'locked') refresh();
+        if (input.type === 'radio' && callRow) {
+          const selector = `[data-callback-call="${CSS.escape(callRow.dataset.callbackCall)}"] [data-callback-field="${CSS.escape(key)}"]:checked`;
+          refresh();
+          (root.isConnected ? root : document).querySelector(selector)?.focus({ preventScroll: true });
+        } else if (input.matches('select') || key === 'repeat' || key === 'locked') refresh();
         else if (day) {
           root.querySelector('[data-callback-recalculate]').hidden = false;
           root.querySelector('[data-callback-budget]').outerHTML = callbackBudgetMarkup(record, day);
