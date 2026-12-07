@@ -28654,16 +28654,16 @@ See you soon!
     function callbackGroupAudienceEditor(call) {
       const everyone = callbackCallIncludesAllRoles(call);
       return `<div class="callback-inline-group-fields">
-          <div class="callback-inline-timing">
-            ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
-            ${callbackInput('Time needed (minutes)', 'durationMinutes', call.durationMinutes, 'number', 'min="1" max="1440"')}
-          </div>
           <div class="callback-inline-audience">
             ${callbackRadios('Who would you like to see?', 'preset', [
               ['group', 'Specific characters', 'performer-outline.svg'],
               ['together', 'Everyone invited', 'Production Team.svg'],
             ], call.preset, call.id)}
             ${everyone ? '' : callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles, 'single-group')}
+          </div>
+          <div class="callback-inline-timing">
+            ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
+            ${callbackInput('Time needed (minutes)', 'durationMinutes', call.durationMinutes, 'number', 'min="1" max="1440"')}
           </div>
         </div>
         <label class="ap-setup-field callback-inline-notes">Team notes (optional)<textarea data-callback-field="notes" rows="2" placeholder="Scenes, combinations, or reminders">${e(call.notes)}</textarea></label>
