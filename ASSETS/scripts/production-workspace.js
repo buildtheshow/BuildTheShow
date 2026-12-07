@@ -28763,14 +28763,16 @@ See you soon!
         <p>Add what you want to see and how long it will take. Dayplanner finds times for your calls.</p>
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon]) => `
-            <details class="callback-option-card" data-callback-option-details="${key}">
-              <summary>${callbackTileIcon(icon)}<span>${e(label)}</span></summary>
+            <article class="callback-option-card">
+              <details data-callback-option-details="${key}">
+                <summary>${callbackTileIcon(icon)}<span>${e(label)}</span><span class="pi-builder-chevron" aria-hidden="true"></span></summary>
               <p>${key === 'individual' ? e(callbackOptionGuide[key][0]).replace(' all ', ' <strong>all</strong> ') : e(callbackOptionGuide[key][0])}</p>
                 <dl>${['Why choose this?', 'How does it work?', 'For example', ...(key === 'staggered' ? ['Another example'] : [])].map((heading, index) =>
                   `<dt>${heading}</dt><dd>${e(callbackOptionGuide[key][index + 1])}</dd>`
                 ).join('')}</dl>
-              <button type="button" class="btn-secondary callback-tile" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">Add call</button>
-            </details>`).join('')}
+              </details>
+              <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
+            </article>`).join('')}
         </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
         <div data-callback-plan-time aria-live="polite">${callbackPlanTime(record)}</div>
@@ -29260,7 +29262,7 @@ See you soon!
         event.preventDefault();
         const [kind, action] = button.dataset.callbackAction.split(':');
         if (kind === 'choose') {
-          button.closest('[data-callback-library]').querySelector('.callback-option-card > summary, .callback-library > .callback-tiles > .callback-tile')?.focus();
+          button.closest('[data-callback-library]').querySelector('.callback-option-card summary, .callback-library > .callback-tiles > .callback-tile')?.focus();
           return;
         }
         if (kind === 'openDayplanner') {
