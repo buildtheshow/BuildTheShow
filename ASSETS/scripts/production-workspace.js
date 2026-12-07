@@ -28597,6 +28597,7 @@ See you soon!
         'Give a performer 15 minutes to explore both Mal and Evie, rather than asking them to attend two separate calls.'],
     ];
     const callbackArrivalStart = ['staggered', 'By Arrival Time', 'group'];
+    const callbackCharacterStart = ['role', 'By Character', 'group'];
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
 
@@ -28758,41 +28759,25 @@ See you soon!
       return [slots, message].filter(Boolean).join(' ');
     }
 
+    function callbackInCharacterGroup(call) {
+      return call.type === 'group' && !callbackIsActivityCall(call) && !callbackIsStaggered(call);
+    }
+
     function callbackCallEditor(record) {
       const calls = callbackCalls(record);
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
-      return `<section class="callback-plan callback-library" data-callback-library>
-        <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Every creative team runs callbacks a little differently. You can use any combination of the options below to build a callback day that works for your team.</p>
-        <div class="callback-tiles callback-start-tiles">
-          ${callbackStarts.map(([key, label, , icon, description, example]) => `
-            <article class="callback-option-card">
-              <h4>${callbackTileIcon(icon)}${e(label)}</h4>
-              <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
-              <p>${e(description)}</p>
-              <p><strong>For example</strong> ${e(example)}</p>
-            </article>`).join('')}
-        </div>
-        <div class="callback-arrival-option">
-          ${callbackTileIcon('time-start.svg')}
-          <p><strong>Need staggered arrival times?</strong> Plan overlapping arrival and departure times for your groups.</p>
-          <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="staggered" aria-label="Add call: By Arrival Time">+</button>
-        </div>
-        <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
-        <p>Here’s what you’ve planned so far! You don’t need to know exactly who you’re inviting just yet. For now, we’re working out what your team wants to see and how much time you’ll need.</p>
-        <p>You’ll choose which performers to invite after your initial auditions.</p>
-        <div data-callback-plan-time aria-live="polite">${callbackPlanTime(record)}</div>
-        ${calls.map(call => {
+      const characterGroupCalls = calls.filter(callbackInCharacterGroup);
+      const renderCall = call => {
           const groupPlan = callbackGroupPlan(call);
           const byRole = callbackIsRoleCall(call);
           const staggered = callbackIsStaggered(call);
           const byActivity = callbackIsActivityCall(call);
           const groupCallIds = call.groupChoice ? new Set([call.id, ...callbackCharacterDetails(call).map(detail => detail.id)]) : null;
           const hasSessions = groupCallIds && ensureDays(record).some(day => callbackSessions(day).some(session => groupCallIds.has(session.callId)));
-          return `<details data-callback-call="${e(call.id)}">
+          return `<details data-callback-call="${e(call.id)}"${callbackInCharacterGroup(call) ? ` name="callback-character-group-${e(record.id)}"` : ''}>
           <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong data-callback-call-title>${e(callbackCallLabel(call))}</strong><span data-callback-call-summary>${e(callbackCallSummary(call))}</span></span><span class="callback-call-controls">
             <span class="pi-builder-chevron callback-call-chevron" aria-hidden="true"></span>
-            <button type="button" class="btn-secondary callback-row-button callback-call-delete" data-callback-action="call:remove" aria-label="Delete ${e(call.name || 'call')}" title="Delete call">${callbackTileIcon('Bin.svg')}</button>
+            <button type="button" class="btn-secondary callback-row-button callback-call-delete" data-callback-action="call:remove" aria-label="Delete ${e(callbackCallLabel(call))}" title="Delete call">${callbackTileIcon('Bin.svg')}</button>
           </span></summary>
           <div class="callback-call-body">
             ${call.groupChoice === 'audience' ? callbackGroupAudienceEditor(call) : `<details class="callback-call-settings" data-callback-call-settings${!call.name ? ' open' : ''}>
@@ -28854,7 +28839,38 @@ See you soon!
             ${byRole ? '' : `<label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>`}
             <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>`}
           </div>
-        </details>`; }).join('')}
+        </details>`;
+      };
+      return `<section class="callback-plan callback-library" data-callback-library>
+        <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
+        <p>Every creative team runs callbacks a little differently. You can use any combination of the options below to build a callback day that works for your team.</p>
+        <div class="callback-tiles callback-start-tiles">
+          ${callbackStarts.map(([key, label, , icon, description, example]) => `
+            <article class="callback-option-card">
+              <h4>${callbackTileIcon(icon)}${e(label)}</h4>
+              <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
+              <p>${e(description)}</p>
+              <p><strong>For example</strong> ${e(example)}</p>
+            </article>`).join('')}
+        </div>
+        <div class="callback-arrival-option">
+          ${callbackTileIcon('time-start.svg')}
+          <p><strong>Need staggered arrival times?</strong> Plan overlapping arrival and departure times for your groups.</p>
+          <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="staggered" aria-label="Add call: By Arrival Time">+</button>
+        </div>
+        <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
+        <p>Here’s what you’ve planned so far! You don’t need to know exactly who you’re inviting just yet. For now, we’re working out what your team wants to see and how much time you’ll need.</p>
+        <p>You’ll choose which performers to invite after your initial auditions.</p>
+        <div data-callback-plan-time aria-live="polite">${callbackPlanTime(record)}</div>
+        ${characterGroupCalls.length ? `<section class="callback-character-group" aria-labelledby="callback-character-heading-${e(record.id)}">
+          <h3 class="callback-character-group-heading callback-icon-label" id="callback-character-heading-${e(record.id)}">${callbackTileIcon(callbackSessionIcons.group)}Character or Group Calls</h3>
+          ${characterGroupCalls.map(renderCall).join('')}
+          <div class="callback-actions">
+            <button type="button" class="btn-secondary" data-callback-action="call:start" data-callback-template="group">+ Add a call here</button>
+            <button type="button" class="btn-secondary" data-callback-action="call:start" data-callback-template="role" aria-label="Add separate character calls">+ Add separate character calls</button>
+          </div>
+        </section>` : ''}
+        ${calls.filter(call => !callbackInCharacterGroup(call)).map(renderCall).join('')}
         <button type="button" class="callback-add-another" data-callback-action="choose">+ Add a call</button>
         ${calls.length ? '<h3>Ready to organise your day?</h3><p>Head over to Dayplanner to arrange your calls, plan groups with overlapping attendance, and make time for breaks. Yes, your creative team needs feeding too!</p>' : ''}
       </section>`;
@@ -29345,14 +29361,14 @@ See you soon!
           }
           flushDraft(record);
           row.open = false;
-          if (action === 'saveAnother') root.querySelector('[data-callback-template="group"]').click();
+          if (action === 'saveAnother') row.closest('.callback-character-group').querySelector('[data-callback-template="group"]').click();
           else row.querySelector('summary').focus();
           return;
         }
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call' && action === 'start') {
-            const [preset, name, type] = [...callbackStarts, callbackArrivalStart].find(item => item[0] === button.dataset.callbackTemplate);
+            const [preset, name, type] = [...callbackStarts, callbackArrivalStart, callbackCharacterStart].find(item => item[0] === button.dataset.callbackTemplate);
             list.push({ id: crypto.randomUUID(), name, type, preset, ...(preset === 'group' ? { groupChoice: 'audience', name: '' } : {}), roles: [], activityIds: [] });
           }
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
