@@ -28654,11 +28654,13 @@ See you soon!
       const everyone = callbackCallIncludesAllRoles(call);
       return `<div class="callback-inline-group-fields">
           <div class="callback-inline-audience">
-            ${callbackRadios('Who would you like to see?', 'preset', [
-              ['group', 'Specific characters', 'performer-outline.svg'],
-              ['together', 'Everyone invited', 'Production Team.svg'],
-            ], call.preset, call.id)}
-            ${everyone ? '' : callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles, 'single-group')}
+            <label class="callback-everyone-choice">
+              <input type="checkbox" data-callback-field="everyoneInvited"${everyone ? ' checked' : ''}>
+              ${callbackTileIcon('Production Team.svg')}<span>Everyone invited</span>
+            </label>
+            <div data-callback-character-picker${everyone ? ' hidden' : ''}>
+              ${callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), everyone ? call.groupRoleSelections?.group : call.roles, 'single-group')}
+            </div>
           </div>
           <div class="callback-inline-timing">
             ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
@@ -29226,6 +29228,12 @@ See you soon!
           if (!destination || !session?.entries.includes(target)) return;
           session.entries.splice(session.entries.indexOf(target), 1);
           destination.entries.push({ ...target, appointment: '' });
+        } else if (key === 'everyoneInvited' && target.groupChoice === 'audience') {
+          const selections = target.groupRoleSelections ||= {};
+          if (input.checked) selections.group = target.roles || [];
+          target.preset = input.checked ? 'together' : 'group';
+          target.roles = input.checked ? [] : selections.group || [];
+          input.closest('.callback-inline-audience').querySelector('[data-callback-character-picker]').hidden = input.checked;
         } else if (key === 'preset' && target.groupChoice) {
           if (callbackIsRoleCall(target)) target.characterDetails = callbackCharacterDetails(target);
           const selections = target.groupRoleSelections ||= {};
@@ -29278,7 +29286,7 @@ See you soon!
         }
         const callRow = input.closest('[data-callback-call]');
         if (callRow && !input.matches('select')) {
-          if (target.groupChoice === 'audience' && key === 'roles') {
+          if (target.groupChoice === 'audience' && ['roles', 'everyoneInvited'].includes(key)) {
             target.suggestedName = callbackGroupSuggestedName(target);
             if (!target.name) callRow.querySelector('[data-callback-field="name"]').value = target.suggestedName;
           }
