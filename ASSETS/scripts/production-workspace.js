@@ -28596,7 +28596,6 @@ See you soon!
         'Need a little more time with each performer? Give them their own appointment, regardless of how many characters you’re considering them for.',
         'Give a performer 15 minutes to explore both Mal and Evie, rather than asking them to attend two separate calls.'],
     ];
-    const callbackArrivalStart = ['staggered', 'By Arrival Time', 'group'];
     const callbackCharacterStart = ['role', 'By Character', 'group'];
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
@@ -28851,12 +28850,7 @@ See you soon!
         </details>`;
       };
       return `<section class="callback-plan callback-library" data-callback-library>
-        <div class="callback-chooser-heading">
-          <h3>Add a call</h3>
-          <button type="button" class="callback-staggered-add" data-callback-action="call:start" data-callback-template="staggered" aria-label="Add call: By Arrival Time">
-            ${callbackTileIcon('time-start.svg')}<span>Staggered arrivals</span><span aria-hidden="true">+</span>
-          </button>
-        </div>
+        <h3 class="callback-chooser-heading">Add a call</h3>
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon, description, example]) => `
             <article class="callback-option-card">
@@ -28865,7 +28859,7 @@ See you soon!
                 <p>${e(description)}</p>
                 <p><strong>For example</strong> ${e(example)}</p>
               </details>
-              <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
+              <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}"><span aria-hidden="true">+</span></button>
             </article>`).join('')}
         </div>
         <div class="callback-list-heading callback-list-toolbar">
@@ -28873,7 +28867,7 @@ See you soon!
           ${calls.some(call => call.type === 'group' && !callbackIsActivityCall(call) && !callbackIsStaggered(call))
             ? '<button type="button" class="btn-secondary" data-callback-action="call:start" data-callback-template="role">+ Add separate character calls</button>' : ''}
         </div>
-        <p>Choose which performers to invite after your initial auditions.</p>
+        <p class="callback-call-list-intro">Choose which performers to invite after your initial auditions.</p>
         ${calls.length ? `<div class="callback-call-list">
           <div class="callback-list-row callback-list-head" aria-hidden="true"><strong>Call</strong><strong>Characters / Group</strong><strong>Time needed</strong></div>
           ${calls.map(renderCall).join('')}
@@ -29027,9 +29021,12 @@ See you soon!
       const needsRole = pending.filter(call => (callbackIsRoleCall(call) || call.groupChoice === 'audience') && !callbackCallReady(call));
       const needsActivity = pending.filter(call => callbackIsActivityCall(call) && !callbackCallReady(call));
       const needsTime = pending.filter(call => callbackCallReady(call) && !callbackCallMinutes(call));
-      return `<p><strong>${callbackDurationLabel(planned)} planned</strong>${available
-        ? ` · ${callbackDurationLabel(available)} in callback hours · ${left < 0 ? `${callbackDurationLabel(-left)} over` : `${callbackDurationLabel(left)} left`}`
-        : ' · Add a date and callback hours in Dates &amp; location.'}</p>
+      return `<dl class="callback-time-totals">
+          ${available ? `<div><dt>Callback hours</dt><dd>${callbackDurationLabel(available)}</dd></div>` : ''}
+          <div><dt>Planned</dt><dd>${callbackDurationLabel(planned)}</dd></div>
+          ${available ? `<div class="callback-time-balance"><dt>${left < 0 ? 'Over budget' : 'Remaining'}</dt><dd>${callbackDurationLabel(Math.abs(left))}</dd></div>` : ''}
+        </dl>
+        ${available ? '' : '<p>Add a date and callback hours in Dates &amp; location.</p>'}
         ${needsRole.length ? `<p>Choose a role for ${needsRole.length} ${needsRole.length === 1 ? 'call' : 'calls'}.</p>` : ''}
         ${needsActivity.length ? `<p>Choose an activity for ${needsActivity.length} ${needsActivity.length === 1 ? 'call' : 'calls'}.</p>` : ''}
         ${needsTime.length ? `<p>Add timing for ${needsTime.length} ${needsTime.length === 1 ? 'call' : 'calls'}.</p>` : ''}
@@ -29398,7 +29395,7 @@ See you soon!
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call' && action === 'start') {
-            const [preset, name, type] = [...callbackStarts, callbackArrivalStart, callbackCharacterStart].find(item => item[0] === button.dataset.callbackTemplate);
+            const [preset, name, type] = [...callbackStarts, callbackCharacterStart].find(item => item[0] === button.dataset.callbackTemplate);
             list.push({ id: crypto.randomUUID(), name, type, preset, ...(preset === 'group' ? { groupChoice: 'audience', name: '' } : {}), roles: [], activityIds: [] });
           }
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
