@@ -28575,21 +28575,16 @@ See you soon!
 
     const callbackStarts = [
       ['activity', 'By Activity', 'group', 'script-script.svg',
-        'Create separate calls for singing, dancing, or acting. Performers only attend the activities they’re invited to.',
-        '20 performers dance, and 12 are invited to sing.'],
-      ['role', 'By Character', 'group', 'performer-outline.svg',
-        'Create a separate call for each character. Performers considered for multiple characters attend each relevant call.',
-        'Five performers attend the Dorothy call, and three attend the Glinda call.'],
-      ['group', 'By Group', 'group', callbackSessionIcons.group,
-        'Bring everyone together, or group characters you want to see perform together.',
-        'Invite potential Dorothys, Scarecrows, Tin Men, and Lions to read a scene together.'],
+        'Create separate calls for skills you want to see again, such as singing, dancing, or acting.',
+        'A dance call for 20 performers and a singing call for 12.'],
+      ['group', 'By Character or Group', 'group', callbackSessionIcons.group,
+        'Bring performers together to explore one character, several characters, or everyone at once.',
+        'See all your potential Dorothys, or bring Dorothy, Scarecrow, Tin Man, and Lion performers together.'],
       ['individual', 'By Performer', 'individual', callbackSessionIcons.individual,
-        'Give each performer one individual appointment to explore all the roles they’re being considered for.',
+        'Give each performer one individual appointment to explore any roles they’re being considered for.',
         'One 15-minute appointment to read for Glinda and the Wicked Witch.'],
-      ['staggered', 'By Arrival Time', 'group', 'time-start.svg',
-        'Give performers different arrival and departure times so groups can overlap when needed.',
-        `Dorothy arrives at ${niceTime('09:00')}, Scarecrow joins at ${niceTime('09:30')} and leaves at ${niceTime('10:00')}, when the Wicked Witch joins Dorothy.`],
     ];
+    const callbackArrivalStart = ['staggered', 'By Arrival Time', 'group'];
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
 
@@ -28635,7 +28630,7 @@ See you soon!
 
     function callbackRoleLabel(name, roleName) {
       if (!roleName) return name || 'By Character';
-      return !name || name === 'By role' || name === 'By Role' || name === 'By Character' || name === roleName ? roleName : `${name} · ${roleName}`;
+      return !name || name === 'By role' || name === 'By Role' || name === 'By Character' || name === 'By Character or Group' || name === roleName ? roleName : `${name} · ${roleName}`;
     }
 
     function callbackCallLabel(call) {
@@ -28730,7 +28725,7 @@ See you soon!
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
       return `<section class="callback-plan callback-library" data-callback-library>
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Choose the types of calls you need. Dayplanner helps you schedule them.</p>
+        <p>Choose the calls you need. You can mix and match, then organise their timing in Dayplanner.</p>
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon, description, example]) => `
             <article class="callback-option-card">
@@ -28740,6 +28735,11 @@ See you soon!
               <p><strong>Example:</strong> ${e(example)}</p>
             </article>`).join('')}
         </div>
+        <div class="callback-arrival-option">
+          ${callbackTileIcon('time-start.svg')}
+          <p><strong>Need staggered arrival times?</strong> Plan overlapping arrival and departure times for your groups.</p>
+          <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="staggered" aria-label="Add call: By Arrival Time">+</button>
+        </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
         <div data-callback-plan-time aria-live="polite">${callbackPlanTime(record)}</div>
         ${calls.map(call => {
@@ -28747,6 +28747,8 @@ See you soon!
           const byRole = callbackIsRoleCall(call);
           const staggered = callbackIsStaggered(call);
           const byActivity = callbackIsActivityCall(call);
+          const groupCallIds = call.groupChoice ? new Set([call.id, ...callbackCharacterDetails(call).map(detail => detail.id)]) : null;
+          const hasSessions = groupCallIds && ensureDays(record).some(day => callbackSessions(day).some(session => groupCallIds.has(session.callId)));
           return `<details data-callback-call="${e(call.id)}">
           <summary class="callback-activity-summary">${callbackTileIcon(callbackSessionIcons[call.type])}<span class="callback-activity-text"><strong data-callback-call-title>${e(callbackCallLabel(call))}</strong><span data-callback-call-summary>${e(callbackCallSummary(call))}</span></span><span class="callback-call-controls">
             <span class="pi-builder-chevron callback-call-chevron" aria-hidden="true"></span>
@@ -28754,12 +28756,18 @@ See you soon!
           </span></summary>
           <div class="callback-call-body">
             <details class="callback-call-settings" data-callback-call-settings${!call.name ? ' open' : ''}>
-              <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}${byRole || staggered || byActivity ? 'Edit call name' : 'Edit name and call type'}</summary>
+              <summary class="callback-icon-label">${callbackTileIcon('edit-pencil.svg')}${byRole || staggered || byActivity || call.groupChoice ? 'Edit call name' : 'Edit name and call type'}</summary>
               <div class="callback-fields">
                 ${callbackInput('Call name', 'name', call.name)}
-                ${byRole || staggered || byActivity ? '' : callbackSelect('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break'), call.type)}
+                ${byRole || staggered || byActivity || call.groupChoice ? '' : callbackSelect('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break'), call.type)}
               </div>
             </details>
+            ${call.groupChoice ? (hasSessions ? `<p class="ap-setup-field-help">${e({ role: 'Separate calls by character', group: 'Selected characters together', together: 'Everyone together' }[call.preset])}</p>`
+              : callbackSelect('Who needs this call?', 'preset', [
+                  ['role', 'Separate calls by character'],
+                  ['group', 'Selected characters together'],
+                  ['together', 'Everyone together'],
+                ], call.preset)) : ''}
             ${byRole ? `<p class="ap-setup-field-help">Everyone invited for the same character arrives together.</p>
               ${callbackChoices('Characters for these calls', 'callRole', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}
               ${callbackCharacterCalls(call).map(characterCall => `<fieldset class="callback-choice-set" data-callback-character="${e(characterCall.roles[0])}">
@@ -29154,6 +29162,12 @@ See you soon!
           if (!destination || !session?.entries.includes(target)) return;
           session.entries.splice(session.entries.indexOf(target), 1);
           destination.entries.push({ ...target, appointment: '' });
+        } else if (key === 'preset' && target.groupChoice) {
+          if (callbackIsRoleCall(target)) target.characterDetails = callbackCharacterDetails(target);
+          const selections = target.groupRoleSelections ||= {};
+          selections[target.preset] = target.roles || [];
+          target.preset = input.value;
+          target.roles = selections[input.value] || [];
         } else if (key === 'callActivity') {
           const selected = library.find(item => item.id === input.value);
           target.activityIds = selected ? [selected.id] : [];
@@ -29269,8 +29283,8 @@ See you soon!
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call' && action === 'start') {
-            const [preset, name, type] = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate) || ['', '', 'group'];
-            list.push({ id: crypto.randomUUID(), name, type, preset, roles: [], activityIds: [] });
+            const [preset, name, type] = [...callbackStarts, callbackArrivalStart].find(item => item[0] === button.dataset.callbackTemplate);
+            list.push({ id: crypto.randomUUID(), name, type, preset, ...(preset === 'group' ? { groupChoice: true } : {}), roles: [], activityIds: [] });
           }
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
           if (kind === 'session' && action === 'schedule') {
