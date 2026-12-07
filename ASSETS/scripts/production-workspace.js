@@ -28575,8 +28575,8 @@ See you soon!
 
     const callbackStarts = [
       ['activity', 'By Activity', 'group', 'script-scene.svg'],
-      ['together', 'Everyone together', 'group', 'Production Team.svg'],
-      ['role', 'By role', 'group', 'performer-outline.svg'],
+      ['together', 'Everyone Together', 'group', 'Production Team.svg'],
+      ['role', 'By Role', 'group', 'performer-outline.svg'],
       ['group', 'By group', 'group', callbackSessionIcons.group],
       ['individual', 'Individual appointments', 'individual', callbackSessionIcons.individual],
       ['staggered', 'Staggered Callbacks', 'group', 'time-start.svg'],
@@ -28584,23 +28584,52 @@ See you soon!
 
     const callbackOptionGuide = {
       activity: [
-        'Create separate calls for singing, dancing, acting, or other activities. Performers can be invited to multiple activities, regardless of their potential roles.',
-        'Your team wants to assess particular skills, such as singing, dancing, or acting, before making casting decisions. This allows your team to focus on one activity at a time without requiring performers to attend callbacks they aren’t needed for.',
-        'Choose which activities you want to hold callbacks for and set aside time for each one. Performers can be invited to one or more activities, depending on what your team needs to see from them.',
-        'Your choreographer wants to see 20 performers dance together, while your vocal director wants to hear 12 performers sing in harmony. You create separate dance and vocal callbacks, and each performer attends the activities they’re invited to.',
+        'Organise your callbacks by what you want to see, rather than which characters you’re casting. You can hold separate callbacks for singing, dancing, acting, or anything else your team needs to see.',
+        'You want to see more of a particular skill before deciding which roles to cast performers in.',
+        {
+          steps: [
+            'Create a call for each activity.',
+            'Decide how much time you need for each.',
+            'Invite performers to the activities you need to see them do.',
+          ],
+          after: 'Performers only attend the calls they’re invited to.',
+        },
+        [
+          'Your choreographer wants to see 20 performers dance. Your vocal director wants to hear 12 performers sing in harmony.',
+          'Create a dance call and a singing call. Some performers might attend both, while others only need to attend one.',
+        ],
       ],
-
       together: [
-        'Every performer invited to callbacks arrives and leaves at the same time. One collective call.',
-        'Your team is still exploring casting possibilities. Having everyone together allows you to see performers in different roles and alongside different people before making casting decisions.',
-        'Set aside time for everyone to attend. During the call, your team can ask performers to sing, dance, or act individually, in pairs, or in groups.',
-        "You're considering five performers for Dorothy, but two of them could also make a wonderful Glinda. Having everyone together allows your team to explore both possibilities within the same call.",
+        'Invite everyone you’ve called back to attend one session. Everyone arrives at the same time and stays until the session ends.',
+        'You’re still exploring who might play which character. You want the freedom to try different performers in different roles and see how they work together.',
+        {
+          steps: [
+            'Set aside time for one big callback.',
+            'Invite everyone you want to see again.',
+            'Work through different characters, scenes, songs, or activities as you go.',
+          ],
+          after: 'There’s no need to decide exactly who will read for which character beforehand.',
+        },
+        [
+          'You’re considering five performers for Dorothy, but two could also make a wonderful Glinda.',
+          'With everyone in the room, you can try different casting combinations without arranging another callback.',
+        ],
       ],
       role: [
-        'Create a separate call for each character. If a performer is called back for two characters, they attend two separate calls.',
-        "Your team has narrowed down the potential performers for a role but hasn't decided who to cast. Seeing them perform the same material helps your team compare their suitability for that character.",
-        'Choose which role you want to focus on and set aside time to see the performers being considered for it. You can create separate calls for other roles as needed.',
-        "You're considering five performers for Dorothy. You invite all five to attend a Dorothy callback, where each performer sings Somewhere Over the Rainbow and reads a scene as Dorothy.",
+        'Organise your callbacks by character. Each character gets their own dedicated call.',
+        'You’ve narrowed down who you’re considering for a particular role and want to see those performers again before making a decision.',
+        {
+          steps: [
+            'Create a call for each character you want to see.',
+            'Decide how much time you need for each character.',
+            'Invite the performers you’re considering for that role.',
+          ],
+          after: 'If you’re considering someone for two characters, invite them to both calls.',
+        },
+        [
+          'You’re considering five performers for Dorothy and three for Glinda.',
+          'Create a Dorothy call and a Glinda call. During each call, your team can focus entirely on casting that character.',
+        ],
       ],
       group: [
         'Create groups of characters that the creative team wants to see perform together. For example, Dorothy, Scarecrow, Tin Man, and Lion.',
@@ -28622,6 +28651,12 @@ See you soon!
         'Your team is considering four performers for the Wicked Witch but wants to explore their characterisation further. Each performer is given a 15-minute appointment to work through a scene and receive individual direction.',
       ],
     };
+
+    function callbackGuideContent(content) {
+      if (typeof content === 'string') return e(content);
+      if (Array.isArray(content)) return content.map(paragraph => `<p>${e(paragraph)}</p>`).join('');
+      return `<ul>${content.steps.map(step => `<li>${e(step)}</li>`).join('')}</ul><p>${e(content.after)}</p>`;
+    }
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
 
@@ -28667,7 +28702,7 @@ See you soon!
 
     function callbackRoleLabel(name, roleName) {
       if (!roleName) return name || 'By role';
-      return !name || name === 'By role' || name === roleName ? roleName : `${name} · ${roleName}`;
+      return !name || name === 'By role' || name === 'By Role' || name === roleName ? roleName : `${name} · ${roleName}`;
     }
 
     function callbackCallLabel(call) {
@@ -28767,8 +28802,8 @@ See you soon!
               <details data-callback-option-details="${key}">
                 <summary>${callbackTileIcon(icon)}<span>${e(label)}</span><span class="pi-builder-chevron" aria-hidden="true"></span></summary>
               <p>${key === 'individual' ? e(callbackOptionGuide[key][0]).replace(' all ', ' <strong>all</strong> ') : e(callbackOptionGuide[key][0])}</p>
-                <dl>${['Why choose this?', 'How does it work?', 'For example', ...(key === 'staggered' ? ['Another example'] : [])].map((heading, index) =>
-                  `<dt>${heading}</dt><dd>${e(callbackOptionGuide[key][index + 1])}</dd>`
+                <dl>${[typeof callbackOptionGuide[key][2] === 'object' ? 'Great for when…' : 'Why choose this?', 'How does it work?', 'For example', ...(key === 'staggered' ? ['Another example'] : [])].map((heading, index) =>
+                  `<dt>${heading}</dt><dd>${callbackGuideContent(callbackOptionGuide[key][index + 1])}</dd>`
                 ).join('')}</dl>
               </details>
               <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
