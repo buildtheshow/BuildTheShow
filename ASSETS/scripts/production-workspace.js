@@ -28584,26 +28584,26 @@ See you soon!
 
     const callbackOptionGuide = {
       activity: [
-        'Performers attend callbacks based on the specific activities your team needs to see them complete, regardless of which roles they’re being considered for.',
+        'Create separate calls for singing, dancing, acting, or other activities. Performers can be invited to multiple activities, regardless of their potential roles.',
         'Your team wants to assess particular skills, such as singing, dancing, or acting, before making casting decisions. This allows your team to focus on one activity at a time without requiring performers to attend callbacks they aren’t needed for.',
         'Choose which activities you want to hold callbacks for and set aside time for each one. Performers can be invited to one or more activities, depending on what your team needs to see from them.',
         'Your choreographer wants to see 20 performers dance together, while your vocal director wants to hear 12 performers sing in harmony. You create separate dance and vocal callbacks, and each performer attends the activities they’re invited to.',
       ],
 
       together: [
-        'Everyone invited to this call arrives at the same time, regardless of which roles they are being considered for.',
+        'Every performer invited to callbacks arrives and leaves at the same time. One collective call.',
         'Your team is still exploring casting possibilities. Having everyone together allows you to see performers in different roles and alongside different people before making casting decisions.',
         'Set aside time for everyone to attend. During the call, your team can ask performers to sing, dance, or act individually, in pairs, or in groups.',
         "You're considering five performers for Dorothy, but two of them could also make a wonderful Glinda. Having everyone together allows your team to explore both possibilities within the same call.",
       ],
       role: [
-        'Performers being considered for the same role are invited to attend a call specifically for that role.',
+        'Create a separate call for each character. If a performer is called back for two characters, they attend two separate calls.',
         "Your team has narrowed down the potential performers for a role but hasn't decided who to cast. Seeing them perform the same material helps your team compare their suitability for that character.",
         'Choose which role you want to focus on and set aside time to see the performers being considered for it. You can create separate calls for other roles as needed.',
         "You're considering five performers for Dorothy. You invite all five to attend a Dorothy callback, where each performer sings Somewhere Over the Rainbow and reads a scene as Dorothy.",
       ],
       group: [
-        'Performers being considered for different roles are invited to attend the same call so your team can see them perform together.',
+        'Create groups of characters that the creative team wants to see perform together. For example, Dorothy, Scarecrow, Tin Man, and Lion.',
         'Your team wants to see how potential casting choices work alongside one another. You might be looking at character relationships, vocal compatibility, comedic timing, or how naturally performers interact.',
         'Choose which roles you want to see together and set aside time for the call. Your team can then try different combinations of performers using the same material.',
         "You're considering two performers for Dorothy and three for Scarecrow. You invite all five to attend the same call so your team can try different pairings and see which performers work best together.",
@@ -28616,7 +28616,7 @@ See you soon!
         'For The Wizard of Oz, Dorothy performers arrive first for individual material. Scarecrow, Tin Man, and Lion performers arrive for group readings, then leave. Dorothy stays to read with the incoming Wicked Witch performers.',
       ],
       individual: [
-        'Each performer is given their own scheduled callback appointment, rather than arriving at the same time as other performers.',
+        'Each performer receives one appointment covering all the roles they’re being considered for.',
         'Your team wants to take a closer look at individual performers before making casting decisions. You might want to explore their vocal range, see how they respond to direction, or assess their suitability for several roles.',
         'Decide how long each appointment should be and how much time you want to set aside for individual callbacks. Dayplanner will generate the appointment slots for you.',
         'Your team is considering four performers for the Wicked Witch but wants to explore their characterisation further. Each performer is given a 15-minute appointment to work through a scene and receive individual direction.',
@@ -28765,7 +28765,7 @@ See you soon!
           ${callbackStarts.map(([key, label, , icon]) => `
             <details class="callback-option-card" data-callback-option-details="${key}">
               <summary>${callbackTileIcon(icon)}<span>${e(label)}</span></summary>
-              <p>${e(callbackOptionGuide[key][0])}</p>
+              <p>${key === 'individual' ? e(callbackOptionGuide[key][0]).replace(' all ', ' <strong>all</strong> ') : e(callbackOptionGuide[key][0])}</p>
                 <dl>${['Why choose this?', 'How does it work?', 'For example', ...(key === 'staggered' ? ['Another example'] : [])].map((heading, index) =>
                   `<dt>${heading}</dt><dd>${e(callbackOptionGuide[key][index + 1])}</dd>`
                 ).join('')}</dl>
