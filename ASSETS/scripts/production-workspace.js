@@ -28575,7 +28575,6 @@ See you soon!
 
     const callbackStarts = [
       ['activity', 'By Activity', 'group', 'script-scene.svg'],
-      ['together', 'Everyone Together', 'group', 'Production Team.svg'],
       ['role', 'By Role', 'group', 'performer-outline.svg'],
       ['group', 'By group', 'group', callbackSessionIcons.group],
       ['individual', 'Individual appointments', 'individual', callbackSessionIcons.individual],
@@ -28599,22 +28598,6 @@ See you soon!
           'Create a dance call and a singing call. Some performers might attend both, while others only need to attend one.',
         ],
       ],
-      together: [
-        'Invite everyone you’ve called back to attend one session. Everyone arrives at the same time and stays until the session ends.',
-        'You’re still exploring who might play which character. You want the freedom to try different performers in different roles and see how they work together.',
-        {
-          steps: [
-            'Set aside time for one big callback.',
-            'Invite everyone you want to see again.',
-            'Work through different characters, scenes, songs, or activities as you go.',
-          ],
-          after: 'There’s no need to decide exactly who will read for which character beforehand.',
-        },
-        [
-          'You’re considering five performers for Dorothy, but two could also make a wonderful Glinda.',
-          'With everyone in the room, you can try different casting combinations without arranging another callback.',
-        ],
-      ],
       role: [
         'Organise your callbacks by character. Each character gets their own dedicated call.',
         'You’ve narrowed down who you’re considering for a particular role and want to see those performers again before making a decision.',
@@ -28632,10 +28615,20 @@ See you soon!
         ],
       ],
       group: [
-        'Create groups of characters that the creative team wants to see perform together. For example, Dorothy, Scarecrow, Tin Man, and Lion.',
-        'Your team wants to see how potential casting choices work alongside one another. You might be looking at character relationships, vocal compatibility, comedic timing, or how naturally performers interact.',
-        'Choose which roles you want to see together and set aside time for the call. Your team can then try different combinations of performers using the same material.',
-        "You're considering two performers for Dorothy and three for Scarecrow. You invite all five to attend the same call so your team can try different pairings and see which performers work best together.",
+        'Create one call for everyone invited to callbacks, or make separate calls for groups of characters you want to see perform together.',
+        'You want to explore casting combinations, see how performers work together, or bring everyone in for a shared session.',
+        {
+          steps: [
+            'Create a group call and set aside time for it.',
+            'Leave the role list empty to include everyone invited, or select the characters you want to see together.',
+            'Add another group call for each different combination you want to see.',
+          ],
+          after: 'Each group gets its own block of time in Dayplanner.',
+        },
+        [
+          'Bring everyone in for a shared warm-up.',
+          'You could also create one call for Dorothy, Scarecrow, Tin Man, and Lion to read a scene together, and another for Dorothy and the Wicked Witch.',
+        ],
       ],
       staggered: [
         'Performers are given different arrival and departure times so your team can see certain performers together, bring new performers in, and send others home as the callbacks progress.',
@@ -28867,7 +28860,8 @@ See you soon!
               : ''}
             ${byRole || staggered || byActivity ? '' : callbackCallIncludesAllRoles(call)
               ? '<p class="ap-setup-field-help">Everyone invited to callbacks can take part, regardless of role.</p>'
-              : callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}
+              : `${call.preset === 'group' && call.type === 'group' ? '<p class="ap-setup-field-help">Leave the role list empty to include everyone invited to callbacks.</p>' : ''}
+                ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}`}
             ${byActivity ? '' : callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
             ${byRole ? '' : `<label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>`}
             <button type="button" class="btn-secondary callback-row-button" data-callback-action="call:duplicate">${callbackTileIcon('copy.svg')}Duplicate</button>
