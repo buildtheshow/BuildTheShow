@@ -27819,7 +27819,7 @@ See you soon!
     }
 
     function auditionMethodChoices(record, callback = false) {
-      return `<fieldset class="ap-setup-additional-options"><legend>${callback ? 'How will callbacks take place?' : 'How can people take part?'}</legend><p>Select all that apply. Performers can choose more than one.</p><div class="ap-setup-method-list">${methods.map(([key,label,icon,description])=>`<label class="ap-setup-method-card ${record.methods.includes(key)?'selected':''}"><input type="checkbox" data-multi="methods" value="${key}" ${record.methods.includes(key)?'checked':''}><span class="ap-setup-method-icon" aria-hidden="true" style="--method-icon:url('${encodeURI('/ASSETS/Images/Icons/' + icon)}')"></span><span class="ap-setup-method-copy"><strong>${callback && key === 'video_call' ? 'Zoom call' : label}</strong><small>${description}</small></span></label>`).join('')}</div></fieldset>`;
+      return `<fieldset class="ap-setup-additional-options${callback ? ' ap-setup-full' : ''}"><legend>${callback ? 'How will callbacks take place?' : 'How can people take part?'}</legend><p>Select all that apply. Performers can choose more than one.</p><div class="ap-setup-method-list">${methods.map(([key,label,icon,description])=>`<label class="ap-setup-method-card ${record.methods.includes(key)?'selected':''}"><input type="checkbox" data-multi="methods" value="${key}" ${record.methods.includes(key)?'checked':''}><span class="ap-setup-method-icon" aria-hidden="true" style="--method-icon:url('${encodeURI('/ASSETS/Images/Icons/' + icon)}')"></span><span class="ap-setup-method-copy"><strong>${callback && key === 'video_call' ? 'Zoom call' : label}</strong><small>${description}</small></span></label>`).join('')}</div></fieldset>`;
     }
 
     function editor(record) {
