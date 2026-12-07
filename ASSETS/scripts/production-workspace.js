@@ -28574,82 +28574,22 @@ See you soon!
     }
 
     const callbackStarts = [
-      ['activity', 'By Activity', 'group', 'script-scene.svg'],
-      ['role', 'By Role', 'group', 'performer-outline.svg'],
-      ['group', 'By Group', 'group', callbackSessionIcons.group],
-      ['individual', 'By Performer', 'individual', callbackSessionIcons.individual],
-      ['staggered', 'By Arrival Time', 'group', 'time-start.svg'],
+      ['activity', 'By Activity', 'group', 'script-script.svg',
+        'Create separate calls for singing, dancing, or acting. Performers only attend the activities they’re invited to.',
+        '20 performers dance, and 12 are invited to sing.'],
+      ['role', 'By Character', 'group', 'performer-outline.svg',
+        'Create a separate call for each character. Performers considered for multiple characters attend each relevant call.',
+        'Five performers attend the Dorothy call, and three attend the Glinda call.'],
+      ['group', 'By Group', 'group', callbackSessionIcons.group,
+        'Bring everyone together, or group characters you want to see perform together.',
+        'Invite potential Dorothys, Scarecrows, Tin Men, and Lions to read a scene together.'],
+      ['individual', 'By Performer', 'individual', callbackSessionIcons.individual,
+        'Give each performer one individual appointment to explore all the roles they’re being considered for.',
+        'One 15-minute appointment to read for Glinda and the Wicked Witch.'],
+      ['staggered', 'By Arrival Time', 'group', 'time-start.svg',
+        'Give performers different arrival and departure times so groups can overlap when needed.',
+        `Dorothy arrives at ${niceTime('09:00')}, Scarecrow joins at ${niceTime('09:30')} and leaves at ${niceTime('10:00')}, when the Wicked Witch joins Dorothy.`],
     ];
-
-    const callbackOptionGuide = {
-      activity: [
-        'Organise your callbacks by what you want to see, rather than which characters you’re casting. You can hold separate callbacks for singing, dancing, acting, or anything else your team needs to see.',
-        'You want to see more of a particular skill before deciding which roles to cast performers in.',
-        {
-          steps: [
-            'Create a call for each activity.',
-            'Decide how much time you need for each.',
-            'Invite performers to the activities you need to see them do.',
-          ],
-          after: 'Performers only attend the calls they’re invited to.',
-        },
-        [
-          'Your choreographer wants to see 20 performers dance. Your vocal director wants to hear 12 performers sing in harmony.',
-          'Create a dance call and a singing call. Some performers might attend both, while others only need to attend one.',
-        ],
-      ],
-      role: [
-        'Organise your callbacks by character. Each character gets their own dedicated call.',
-        'You’ve narrowed down who you’re considering for a particular role and want to see those performers again before making a decision.',
-        {
-          steps: [
-            'Create a call for each character you want to see.',
-            'Decide how much time you need for each character.',
-            'Invite the performers you’re considering for that role.',
-          ],
-          after: 'If you’re considering someone for two characters, invite them to both calls.',
-        },
-        [
-          'You’re considering five performers for Dorothy and three for Glinda.',
-          'Create a Dorothy call and a Glinda call. During each call, your team can focus entirely on casting that character.',
-        ],
-      ],
-      group: [
-        'Create one call for everyone invited to callbacks, or make separate calls for groups of characters you want to see perform together.',
-        'You want to explore casting combinations, see how performers work together, or bring everyone in for a shared session.',
-        {
-          steps: [
-            'Create a group call and set aside time for it.',
-            'Leave the role list empty to include everyone invited, or select the characters you want to see together.',
-            'Add another group call for each different combination you want to see.',
-          ],
-          after: 'Each group gets its own block of time in Dayplanner.',
-        },
-        [
-          'Bring everyone in for a shared warm-up.',
-          'You could also create one call for Dorothy, Scarecrow, Tin Man, and Lion to read a scene together, and another for Dorothy and the Wicked Witch.',
-        ],
-      ],
-      staggered: [
-        'Performers are given different arrival and departure times so your team can see certain performers together, bring new performers in, and send others home as the callbacks progress.',
-        'Explore different casting combinations while performers attend only when they’re needed. They can complete individual material, prepare with others, and take part in group or chemistry readings.',
-        'Choose which roles or groups arrive, when they arrive, and how long they stay. Their attendance can overlap so they can read with different performers before leaving.',
-        'For Mamma Mia!, Donna performers arrive first for individual material. Sophie performers arrive later for individual work and chemistry readings with Donna. Sophie’s friends arrive after that to prepare and perform with the potential Sophies. Each group leaves when their callbacks are complete.',
-        'For The Wizard of Oz, Dorothy performers arrive first for individual material. Scarecrow, Tin Man, and Lion performers arrive for group readings, then leave. Dorothy stays to read with the incoming Wicked Witch performers.',
-      ],
-      individual: [
-        'Each performer receives one appointment covering all the roles they’re being considered for.',
-        'Your team wants to take a closer look at individual performers before making casting decisions. You might want to explore their vocal range, see how they respond to direction, or assess their suitability for several roles.',
-        'Decide how long each appointment should be and how much time you want to set aside for individual callbacks. Dayplanner will generate the appointment slots for you.',
-        'Your team is considering four performers for the Wicked Witch but wants to explore their characterisation further. Each performer is given a 15-minute appointment to work through a scene and receive individual direction.',
-      ],
-    };
-
-    function callbackGuideContent(content) {
-      if (typeof content === 'string') return e(content);
-      if (Array.isArray(content)) return content.map(paragraph => `<p>${e(paragraph)}</p>`).join('');
-      return `<ul>${content.steps.map(step => `<li>${e(step)}</li>`).join('')}</ul><p>${e(content.after)}</p>`;
-    }
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
 
@@ -28694,8 +28634,8 @@ See you soon!
     }
 
     function callbackRoleLabel(name, roleName) {
-      if (!roleName) return name || 'By Role';
-      return !name || name === 'By role' || name === 'By Role' || name === roleName ? roleName : `${name} · ${roleName}`;
+      if (!roleName) return name || 'By Character';
+      return !name || name === 'By role' || name === 'By Role' || name === 'By Character' || name === roleName ? roleName : `${name} · ${roleName}`;
     }
 
     function callbackCallLabel(call) {
@@ -28714,7 +28654,7 @@ See you soon!
         ? callbackCharacterCalls(call).reduce((total, item) => total + callbackCallMinutes(item), 0)
         : callbackCallMinutes(call);
       const type = callbackIsRoleCall(call)
-        ? (call.roles?.length ? 'By Role' : 'By Role · Choose characters')
+        ? (call.roles?.length ? 'By Character' : 'By Character · Choose characters')
         : callbackIsActivityCall(call) ? (callbackCallReady(call) ? 'By Activity' : 'By Activity · Choose an activity')
           : callbackIsStaggered(call) ? 'By Arrival Time'
             : call.preset === 'group' && call.type === 'group' ? 'By Group'
@@ -28790,18 +28730,14 @@ See you soon!
       const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
       return `<section class="callback-plan callback-library" data-callback-library>
         <h3 class="callback-icon-label">${callbackTileIcon('Checklist.svg')}How do you want to run your callbacks?</h3>
-        <p>Add what you want to see and how long it will take. Dayplanner finds times for your calls.</p>
+        <p>Choose the types of calls you need. Dayplanner helps you schedule them.</p>
         <div class="callback-tiles callback-start-tiles">
-          ${callbackStarts.map(([key, label, , icon]) => `
+          ${callbackStarts.map(([key, label, , icon, description, example]) => `
             <article class="callback-option-card">
-              <details data-callback-option-details="${key}">
-                <summary>${callbackTileIcon(icon)}<span>${e(label)}</span><span class="pi-builder-chevron" aria-hidden="true"></span></summary>
-              <p>${key === 'individual' ? e(callbackOptionGuide[key][0]).replace(' all ', ' <strong>all</strong> ') : e(callbackOptionGuide[key][0])}</p>
-                <dl>${[typeof callbackOptionGuide[key][2] === 'object' ? 'Great for when…' : 'Why choose this?', 'How does it work?', 'For example', ...(key === 'staggered' ? ['Another example'] : [])].map((heading, index) =>
-                  `<dt>${heading}</dt><dd>${callbackGuideContent(callbackOptionGuide[key][index + 1])}</dd>`
-                ).join('')}</dl>
-              </details>
+              <h4>${callbackTileIcon(icon)}${e(label)}</h4>
               <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
+              <p>${e(description)}</p>
+              <p><strong>Example:</strong> ${e(example)}</p>
             </article>`).join('')}
         </div>
         <div class="callback-list-heading"><h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3></div>
@@ -29293,7 +29229,7 @@ See you soon!
         event.preventDefault();
         const [kind, action] = button.dataset.callbackAction.split(':');
         if (kind === 'choose') {
-          button.closest('[data-callback-library]').querySelector('.callback-option-card summary, .callback-library > .callback-tiles > .callback-tile')?.focus();
+          button.closest('[data-callback-library]').querySelector('.callback-option-add, .callback-library > .callback-tiles > .callback-tile')?.focus();
           return;
         }
         if (kind === 'openDayplanner') {
@@ -30401,7 +30337,7 @@ See you soon!
       const library = root.querySelector('[data-callback-library]');
       if (library) {
         const refresh = () => {
-          const open = [...root.querySelectorAll('details[open]')].map(item => item.dataset.callbackActivity || item.dataset.callbackCall || item.dataset.callbackOptionDetails || item.className || item.querySelector('summary')?.textContent);
+          const open = [...root.querySelectorAll('details[open]')].map(item => item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent);
           const panel = root.querySelector('[data-callback-library]');
           if (state.step === 5) {
             const prep = panel.querySelector('[data-field="prep"]');
@@ -30410,7 +30346,7 @@ See you soon!
           } else {
             panel.outerHTML = state.step === 3 ? callbackCallEditor(record) : callbackLibrary(record);
           }
-          root.querySelectorAll('details').forEach(item => { item.open = open.includes(item.dataset.callbackActivity || item.dataset.callbackCall || item.dataset.callbackOptionDetails || item.className || item.querySelector('summary')?.textContent); });
+          root.querySelectorAll('details').forEach(item => { item.open = open.includes(item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent); });
           bindCallbackPlan(root.querySelector('[data-callback-library]'), record, null, refresh);
         };
         bindCallbackPlan(library, record, null, refresh);
