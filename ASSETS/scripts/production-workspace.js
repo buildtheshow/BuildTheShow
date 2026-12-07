@@ -13483,7 +13483,7 @@ See you soon!
     status.hidden = false;
     status.textContent = 'Preparing your workbook…';
     try {
-      const { saveAuditionPlanningWorkbook } = await import('/ASSETS/scripts/audition-planning-workbook.js?v=20261203-settings-workbook');
+      const { saveAuditionPlanningWorkbook } = await import('/ASSETS/scripts/audition-planning-workbook.js?v=20261207-roles-first');
       await saveAuditionPlanningWorkbook({
         production: prod?.title || prod?.name || 'Your production',
         organisation: orgName || prod?.org_name || 'Your organisation',
