@@ -28856,10 +28856,12 @@ See you soon!
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon, description, example]) => `
             <article class="callback-option-card">
-              <h4>${callbackTileIcon(icon)}${e(label)}</h4>
+              <details data-callback-option-details="${key}">
+                <summary>${callbackTileIcon(icon)}<span>${e(label)}</span><span class="pi-builder-chevron" aria-hidden="true"></span></summary>
+                <p>${e(description)}</p>
+                <p><strong>For example</strong> ${e(example)}</p>
+              </details>
               <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">+</button>
-              <p>${e(description)}</p>
-              <p><strong>For example</strong> ${e(example)}</p>
             </article>`).join('')}
         </div>
         <div class="callback-arrival-option">
@@ -30465,7 +30467,7 @@ See you soon!
       const library = root.querySelector('[data-callback-library]');
       if (library) {
         const refresh = () => {
-          const open = [...root.querySelectorAll('details[open]')].map(item => item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent);
+          const open = [...root.querySelectorAll('details[open]')].map(item => item.dataset.callbackActivity || item.dataset.callbackCall || item.dataset.callbackOptionDetails || item.className || item.querySelector('summary')?.textContent);
           const panel = root.querySelector('[data-callback-library]');
           if (state.step === 5) {
             const prep = panel.querySelector('[data-field="prep"]');
@@ -30474,7 +30476,7 @@ See you soon!
           } else {
             panel.outerHTML = state.step === 3 ? callbackCallEditor(record) : callbackLibrary(record);
           }
-          root.querySelectorAll('details').forEach(item => { item.open = open.includes(item.dataset.callbackActivity || item.dataset.callbackCall || item.className || item.querySelector('summary')?.textContent); });
+          root.querySelectorAll('details').forEach(item => { item.open = open.includes(item.dataset.callbackActivity || item.dataset.callbackCall || item.dataset.callbackOptionDetails || item.className || item.querySelector('summary')?.textContent); });
           bindCallbackPlan(root.querySelector('[data-callback-library]'), record, null, refresh);
         };
         bindCallbackPlan(library, record, null, refresh);
