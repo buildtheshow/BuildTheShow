@@ -28609,7 +28609,7 @@ See you soon!
         "You're considering two performers for Dorothy and three for Scarecrow. You invite all five to attend the same call so your team can try different pairings and see which performers work best together.",
       ],
       staggered: [
-        'Performers arrive and leave at different times, with overlapping attendance so your team can see them perform alongside different people.',
+        'Performers are given different arrival and departure times so your team can see certain performers together, bring new performers in, and send others home as the callbacks progress.',
         'Explore different casting combinations while performers attend only when they’re needed. They can complete individual material, prepare with others, and take part in group or chemistry readings.',
         'Choose which roles or groups arrive, when they arrive, and how long they stay. Their attendance can overlap so they can read with different performers before leaving.',
         'For Mamma Mia!, Donna performers arrive first for individual material. Sophie performers arrive later for individual work and chemistry readings with Donna. Sophie’s friends arrive after that to prepare and perform with the potential Sophies. Each group leaves when their callbacks are complete.',
