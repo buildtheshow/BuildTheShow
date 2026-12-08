@@ -28674,6 +28674,10 @@ See you soon!
     function callbackGroupAudienceEditor(call) {
       const everyone = callbackCallIncludesAllRoles(call);
       return `<div class="callback-inline-group-fields">
+          <div class="callback-inline-timing">
+            ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
+            ${callbackDurationInput('Time needed', call.durationMinutes)}
+          </div>
           <div class="callback-inline-audience">
             <label class="callback-everyone-choice">
               <input type="checkbox" data-callback-field="everyoneInvited"${everyone ? ' checked' : ''}>
@@ -28683,16 +28687,12 @@ See you soon!
               ${callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), everyone ? call.groupRoleSelections?.group : call.roles, 'single-group')}
             </div>
           </div>
-          <div class="callback-inline-timing">
-            ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
-            ${callbackDurationInput('Time needed', call.durationMinutes)}
-          </div>
         </div>
         <div class="callback-editor-footer">
           <label class="ap-setup-field">Team notes (optional)<textarea data-callback-field="notes" rows="1" placeholder="Scenes, combinations, or reminders">${e(call.notes)}</textarea></label>
           <div class="callback-actions">
             <button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button>
-            <button type="button" class="btn-secondary" data-callback-action="call:saveAnother">Save &amp; add another</button>
+            <button type="button" class="btn-secondary" data-callback-action="call:saveAnother">Save &amp; create next call</button>
             <button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button>
           </div>
         </div>`;
@@ -28779,6 +28779,7 @@ See you soon!
     }
 
     const callbackEditSnapshots = new WeakMap();
+    const callbackContinuationDrafts = new WeakSet();
 
     function callbackListAudience(call) {
       if (callbackCallIncludesAllRoles(call)) return 'All invited performers';
@@ -29052,9 +29053,11 @@ See you soon!
       const available = scheduledDays.reduce((sum, budget) => sum + budget.available, 0);
       const free = scheduledDays.reduce((sum, budget) => sum + budget.free, 0);
       const calls = callbackScheduledCalls(record);
-      const planned = calls.reduce((sum, call) => sum + callbackCallMinutes(call), 0);
+      const planned = calls.filter(call => call.groupChoice !== 'audience' || callbackCallReady(call))
+        .reduce((sum, call) => sum + callbackCallMinutes(call), 0);
       const pending = unscheduledCallbackCalls(record, null);
-      const pendingMinutes = pending.reduce((sum, call) => sum + pendingCallbackMinutes(record, null, call), 0);
+      const pendingMinutes = pending.filter(call => call.groupChoice !== 'audience' || callbackCallReady(call))
+        .reduce((sum, call) => sum + pendingCallbackMinutes(record, null, call), 0);
       const left = free - pendingMinutes;
       const needsRole = pending.filter(call => (callbackIsRoleCall(call) || call.groupChoice === 'audience') && !callbackCallReady(call));
       const needsActivity = pending.filter(call => callbackIsActivityCall(call) && !callbackCallReady(call));
@@ -29241,6 +29244,15 @@ See you soon!
         library.push(activity);
         return activity;
       };
+      function openCall(id, nextGroup = false) {
+        const scope = root.isConnected ? root : document;
+        const row = scope.querySelector(`[data-callback-call="${CSS.escape(id)}"]`);
+        if (!row) return;
+        row.open = true;
+        const firstField = nextGroup ? row.querySelector('[data-callback-character-picker] input') : null;
+        (firstField || row.querySelector('.callback-call-body input'))?.focus({ preventScroll: !nextGroup });
+      }
+
       root.onchange = event => {
         const input = event.target.closest('[data-callback-field]');
         if (!input) return;
@@ -29424,6 +29436,17 @@ See you soon!
             return;
           }
           if (action === 'cancel') {
+            if (callbackContinuationDrafts.has(item) &&
+                !ensureDays(record).some(date => callbackSessions(date).some(block => block.callId === item.id))) {
+              list.splice(list.indexOf(item), 1);
+              callbackEditSnapshots.delete(item);
+              callbackContinuationDrafts.delete(item);
+              save(record, true);
+              refresh();
+              const scope = root.isConnected ? root : document;
+              scope.querySelector('[data-callback-template="group"]')?.focus({ preventScroll: true });
+              return;
+            }
             const snapshot = callbackEditSnapshots.get(item);
             if (snapshot) {
               for (const key of Object.keys(item)) delete item[key];
@@ -29449,11 +29472,23 @@ See you soon!
               return;
             }
           }
-          flushDraft(record);
           callbackEditSnapshots.delete(item);
+          callbackContinuationDrafts.delete(item);
           row.open = false;
-          if (action === 'saveAnother') root.querySelector('[data-callback-template="group"]').click();
-          else row.querySelector('summary').focus();
+          if (action === 'saveAnother') {
+            const next = {
+              id: crypto.randomUUID(), type: 'group', preset: 'group', groupChoice: 'audience',
+              name: '', roles: [], activityIds: [], durationMinutes: item.durationMinutes,
+            };
+            list.splice(list.indexOf(item) + 1, 0, next);
+            callbackContinuationDrafts.add(next);
+            save(record, true);
+            refresh();
+            openCall(next.id, true);
+          } else {
+            flushDraft(record);
+            row.querySelector('summary').focus();
+          }
           return;
         }
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
