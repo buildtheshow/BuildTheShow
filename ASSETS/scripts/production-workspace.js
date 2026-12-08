@@ -28946,7 +28946,7 @@ See you soon!
         <div class="callback-tiles callback-start-tiles">
           ${callbackStarts.map(([key, label, , icon, description, example]) => `
             <article class="callback-option-card">
-              <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">${callbackTileIcon(icon)}<span>${e(label)}</span></button>
+              <button type="button" class="callback-option-add" data-callback-action="call:start" data-callback-template="${key}" aria-label="Add call: ${e(label)}">${callbackTileIcon(icon)}<span>${e(label)}</span><span class="callback-option-plus" aria-hidden="true">+</span></button>
               <details data-callback-option-details="${key}">
                 <summary aria-label="More about ${e(label)}"><span class="pi-builder-chevron" aria-hidden="true"></span></summary>
                 <p>${e(description)}</p>
