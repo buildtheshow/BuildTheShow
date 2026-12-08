@@ -28684,10 +28684,23 @@ See you soon!
 
     const callbackSeparateDrafts = new WeakMap();
 
+    function callbackCharacterFormat(call) {
+      return callbackSeparateDrafts.get(call)?.format || (call.separateCharacterCall ? 'separate' : 'group');
+    }
+
+    function callbackCallIcon(call) {
+      if (call.groupChoice === 'audience' && !callbackCallIncludesAllRoles(call) && callbackCharacterFormat(call) === 'separate') {
+        return callbackSessionIcons.individual;
+      }
+      if (callbackIsRoleCall(call)) return 'performer-outline.svg';
+      return callbackIsActivityCall(call) ? 'script-script.svg' : callbackSessionIcons[call.type];
+    }
+
     function callbackSeparateDetail(call, roleId) {
       const roleName = characters.find(role => role.id === roleId)?.name || 'Character call';
       return callbackSeparateDrafts.get(call)?.details.get(roleId) || {
-        name: roleName, durationMinutes: call.durationMinutes, description: call.description,
+        name: call.separateCharacterCall && call.roles?.[0] === roleId ? call.name || roleName : roleName,
+        durationMinutes: call.durationMinutes, description: call.description,
       };
     }
 
@@ -28707,7 +28720,7 @@ See you soon!
 
     function callbackGroupAudienceEditor(call, hasSessions) {
       const everyone = callbackCallIncludesAllRoles(call);
-      const format = !hasSessions && callbackSeparateDrafts.get(call)?.format === 'separate' ? 'separate' : 'group';
+      const format = hasSessions ? 'group' : callbackCharacterFormat(call);
       const separate = !everyone && format === 'separate';
       return `<div class="callback-inline-group-fields">
           <div class="callback-audience-options">
@@ -28724,7 +28737,7 @@ See you soon!
             ${hasSessions ? '' : `<div data-callback-character-format${everyone ? ' hidden' : ''}>
               ${callbackRadios('How should these characters be called?', 'characterCallFormat', [
                 ['group', 'One group call', callbackSessionIcons.group],
-                ['separate', 'Separate calls by character', 'performer-outline.svg'],
+                ['separate', 'Separate calls by character', callbackSessionIcons.individual],
               ], format, call.id)}
             </div>`}
           </div>
@@ -28874,7 +28887,7 @@ See you soon!
               : callbackDurationInput('Time needed', call.durationMinutes);
           return `<details data-callback-call="${e(call.id)}" name="callback-list-${e(record.id)}">
           <summary class="callback-list-row">
-            <span class="callback-list-name">${callbackTileIcon(byRole ? 'performer-outline.svg' : byActivity ? 'script-script.svg' : callbackSessionIcons[call.type])}<strong data-callback-call-title>${e(label)}</strong></span>
+            <span class="callback-list-name">${callbackTileIcon(callbackCallIcon(call))}<strong data-callback-call-title>${e(label)}</strong></span>
             <span class="callback-list-audience" data-callback-list-audience>${callbackListAudience(call)}</span>
             <span class="callback-list-time" data-callback-call-summary>${e(callbackListTime(call))}</span>
             <span class="callback-list-controls">
@@ -29305,9 +29318,10 @@ See you soon!
 
       function updateCharacterCallDetails(row, call) {
         const format = row.querySelector('[data-callback-character-format]');
+        row.querySelector('.callback-list-name .callback-tile-icon').outerHTML = callbackTileIcon(callbackCallIcon(call));
         if (!format) return;
         format.hidden = callbackCallIncludesAllRoles(call);
-        const separate = !format.hidden && callbackSeparateDrafts.get(call)?.format === 'separate';
+        const separate = !format.hidden && callbackCharacterFormat(call) === 'separate';
         row.querySelector('[data-callback-group-details]').hidden = separate;
         const separateDetails = row.querySelector('[data-callback-separate-details]');
         separateDetails.hidden = !separate;
@@ -29355,7 +29369,7 @@ See you soon!
         if (!target || !input.reportValidity()) return;
         const separateRole = input.closest('[data-callback-separate-role]');
         if (key === 'characterCallFormat' || separateRole) {
-          if (!callbackSeparateDrafts.has(target)) callbackSeparateDrafts.set(target, { format: 'group', details: new Map() });
+          if (!callbackSeparateDrafts.has(target)) callbackSeparateDrafts.set(target, { format: callbackCharacterFormat(target), details: new Map() });
           const draft = callbackSeparateDrafts.get(target);
           if (separateRole) {
             const roleId = separateRole.dataset.callbackSeparateRole;
@@ -29573,6 +29587,7 @@ See you soon!
                 name: detail.name.trim(),
                 roles: [roleId],
                 groupRoleSelections: undefined,
+                separateCharacterCall: true,
               };
             });
             list.splice(list.indexOf(item), 1, ...separateCalls);
@@ -29581,6 +29596,9 @@ See you soon!
             details.querySelector('[data-duration-minutes]')?.focus();
             showToast('Enter how much time this call needs.', true);
             return;
+          }
+          if (!separate && (row.querySelector('[data-callback-character-format]') || callbackCallIncludesAllRoles(item))) {
+            delete item.separateCharacterCall;
           }
           callbackSeparateDrafts.delete(item);
           callbackEditSnapshots.delete(item);
