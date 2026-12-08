@@ -28791,7 +28791,7 @@ See you soon!
       const minutes = callbackIsRoleCall(call)
         ? callbackCharacterCalls(call).reduce((total, item) => total + callbackCallMinutes(item), 0)
         : callbackCallMinutes(call);
-      return minutes ? callbackDurationLabel(minutes) : 'Time needed';
+      return minutes ? callbackDurationLabel(minutes) : '00:00';
     }
 
     function callbackCallEditor(record) {
