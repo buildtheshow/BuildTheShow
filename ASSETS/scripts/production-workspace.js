@@ -28693,8 +28693,14 @@ See you soon!
           })}
           <div class="callback-inline-audience">
             <label class="callback-everyone-choice">
-              <input type="checkbox" data-callback-field="everyoneInvited"${everyone ? ' checked' : ''}>
-              ${callbackTileIcon('Production Team.svg')}<span>Everyone invited</span>
+              <input type="checkbox" data-callback-field="everyoneInvited"
+                aria-labelledby="callback-everyone-label-${e(call.id)}"
+                aria-describedby="callback-everyone-help-${e(call.id)}"${everyone ? ' checked' : ''}>
+              ${callbackTileIcon('Production Team.svg')}
+              <span>
+                <strong id="callback-everyone-label-${e(call.id)}">Everyone called back</strong>
+                <span id="callback-everyone-help-${e(call.id)}">All invited performers arrive at the same time.</span>
+              </span>
             </label>
             <div data-callback-character-picker${everyone ? ' hidden' : ''}>
               ${callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), everyone ? call.groupRoleSelections?.group : call.roles, 'single-group')}
