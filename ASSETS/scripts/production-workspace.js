@@ -28835,12 +28835,12 @@ See you soon!
             ${call.groupChoice === 'audience' ? callbackGroupAudienceEditor(call) : `
             ${byActivity
               ? `<div class="callback-activity-setup">
-                  ${callbackRadios('Activity', 'callActivity', callActivityOptions, call.activityIds?.[0], call.id)}
                   <fieldset class="callback-activity-name">
                     <legend>Call name (optional)</legend>
                     <div class="ap-setup-field"><input type="text" data-callback-field="name" aria-label="Call name (optional)" value="${e(call.name === 'By Activity' ? '' : call.name)}" placeholder="${e(callbackActivityCallName(call, library) || 'Activity name')}"></div>
                   </fieldset>
                   <div class="callback-activity-timing">${timingFields}</div>
+                  ${callbackInput('Short description (optional)', 'description', call.description)}
                 </div>`
               : callbackInput('Call name', 'name', call.name)}
             ${byRole || staggered || byActivity || call.groupChoice ? '' : callbackRadios('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break').map(([key, label]) => [key, label, callbackSessionIcons[key]]), call.type, call.id)}
@@ -28868,8 +28868,8 @@ See you soon!
                 ], call.groupMode || '', call.id)
               : ''}
             ${staggered ? callbackAttendanceEditor(call) : ''}
-            ${byRole ? '' : `<div class="callback-fields">
-              ${byActivity ? '' : timingFields}
+            ${byRole || byActivity ? '' : `<div class="callback-fields">
+              ${timingFields}
               ${callbackInput('Short description (optional)', 'description', call.description)}
             </div>`}
             ${groupPlan ? `<p class="ap-setup-field-help">For an exact group size, enter the same minimum and maximum.</p><p class="ap-setup-field-help" data-callback-group-summary role="status">${e(callbackGroupSummary(groupPlan))}</p>` : ''}
@@ -28881,7 +28881,8 @@ See you soon!
               : `${call.preset === 'group' && call.type === 'group' ? '<p class="ap-setup-field-help">Leave the role list empty to include everyone invited to callbacks.</p>' : ''}
                 ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}`}
             ${byActivity ? '' : callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
-            <div class="callback-editor-footer">
+            <div class="callback-editor-footer${byActivity ? ' callback-activity-footer' : ''}">
+              ${byActivity ? callbackRadios('Activity', 'callActivity', callActivityOptions, call.activityIds?.[0], call.id) : ''}
               ${byRole ? '' : `<label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="1">${e(call.notes)}</textarea></label>`}
               <div class="callback-actions"><button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button>
                 <button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button></div>
