@@ -28866,7 +28866,6 @@ See you soon!
         <div class="callback-list-heading callback-list-toolbar">
           <h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3>
         </div>
-        <p class="callback-call-list-intro">Choose which performers to invite after your initial auditions.</p>
         ${calls.length ? `<div class="callback-call-list">
           <div class="callback-list-row callback-list-head" aria-hidden="true"><strong>Call</strong><strong>Characters / Group</strong><strong>Time needed</strong></div>
           ${calls.map(renderCall).join('')}
