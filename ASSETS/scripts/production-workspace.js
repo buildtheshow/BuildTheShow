@@ -28682,7 +28682,7 @@ See you soon!
       </div>`;
     }
 
-    function callbackGroupAudienceEditor(call) {
+    function callbackGroupAudienceEditor(call, hasSessions) {
       const everyone = callbackCallIncludesAllRoles(call);
       return `<div class="callback-inline-group-fields">
           ${callbackCallDetailsRow({
@@ -28705,6 +28705,13 @@ See you soon!
             <div data-callback-character-picker${everyone ? ' hidden' : ''}>
               ${callbackChoices('Choose your characters', 'roles', characters.map(role => [role.id, role.name, role.role_type]), everyone ? call.groupRoleSelections?.group : call.roles, 'single-group')}
             </div>
+            ${hasSessions ? '' : `<div data-callback-character-format${everyone || (call.roles?.length || 0) < 2 ? ' hidden' : ''}>
+              ${callbackRadios('How should these characters be called?', 'characterCallFormat', [
+                ['group', 'One group call', callbackSessionIcons.group],
+                ['separate', 'Separate calls by character', 'performer-outline.svg'],
+              ], 'group', call.id)}
+              <p class="ap-setup-field-help">Separate calls use the time entered above for each character.</p>
+            </div>`}
           </div>
         </div>
         <div class="callback-editor-footer">
@@ -28852,7 +28859,7 @@ See you soon!
             </span>
           </summary>
           <div class="callback-call-body">
-            ${call.groupChoice === 'audience' ? callbackGroupAudienceEditor(call) : `
+            ${call.groupChoice === 'audience' ? callbackGroupAudienceEditor(call, hasSessions) : `
             ${byActivity
               ? callbackCallDetailsRow({
                   nameLabel: 'Call name (optional)',
@@ -29275,7 +29282,7 @@ See you soon!
         const input = event.target.closest('[data-callback-field]');
         if (!input) return;
         const key = input.dataset.callbackField;
-        if (['pick', 'scheduleCall'].includes(key)) return;
+        if (['pick', 'scheduleCall', 'characterCallFormat'].includes(key)) return;
         if (['filterRole', 'filterCategory'].includes(key)) {
           const panel = input.closest('[data-callback-library]');
           const role = panel.querySelector('[data-callback-field="filterRole"]').value;
@@ -29369,6 +29376,8 @@ See you soon!
         const callRow = input.closest('[data-callback-call]');
         if (callRow && !input.matches('select')) {
           if (target.groupChoice === 'audience' && ['roles', 'everyoneInvited'].includes(key)) {
+            const format = callRow.querySelector('[data-callback-character-format]');
+            if (format) format.hidden = callbackCallIncludesAllRoles(target) || (target.roles?.length || 0) < 2;
             target.suggestedName = callbackGroupSuggestedName(target);
             if (!target.name) callRow.querySelector('[data-callback-field="name"]').value = target.suggestedName;
           }
@@ -29493,12 +29502,38 @@ See you soon!
           callbackEditSnapshots.delete(item);
           callbackContinuationDrafts.delete(item);
           row.open = false;
+          const format = row.querySelector('[data-callback-character-format]:not([hidden])');
+          const separate = format?.querySelector('[data-callback-field="characterCallFormat"]:checked')?.value === 'separate';
+          if (separate) {
+            if (ensureDays(record).some(date => callbackSessions(date).some(block => block.callId === item.id))) {
+              showToast('This call is already in Dayplanner. Remove its scheduled session before splitting it.', true);
+              row.open = true;
+              return;
+            }
+            const separateCalls = item.roles.map((roleId, index) => ({
+              ...item,
+              id: index ? crypto.randomUUID() : item.id,
+              name: '',
+              roles: [roleId],
+              suggestedName: characters.find(role => role.id === roleId)?.name || '',
+              groupRoleSelections: undefined,
+            }));
+            list.splice(list.indexOf(item), 1, ...separateCalls);
+            if (action !== 'saveAnother') {
+              save(record, true);
+              refresh();
+              const scope = root.isConnected ? root : document;
+              scope.querySelector(`[data-callback-call="${CSS.escape(item.id)}"] > summary`)?.focus({ preventScroll: true });
+              return;
+            }
+          }
           if (action === 'saveAnother') {
             const next = {
               id: crypto.randomUUID(), type: 'group', preset: 'group', groupChoice: 'audience',
               name: '', roles: [], activityIds: [], durationMinutes: item.durationMinutes,
             };
-            list.splice(list.indexOf(item) + 1, 0, next);
+            const firstIndex = list.findIndex(call => call.id === item.id);
+            list.splice(firstIndex + (separate ? item.roles.length : 1), 0, next);
             callbackContinuationDrafts.add(next);
             save(record, true);
             refresh();
