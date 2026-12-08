@@ -28596,7 +28596,6 @@ See you soon!
         'Need a little more time with each performer? Give them their own appointment, regardless of how many characters you’re considering them for.',
         'Give a performer 15 minutes to explore both Mal and Evie, rather than asking them to attend two separate calls.'],
     ];
-    const callbackCharacterStart = ['role', 'By Character', 'group'];
 
     const callbackCalls = record => ensureDays(record)[0].callbackCalls ||= [];
 
@@ -28866,8 +28865,6 @@ See you soon!
         </div>
         <div class="callback-list-heading callback-list-toolbar">
           <h3 class="callback-icon-label">${callbackTileIcon('navproductioncalendar.svg')}Your callback calls</h3>
-          ${calls.some(call => call.type === 'group' && !callbackIsActivityCall(call) && !callbackIsStaggered(call))
-            ? '<button type="button" class="btn-secondary" data-callback-action="call:start" data-callback-template="role">+ Add separate character calls</button>' : ''}
         </div>
         <p class="callback-call-list-intro">Choose which performers to invite after your initial auditions.</p>
         ${calls.length ? `<div class="callback-call-list">
@@ -29403,7 +29400,7 @@ See you soon!
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call' && action === 'start') {
-            const [preset, name, type] = [...callbackStarts, callbackCharacterStart].find(item => item[0] === button.dataset.callbackTemplate);
+            const [preset, name, type] = callbackStarts.find(item => item[0] === button.dataset.callbackTemplate);
             list.push({ id: crypto.randomUUID(), name, type, preset, ...(preset === 'group' ? { groupChoice: 'audience', name: '' } : {}), roles: [], activityIds: [] });
           }
           if (kind === 'part') list.push({ id: crypto.randomUUID(), name: '', participation: activity.participation });
