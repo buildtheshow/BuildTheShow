@@ -28788,7 +28788,7 @@ See you soon!
           const label = callbackCallLabel(call);
           return `<details data-callback-call="${e(call.id)}" name="callback-list-${e(record.id)}">
           <summary class="callback-list-row">
-            <span class="callback-list-name">${callbackTileIcon(byRole ? 'performer-outline.svg' : byActivity ? 'script-script.svg' : callbackSessionIcons[call.type])}<strong data-callback-call-title>${e(label)}</strong></span>
+            <span class="callback-list-name"><span class="pi-builder-chevron" aria-hidden="true"></span>${callbackTileIcon(byRole ? 'performer-outline.svg' : byActivity ? 'script-script.svg' : callbackSessionIcons[call.type])}<strong data-callback-call-title>${e(label)}</strong></span>
             <span class="callback-list-audience" data-callback-list-audience>${callbackListAudience(call)}</span>
             <span class="callback-list-time" data-callback-call-summary>${e(callbackListTime(call))}</span>
             <span class="callback-list-controls">
