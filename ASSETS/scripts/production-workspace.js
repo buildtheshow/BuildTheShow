@@ -28697,9 +28697,14 @@ See you soon!
 
     }
 
-    function callbackCallLabel(call) {
+    function callbackActivityCallName(call, library) {
+      const activity = library.find(item => item.id === call.activityIds?.[0]);
+      return (activity && callbackActivityChoiceName(activity)) || call.activityName || '';
+    }
+
+    function callbackCallLabel(call, library = []) {
       if (call.groupChoice === 'audience') return call.name || callbackGroupSuggestedName(call);
-      if (callbackIsActivityCall(call) && (!call.name || call.name === 'By Activity')) return call.activityName || 'By Activity';
+      if (callbackIsActivityCall(call) && (!call.name || call.name === 'By Activity')) return callbackActivityCallName(call, library) || 'By Activity';
       if (callbackIsRoleCall(call) && call.characterDetails) {
         const names = callbackCharacterCalls(call).map(item => callbackRoleSessionFields(item).roleName).filter(Boolean);
         if (names.length) return callbackRoleLabel(call.name, names.join(', '));
@@ -28803,7 +28808,7 @@ See you soon!
           const byActivity = callbackIsActivityCall(call);
           const groupCallIds = call.groupChoice ? new Set([call.id, ...callbackCharacterDetails(call).map(detail => detail.id)]) : null;
           const hasSessions = groupCallIds && ensureDays(record).some(day => callbackSessions(day).some(session => groupCallIds.has(session.callId)));
-          const label = callbackCallLabel(call);
+          const label = callbackCallLabel(call, library);
           return `<details data-callback-call="${e(call.id)}" name="callback-list-${e(record.id)}">
           <summary class="callback-list-row">
             <span class="callback-list-name">${callbackTileIcon(byRole ? 'performer-outline.svg' : byActivity ? 'script-script.svg' : callbackSessionIcons[call.type])}<strong data-callback-call-title>${e(label)}</strong></span>
@@ -28846,7 +28851,7 @@ See you soon!
               : ''}
             ${staggered ? callbackAttendanceEditor(call) : ''}
             ${byRole ? '' : `<div class="callback-fields${byActivity ? ' callback-activity-fields' : ''}">
-              ${byActivity ? callbackInput('Call name (optional)', 'name', call.name === 'By Activity' ? '' : call.name, 'text', `placeholder="${e(call.activityName || 'Activity name')}"`) : ''}
+              ${byActivity ? callbackInput('Call name (optional)', 'name', call.name === 'By Activity' ? '' : call.name, 'text', `placeholder="${e(callbackActivityCallName(call, library) || 'Activity name')}"`) : ''}
               ${staggered ? '' : callbackHasIndividualTurns(call.type)
                 ? callbackInput('Minutes per performer', 'appointmentMinutes', call.appointmentMinutes, 'number', 'min="1" max="240"') +
                   callbackInput(call.type === 'shared' ? 'How many performers will arrive together?' : 'How many appointments do you expect?', 'appointmentCount', call.appointmentCount, 'number', 'min="1" max="1440"')
@@ -29325,7 +29330,7 @@ See you soon!
             target.suggestedName = callbackGroupSuggestedName(target);
             if (!target.name) callRow.querySelector('[data-callback-field="name"]').value = target.suggestedName;
           }
-          callRow.querySelector('[data-callback-call-title]').textContent = callbackCallLabel(target);
+          callRow.querySelector('[data-callback-call-title]').textContent = callbackCallLabel(target, library);
           callRow.querySelector('[data-callback-call-summary]').textContent = callbackListTime(target);
           callRow.querySelector('[data-callback-list-audience]').innerHTML = callbackListAudience(target);
           const groupSummary = callRow.querySelector('[data-callback-group-summary]');
