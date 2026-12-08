@@ -28845,7 +28845,7 @@ See you soon!
                 ], call.groupMode || '', call.id)
               : ''}
             ${staggered ? callbackAttendanceEditor(call) : ''}
-            ${byRole ? '' : `<div class="callback-fields">
+            ${byRole ? '' : `<div class="callback-fields${byActivity ? ' callback-activity-fields' : ''}">
               ${byActivity ? callbackInput('Call name (optional)', 'name', call.name === 'By Activity' ? '' : call.name, 'text', `placeholder="${e(call.activityName || 'Activity name')}"`) : ''}
               ${staggered ? '' : callbackHasIndividualTurns(call.type)
                 ? callbackInput('Minutes per performer', 'appointmentMinutes', call.appointmentMinutes, 'number', 'min="1" max="240"') +
@@ -28856,8 +28856,8 @@ See you soon!
                     callbackInput('Maximum performers per group', 'maxGroupSize', call.maxGroupSize, 'number', 'min="1" max="1440"') +
                     callbackInput('Minutes per group', 'groupMinutes', call.groupMinutes, 'number', 'min="1" max="1440"')
                   : callbackDurationInput('Time needed', call.durationMinutes)}
-              ${byActivity ? '' : callbackInput('Short description (optional)', 'description', call.description)}
-            </div>${byActivity ? callbackInput('Short description (optional)', 'description', call.description) : ''}`}
+              ${callbackInput('Short description (optional)', 'description', call.description)}
+            </div>`}
             ${groupPlan ? `<p class="ap-setup-field-help">For an exact group size, enter the same minimum and maximum.</p><p class="ap-setup-field-help" data-callback-group-summary role="status">${e(callbackGroupSummary(groupPlan))}</p>` : ''}
             ${callbackAllowsGrouping(call) && call.groupMode === 'fixed'
               ? callbackInput('Performers to keep together (optional, team only)', 'groupPerformers', call.groupPerformers)
