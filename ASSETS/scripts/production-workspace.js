@@ -28527,6 +28527,10 @@ See you soon!
       ['custom', 'Something else', 'Create your own activity', '', 'Other', 'Decided on the day'],
     ];
 
+    function callbackActivityTile(activity) {
+      return callbackTiles.find(tile => tile[0] === activity.template) || callbackTiles.find(tile => tile[4] === activity.category);
+    }
+
     function callbackTileIcon(icon) {
       return icon ? `<span class="callback-tile-icon" style="--callback-icon:url('/ASSETS/Images/Icons/${encodeURI(icon)}')" aria-hidden="true"></span>`
         : '<span class="callback-tile-icon callback-tile-plus" aria-hidden="true">+</span>';
@@ -28550,7 +28554,7 @@ See you soon!
         </div>` : ''}
         ${list.length ? '' : '<p>Choose an activity above to get started.</p>'}
         ${list.map(activity => {
-          const tile = callbackTiles.find(item => item[0] === activity.template) || callbackTiles.find(item => item[4] === activity.category);
+          const tile = callbackActivityTile(activity);
           const roleNames = characters.filter(role => activity.roles?.includes(role.id)).map(role => role.name);
           return `<details data-callback-activity="${e(activity.id)}">
           <summary class="callback-activity-summary">
@@ -28767,7 +28771,13 @@ See you soon!
 
     function callbackCallEditor(record) {
       const calls = callbackCalls(record);
-      const activityOptions = callbackActivities(record).map(item => [item.id, item.name || 'Untitled activity']);
+      const library = callbackActivities(record);
+      const activityOptions = library.map(item => [item.id, item.name || 'Untitled activity']);
+      const callActivityOptions = [
+        ...library.map(item => [item.id, item.name || 'Untitled activity', callbackActivityTile(item)?.[3] || 'script-script.svg']),
+        ...callbackTiles.filter(tile => tile[0] !== 'custom' && !library.some(item => callbackActivityTile(item) === tile))
+          .map(([key, label, , icon]) => [`template:${key}`, label, icon]),
+      ];
       const renderCall = call => {
           const groupPlan = callbackGroupPlan(call);
           const byRole = callbackIsRoleCall(call);
@@ -28819,9 +28829,7 @@ See you soon!
                 ], call.groupMode || '', call.id)
               : ''}
             ${staggered ? callbackAttendanceEditor(call) : ''}
-            ${byActivity ? (activityOptions.length
-              ? callbackSelect('Activity for this call', 'callActivity', [['', 'Choose an activity'], ...activityOptions], call.activityIds?.[0] || '')
-              : '<p class="ap-setup-field-help">Add an activity in the Activities tab, then choose it here.</p>') : ''}
+            ${byActivity ? callbackRadios('Activity for this call', 'callActivity', callActivityOptions, call.activityIds?.[0], call.id) : ''}
 
             ${byRole ? '' : `<div class="callback-fields">
               ${staggered ? '' : callbackHasIndividualTurns(call.type)
@@ -29192,8 +29200,12 @@ See you soon!
       const sessions = day ? callbackSessions(day) : [];
       const calls = callbackCalls(record);
       const find = (element, key, list) => list.find(item => item.id === element.closest(`[data-callback-${key}]`)?.dataset[`callback${key[0].toUpperCase()}${key.slice(1)}`]);
-      const createActivity = () => {
+      const createActivity = tile => {
         const activity = { id: crypto.randomUUID(), name: '', category: 'Scene reading', participation: 'Decided on the day', preparation: 'Decide later', roles: [], materials: [] };
+        if (tile) {
+          const [key, label, , , category, participation] = tile;
+          Object.assign(activity, { template: key, name: key === 'custom' ? '' : label, category, participation, repeat: key === 'chemistry' });
+        }
         library.push(activity);
         return activity;
       };
@@ -29237,7 +29249,9 @@ See you soon!
           target.preset = input.value;
           target.roles = selections[input.value] || [];
         } else if (key === 'callActivity') {
-          const selected = library.find(item => item.id === input.value);
+          let selected = library.find(item => item.id === input.value);
+          const tile = callbackTiles.find(([id]) => input.value === `template:${id}`);
+          if (!selected && tile) selected = library.find(item => callbackActivityTile(item) === tile) || createActivity(tile);
           target.activityIds = selected ? [selected.id] : [];
           target.activityName = selected?.name || '';
         } else if (key === 'callRole') {
@@ -29298,7 +29312,9 @@ See you soon!
         if (input.type === 'radio' && callRow) {
           const selector = `[data-callback-call="${CSS.escape(callRow.dataset.callbackCall)}"] [data-callback-field="${CSS.escape(key)}"]:checked`;
           refresh();
-          (root.isConnected ? root : document).querySelector(selector)?.focus({ preventScroll: true });
+          const checked = (root.isConnected ? root : document).querySelector(selector);
+          if (checked && key === 'callActivity') checked.closest('[data-callback-call]').open = true;
+          checked?.focus({ preventScroll: true });
         } else if (input.matches('select') || key === 'repeat' || key === 'locked') refresh();
         else if (day) {
           root.querySelector('[data-callback-recalculate]').hidden = false;
@@ -29409,11 +29425,7 @@ See you soon!
           }
           if (kind === 'activity') {
             const tile = callbackTiles.find(item => item[0] === button.dataset.callbackTemplate);
-            const activity = createActivity();
-            if (tile) {
-              const [key, label, , , category, participation] = tile;
-              Object.assign(activity, { template: key, name: key === 'custom' ? '' : label, category, participation, repeat: key === 'chemistry' });
-            }
+            createActivity(tile);
           }
           if (kind === 'session' && action === 'add') {
             const flexible = button.dataset.callbackTemplate === 'open';
