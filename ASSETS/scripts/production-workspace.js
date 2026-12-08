@@ -28677,6 +28677,7 @@ See you soon!
           <div class="callback-inline-timing">
             ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
             ${callbackDurationInput('Time needed', call.durationMinutes)}
+            ${callbackInput('Short description (optional)', 'description', call.description)}
           </div>
           <div class="callback-inline-audience">
             <label class="callback-everyone-choice">
