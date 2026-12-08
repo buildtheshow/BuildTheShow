@@ -28520,15 +28520,20 @@ See you soon!
     }
 
     const callbackTiles = [
-      ['singing', 'Singing', 'Solos, duets, and harmonies', 'script-music-songs.svg', 'Singing', 'One at a time'],
-      ['dancing', 'Dancing', 'Routines and movement', 'Choreography.svg', 'Dancing', 'In small groups'],
-      ['acting', 'Acting', 'Readings and monologues', 'script-scene.svg', 'Acting', 'One at a time'],
+      ['singing', 'Vocal Call', 'Solos, duets, and harmonies', 'script-music-songs.svg', 'Singing', 'One at a time'],
+      ['dancing', 'Dance Call', 'Routines and movement', 'Choreography.svg', 'Dancing', 'In small groups'],
+      ['acting', 'Scene Reading', 'Readings and monologues', 'script-scene.svg', 'Acting', 'One at a time'],
       ['improvisation', 'Improvisation', 'Exercises and unscripted performances', 'speech-buble.svg', 'Improvisation', 'Decided on the day'],
       ['custom', 'Something else', 'Create your own activity', '', 'Other', 'Decided on the day'],
     ];
 
     function callbackActivityTile(activity) {
       return callbackTiles.find(tile => tile[0] === activity.template) || callbackTiles.find(tile => tile[4] === activity.category);
+    }
+
+    function callbackActivityChoiceName(activity) {
+      const tile = callbackActivityTile(activity);
+      return tile && activity.template === tile[0] && activity.name === tile[4] ? tile[1] : activity.name;
     }
 
     function callbackTileIcon(icon) {
@@ -28774,7 +28779,7 @@ See you soon!
       const library = callbackActivities(record);
       const activityOptions = library.map(item => [item.id, item.name || 'Untitled activity']);
       const callActivityOptions = [
-        ...library.map(item => [item.id, item.name || 'Untitled activity', callbackActivityTile(item)?.[3] || 'script-script.svg']),
+        ...library.map(item => [item.id, callbackActivityChoiceName(item) || 'Untitled activity', callbackActivityTile(item)?.[3] || 'script-script.svg']),
         ...callbackTiles.filter(tile => tile[0] !== 'custom' && !library.some(item => callbackActivityTile(item) === tile))
           .map(([key, label, , icon]) => [`template:${key}`, label, icon]),
       ];
@@ -29250,7 +29255,7 @@ See you soon!
           const tile = callbackTiles.find(([id]) => input.value === `template:${id}`);
           if (!selected && tile) selected = library.find(item => callbackActivityTile(item) === tile) || createActivity(tile);
           target.activityIds = selected ? [selected.id] : [];
-          target.activityName = selected?.name || '';
+          target.activityName = selected ? callbackActivityChoiceName(selected) || '' : '';
         } else if (key === 'callRole') {
           target.characterDetails = callbackCharacterDetails(target);
           const role = characters.find(item => item.id === input.value);
