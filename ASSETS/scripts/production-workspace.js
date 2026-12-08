@@ -28836,6 +28836,10 @@ See you soon!
             ${byActivity
               ? `<div class="callback-activity-setup">
                   ${callbackRadios('Activity', 'callActivity', callActivityOptions, call.activityIds?.[0], call.id)}
+                  <fieldset class="callback-activity-name">
+                    <legend>Call name (optional)</legend>
+                    <div class="ap-setup-field"><input type="text" data-callback-field="name" aria-label="Call name (optional)" value="${e(call.name === 'By Activity' ? '' : call.name)}" placeholder="${e(callbackActivityCallName(call, library) || 'Activity name')}"></div>
+                  </fieldset>
                   <div class="callback-activity-timing">${timingFields}</div>
                 </div>`
               : callbackInput('Call name', 'name', call.name)}
@@ -28864,8 +28868,7 @@ See you soon!
                 ], call.groupMode || '', call.id)
               : ''}
             ${staggered ? callbackAttendanceEditor(call) : ''}
-            ${byRole ? '' : `<div class="callback-fields${byActivity ? ' callback-activity-fields' : ''}">
-              ${byActivity ? callbackInput('Call name (optional)', 'name', call.name === 'By Activity' ? '' : call.name, 'text', `placeholder="${e(callbackActivityCallName(call, library) || 'Activity name')}"`) : ''}
+            ${byRole ? '' : `<div class="callback-fields">
               ${byActivity ? '' : timingFields}
               ${callbackInput('Short description (optional)', 'description', call.description)}
             </div>`}
