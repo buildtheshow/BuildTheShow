@@ -28809,6 +28809,15 @@ See you soon!
           const groupCallIds = call.groupChoice ? new Set([call.id, ...callbackCharacterDetails(call).map(detail => detail.id)]) : null;
           const hasSessions = groupCallIds && ensureDays(record).some(day => callbackSessions(day).some(session => groupCallIds.has(session.callId)));
           const label = callbackCallLabel(call, library);
+          const timingFields = staggered ? '' : callbackHasIndividualTurns(call.type)
+            ? callbackInput('Minutes per performer', 'appointmentMinutes', call.appointmentMinutes, 'number', 'min="1" max="240"') +
+              callbackInput(call.type === 'shared' ? 'How many performers will arrive together?' : 'How many appointments do you expect?', 'appointmentCount', call.appointmentCount, 'number', 'min="1" max="1440"')
+            : groupPlan
+              ? callbackInput('How many performers do you expect?', 'expectedPerformers', call.expectedPerformers, 'number', 'min="1" max="1440"') +
+                callbackInput('Minimum performers per group', 'minGroupSize', call.minGroupSize, 'number', 'min="1" max="1440"') +
+                callbackInput('Maximum performers per group', 'maxGroupSize', call.maxGroupSize, 'number', 'min="1" max="1440"') +
+                callbackInput('Minutes per group', 'groupMinutes', call.groupMinutes, 'number', 'min="1" max="1440"')
+              : callbackDurationInput('Time needed', call.durationMinutes);
           return `<details data-callback-call="${e(call.id)}" name="callback-list-${e(record.id)}">
           <summary class="callback-list-row">
             <span class="callback-list-name">${callbackTileIcon(byRole ? 'performer-outline.svg' : byActivity ? 'script-script.svg' : callbackSessionIcons[call.type])}<strong data-callback-call-title>${e(label)}</strong></span>
@@ -28823,7 +28832,10 @@ See you soon!
           <div class="callback-call-body">
             ${call.groupChoice === 'audience' ? callbackGroupAudienceEditor(call) : `
             ${byActivity
-              ? callbackRadios('Activity', 'callActivity', callActivityOptions, call.activityIds?.[0], call.id)
+              ? `<div class="callback-activity-setup">
+                  ${callbackRadios('Activity', 'callActivity', callActivityOptions, call.activityIds?.[0], call.id)}
+                  <div class="callback-activity-timing">${timingFields}</div>
+                </div>`
               : callbackInput('Call name', 'name', call.name)}
             ${byRole || staggered || byActivity || call.groupChoice ? '' : callbackRadios('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break').map(([key, label]) => [key, label, callbackSessionIcons[key]]), call.type, call.id)}
             ${call.groupChoice ? (hasSessions ? `<p class="ap-setup-field-help">${e({ role: 'Separate calls by character', group: 'Selected characters together', together: 'Everyone together' }[call.preset])}</p>`
@@ -28852,15 +28864,7 @@ See you soon!
             ${staggered ? callbackAttendanceEditor(call) : ''}
             ${byRole ? '' : `<div class="callback-fields${byActivity ? ' callback-activity-fields' : ''}">
               ${byActivity ? callbackInput('Call name (optional)', 'name', call.name === 'By Activity' ? '' : call.name, 'text', `placeholder="${e(callbackActivityCallName(call, library) || 'Activity name')}"`) : ''}
-              ${staggered ? '' : callbackHasIndividualTurns(call.type)
-                ? callbackInput('Minutes per performer', 'appointmentMinutes', call.appointmentMinutes, 'number', 'min="1" max="240"') +
-                  callbackInput(call.type === 'shared' ? 'How many performers will arrive together?' : 'How many appointments do you expect?', 'appointmentCount', call.appointmentCount, 'number', 'min="1" max="1440"')
-                : groupPlan
-                  ? callbackInput('How many performers do you expect?', 'expectedPerformers', call.expectedPerformers, 'number', 'min="1" max="1440"') +
-                    callbackInput('Minimum performers per group', 'minGroupSize', call.minGroupSize, 'number', 'min="1" max="1440"') +
-                    callbackInput('Maximum performers per group', 'maxGroupSize', call.maxGroupSize, 'number', 'min="1" max="1440"') +
-                    callbackInput('Minutes per group', 'groupMinutes', call.groupMinutes, 'number', 'min="1" max="1440"')
-                  : callbackDurationInput('Time needed', call.durationMinutes)}
+              ${byActivity ? '' : timingFields}
               ${callbackInput('Short description (optional)', 'description', call.description)}
             </div>`}
             ${groupPlan ? `<p class="ap-setup-field-help">For an exact group size, enter the same minimum and maximum.</p><p class="ap-setup-field-help" data-callback-group-summary role="status">${e(callbackGroupSummary(groupPlan))}</p>` : ''}
