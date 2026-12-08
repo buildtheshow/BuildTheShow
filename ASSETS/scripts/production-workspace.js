@@ -28688,11 +28688,13 @@ See you soon!
             ${callbackDurationInput('Time needed', call.durationMinutes)}
           </div>
         </div>
-        <label class="ap-setup-field callback-inline-notes">Team notes (optional)<textarea data-callback-field="notes" rows="2" placeholder="Scenes, combinations, or reminders">${e(call.notes)}</textarea></label>
-        <div class="callback-actions">
-          <button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button>
-          <button type="button" class="btn-secondary" data-callback-action="call:saveAnother">Save &amp; add another</button>
-          <button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button>
+        <div class="callback-editor-footer">
+          <label class="ap-setup-field">Team notes (optional)<textarea data-callback-field="notes" rows="1" placeholder="Scenes, combinations, or reminders">${e(call.notes)}</textarea></label>
+          <div class="callback-actions">
+            <button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button>
+            <button type="button" class="btn-secondary" data-callback-action="call:saveAnother">Save &amp; add another</button>
+            <button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button>
+          </div>
         </div>`;
 
     }
@@ -28876,9 +28878,11 @@ See you soon!
               : `${call.preset === 'group' && call.type === 'group' ? '<p class="ap-setup-field-help">Leave the role list empty to include everyone invited to callbacks.</p>' : ''}
                 ${callbackChoices('Specific roles (optional)', 'roles', characters.map(role => [role.id, role.name, role.role_type]), call.roles)}`}
             ${byActivity ? '' : callbackChoices('Activities (optional)', 'activityIds', activityOptions, call.activityIds)}
-            ${byRole ? '' : `<label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(call.notes)}</textarea></label>`}
-            <div class="callback-actions"><button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button>
-              <button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button></div>`}
+            <div class="callback-editor-footer">
+              ${byRole ? '' : `<label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="1">${e(call.notes)}</textarea></label>`}
+              <div class="callback-actions"><button type="button" class="btn-secondary" data-callback-action="call:cancel">Cancel</button>
+                <button type="button" class="btn-secondary callback-save-changes" data-callback-action="call:save">Save changes</button></div>
+            </div>`}
           </div>
         </details>`;
       };
