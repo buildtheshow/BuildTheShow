@@ -28485,6 +28485,19 @@ See you soon!
       return `<label class="ap-setup-field">${callbackFieldLabel(label, key)}<input data-callback-field="${key}" type="${type}" value="${e(value)}" ${extra}></label>`;
     }
 
+    function callbackDurationInputValue(minutes) {
+      return minutes ? `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}` : '';
+    }
+
+    function callbackDurationInput(label, minutes) {
+      return callbackInput(label, 'durationMinutes', callbackDurationInputValue(Number(minutes)), 'text', 'placeholder="0:20"');
+    }
+
+    function callbackDurationInputMinutes(value) {
+      const clock = /^(\d{1,2}):([0-5]\d)$/.exec(value);
+      return clock ? Number(clock[1]) * 60 + Number(clock[2]) : /^\d{1,4}$/.test(value) ? Number(value) : NaN;
+    }
+
     function callbackChoices(label, key, options, values = [], context = '') {
       if (!options.length) return '';
       const isPerCharacter = key === 'callRole';
@@ -28672,7 +28685,7 @@ See you soon!
           </div>
           <div class="callback-inline-timing">
             ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
-            ${callbackInput('Time needed (minutes)', 'durationMinutes', call.durationMinutes, 'number', 'min="1" max="1440"')}
+            ${callbackDurationInput('Time needed (h:mm)', call.durationMinutes)}
           </div>
         </div>
         <label class="ap-setup-field callback-inline-notes">Team notes (optional)<textarea data-callback-field="notes" rows="2" placeholder="Scenes, combinations, or reminders">${e(call.notes)}</textarea></label>
@@ -28819,7 +28832,7 @@ See you soon!
               ${callbackCharacterCalls(call).map(characterCall => `<fieldset class="callback-choice-set" data-callback-character="${e(characterCall.roles[0])}">
                 <legend>${e(callbackRoleSessionFields(characterCall).roleName || 'Character call')}</legend>
                 <div class="callback-fields">
-                  ${callbackInput('Minutes for this character', 'durationMinutes', characterCall.durationMinutes, 'number', 'min="1" max="1440"')}
+                  ${callbackDurationInput('Time for this character (h:mm)', characterCall.durationMinutes)}
                   ${callbackInput('Short description (optional)', 'description', characterCall.description)}
                 </div>
                 <label class="ap-setup-field">Notes for your team<textarea data-callback-field="notes" rows="2">${e(characterCall.notes)}</textarea></label>
@@ -28842,7 +28855,7 @@ See you soon!
                     callbackInput('Minimum performers per group', 'minGroupSize', call.minGroupSize, 'number', 'min="1" max="1440"') +
                     callbackInput('Maximum performers per group', 'maxGroupSize', call.maxGroupSize, 'number', 'min="1" max="1440"') +
                     callbackInput('Minutes per group', 'groupMinutes', call.groupMinutes, 'number', 'min="1" max="1440"')
-                  : callbackInput('Time needed (minutes)', 'durationMinutes', call.durationMinutes, 'number', 'min="1" max="1440"')}
+                  : callbackDurationInput('Time needed (h:mm)', call.durationMinutes)}
               ${byActivity ? '' : callbackInput('Short description (optional)', 'description', call.description)}
             </div>${byActivity ? callbackInput('Short description (optional)', 'description', call.description) : ''}`}
             ${groupPlan ? `<p class="ap-setup-field-help">For an exact group size, enter the same minimum and maximum.</p><p class="ap-setup-field-help" data-callback-group-summary role="status">${e(callbackGroupSummary(groupPlan))}</p>` : ''}
@@ -29211,6 +29224,9 @@ See you soon!
         library.push(activity);
         return activity;
       };
+      root.oninput = event => {
+        if (event.target.matches('[data-callback-field="durationMinutes"]')) event.target.setCustomValidity('');
+      };
       root.onchange = event => {
         const input = event.target.closest('[data-callback-field]');
         if (!input) return;
@@ -29230,6 +29246,17 @@ See you soon!
         const session = find(input, 'session', sessions);
         const activity = find(input, 'activity', library);
         const target = key === 'callbackMaterials' ? ensureDays(record)[0] : find(input, 'part', activity?.parts || []) || activity || find(input, 'call', calls) || find(input, 'entry', session?.entries || []) || session;
+        let value = input.value;
+        if (key === 'durationMinutes') {
+          const text = value.trim();
+          const minutes = callbackDurationInputMinutes(text);
+          const invalid = text && !(minutes >= 1 && minutes <= 1440);
+          input.setCustomValidity(invalid ? 'Enter a duration from 0:01 to 24:00, for example 0:20.' : '');
+          if (!invalid) {
+            value = text ? String(minutes) : '';
+            input.value = callbackDurationInputValue(Number(value));
+          }
+        }
         if (!target || !input.reportValidity()) return;
         const editingCall = find(input, 'call', calls);
         if (editingCall && !callbackEditSnapshots.has(editingCall)) callbackEditSnapshots.set(editingCall, structuredClone(editingCall));
@@ -29281,7 +29308,7 @@ See you soon!
           target.characterDetails = callbackCharacterDetails(target);
           const details = target.characterDetails.find(item => item.roleId === roleId);
           if (!details) return;
-          details[key] = input.value;
+          details[key] = value;
         } else if (['roles', 'materials', 'activityIds', 'callbackMaterials'].includes(key)) {
           const fieldset = input.closest('fieldset');
           const attendance = find(input, 'attendance', target.attendance || []);
@@ -29294,7 +29321,7 @@ See you soon!
         } else {
           if (key === 'name' && target === find(input, 'call', calls) && callbackCallIncludesAllRoles(target)) target.preset = 'together';
           if (key === 'name' && callbackIsRoleCall(target)) target.preset = 'role';
-          target[key] = input.type === 'checkbox' ? input.checked : input.value;
+          target[key] = input.type === 'checkbox' ? input.checked : value;
         }
         const callRow = input.closest('[data-callback-call]');
         if (callRow && !input.matches('select')) {
@@ -29395,13 +29422,15 @@ See you soon!
             refresh();
             return;
           }
+          const durations = [...row.querySelectorAll('[data-callback-field="durationMinutes"]')];
+          if (durations.some(input => !input.reportValidity())) return;
           if (item.groupChoice === 'audience') {
             const minutes = row.querySelector('[data-callback-field="durationMinutes"]');
             if (!callbackCallReady(item)) {
               showToast('Choose at least one character or select everyone.', true);
               return;
             }
-            if (!minutes.reportValidity() || !callbackCallMinutes(item)) {
+            if (!callbackCallMinutes(item)) {
               minutes.focus();
               showToast('Enter how many minutes the group needs.', true);
               return;
