@@ -28671,14 +28671,26 @@ See you soon!
       return characters.filter(role => call.roles?.includes(role.id)).map(role => role.name).join(', ') || (call.roles?.length && call.suggestedName) || 'Character or group call';
     }
 
+    function callbackCallDetailsRow({ nameLabel, name, placeholder = '', timing, description }) {
+      return `<div class="callback-call-details">
+        <fieldset class="callback-call-details-name">
+          <legend>${e(nameLabel)}</legend>
+          <div class="ap-setup-field"><input type="text" data-callback-field="name" aria-label="${e(nameLabel)}" value="${e(name)}" placeholder="${e(placeholder)}"></div>
+        </fieldset>
+        <div class="callback-call-details-timing">${timing}</div>
+        ${callbackInput('Short description (optional)', 'description', description)}
+      </div>`;
+    }
+
     function callbackGroupAudienceEditor(call) {
       const everyone = callbackCallIncludesAllRoles(call);
       return `<div class="callback-inline-group-fields">
-          <div class="callback-inline-timing">
-            ${callbackInput('Call name', 'name', call.name || callbackGroupSuggestedName(call))}
-            ${callbackDurationInput('Time needed', call.durationMinutes)}
-            ${callbackInput('Short description (optional)', 'description', call.description)}
-          </div>
+          ${callbackCallDetailsRow({
+            nameLabel: 'Call name',
+            name: call.name || callbackGroupSuggestedName(call),
+            timing: callbackDurationInput('Time needed', call.durationMinutes),
+            description: call.description,
+          })}
           <div class="callback-inline-audience">
             <label class="callback-everyone-choice">
               <input type="checkbox" data-callback-field="everyoneInvited"${everyone ? ' checked' : ''}>
@@ -28836,14 +28848,13 @@ See you soon!
           <div class="callback-call-body">
             ${call.groupChoice === 'audience' ? callbackGroupAudienceEditor(call) : `
             ${byActivity
-              ? `<div class="callback-activity-setup">
-                  <fieldset class="callback-activity-name">
-                    <legend>Call name (optional)</legend>
-                    <div class="ap-setup-field"><input type="text" data-callback-field="name" aria-label="Call name (optional)" value="${e(call.name === 'By Activity' ? '' : call.name)}" placeholder="${e(callbackActivityCallName(call, library) || 'Activity name')}"></div>
-                  </fieldset>
-                  <div class="callback-activity-timing">${timingFields}</div>
-                  ${callbackInput('Short description (optional)', 'description', call.description)}
-                </div>`
+              ? callbackCallDetailsRow({
+                  nameLabel: 'Call name (optional)',
+                  name: call.name === 'By Activity' ? '' : call.name,
+                  placeholder: callbackActivityCallName(call, library) || 'Activity name',
+                  timing: timingFields,
+                  description: call.description,
+                })
               : callbackInput('Call name', 'name', call.name)}
             ${byRole || staggered || byActivity || call.groupChoice ? '' : callbackRadios('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break').map(([key, label]) => [key, label, callbackSessionIcons[key]]), call.type, call.id)}
             ${call.groupChoice ? (hasSessions ? `<p class="ap-setup-field-help">${e({ role: 'Separate calls by character', group: 'Selected characters together', together: 'Everyone together' }[call.preset])}</p>`
