@@ -28492,8 +28492,14 @@ See you soon!
       return `<fieldset class="callback-duration" data-callback-duration>
         <legend>${e(label)}</legend>
         <div class="callback-duration-fields">
-          ${callbackInput('Hours', 'durationMinutes', hours, 'number', 'min="0" max="24" placeholder="0" data-duration-hours')}
-          ${callbackInput('Minutes', 'durationMinutes', minutes, 'number', `min="0" max="${hours === 24 ? 0 : 59}" placeholder="0" data-duration-minutes`)}
+          <label class="callback-duration-field">
+            <span>Hours</span>
+            <input type="number" inputmode="numeric" min="0" max="24" placeholder="0" data-callback-field="durationMinutes" data-duration-hours value="${hours}">
+          </label>
+          <label class="callback-duration-field">
+            <span>Minutes</span>
+            <input type="number" inputmode="numeric" min="0" max="${hours === 24 ? 0 : 59}" placeholder="0" data-callback-field="durationMinutes" data-duration-minutes value="${minutes}">
+          </label>
         </div>
       </fieldset>`;
     }
