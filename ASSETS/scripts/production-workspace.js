@@ -28905,7 +28905,7 @@ See you soon!
             ${byActivity
               ? `<div class="callback-activity-top">
                   ${callbackRadios('Activity', 'callActivity', callActivityOptions, call.activityIds?.[0], call.id)}
-                  ${callbackInput('Short description (optional)', 'description', call.description)}
+                  <label class="ap-setup-field">${callbackFieldLabel('Short description (optional)', 'description')}<textarea data-callback-field="description" rows="1">${e(call.description)}</textarea></label>
                 </div>`
               : callbackInput('Call name', 'name', call.name)}
             ${byRole || staggered || byActivity || call.groupChoice ? '' : callbackRadios('Call type', 'type', callbackSessionTypeOptions(call.type).filter(([key]) => key !== 'break').map(([key, label]) => [key, label, callbackSessionIcons[key]]), call.type, call.id)}
