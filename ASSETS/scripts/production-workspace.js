@@ -28043,7 +28043,12 @@ See you soon!
             start, end: start + Number(record.slot ?? 10), status: getAudSlotState(slot), slot,
           };
         });
-        if (!usesTimeSlots(record) && record.type !== 'callback') {
+        if (record.type === 'callback' && !usesTimeSlots(record)) {
+          for (const session of callbackSessions(day)) {
+            if (!session.start || !session.end || session.end <= session.start) continue;
+            events.push({ session, status: 'callback', start: timeToMins(session.start), end: timeToMins(session.end) });
+          }
+        } else if (!usesTimeSlots(record)) {
           (planned?.windows || []).forEach(([start, end]) => events.push({ start, end, status: 'drop-in' }));
         }
         const start = day.start ? timeToMins(day.start) : null;
@@ -28054,7 +28059,7 @@ See you soon!
           if (item.start && item.end && from < to) events.push({ start: from, end: to, status: 'break', breakIndex });
         }
         for (const event of events) {
-          const type = event.slot ? 'slot' : event.breakIndex === undefined ? 'drop-in' : `break-${event.breakIndex}`;
+          const type = event.session ? 'session-' + event.session.id : event.slot ? 'slot' : event.breakIndex === undefined ? 'drop-in' : `break-${event.breakIndex}`;
           Object.assign(event, { id: `${id}-${event.start}-${event.end}-${type}`, lane: id, record, day, name });
         }
         const repeated = entries.some(other => other.record === record && other.index !== index);
@@ -28189,7 +28194,7 @@ See you soon!
     function dayplannerMoveSnapshot({ day, record }) {
       return JSON.stringify({
         date: day.date, start: day.start, end: day.end, slotStarts: day.slotStarts, slotOverrides: day.slotOverrides,
-        breaks: day.breaks, overlapBlocks: day.overlapBlocks, length: record.slot, gap: record.gap, mode: record.mode,
+        callbackSessions: day.callbackSessions, breaks: day.breaks, overlapBlocks: day.overlapBlocks, length: record.slot, gap: record.gap, mode: record.mode,
       });
     }
 
@@ -28268,7 +28273,7 @@ See you soon!
         return `<div class="ap-setup-timeline-heading" style="--ap-lane-accent:${lane.accent}">
           <div class="ap-setup-timeline-heading-content">
             <strong>${e(lane.label)}</strong>
-            <span${group ? ' class="ap-setup-timeline-group-summary"' : ''}>${bookable ? `${e(lane.record.slot || '10')}&nbsp;min · ${count}&nbsp;${unit}${group ? ` · ${capacity}&nbsp;max` : ''}` : 'Drop-in'}</span>
+            <span${group ? ' class="ap-setup-timeline-group-summary"' : ''}>${lane.record.type === 'callback' && !lane.slots.length ? 'Running order' : bookable ? `${e(lane.record.slot || '10')}&nbsp;min · ${count}&nbsp;${unit}${group ? ` · ${capacity}&nbsp;max` : ''}` : 'Drop-in'}</span>
           </div>
         </div>`;
       }).join('');
@@ -28297,6 +28302,17 @@ See you soon!
           const attrs = `class="ap-setup-timeline-event" data-detailed="${detailed}" data-status="${event.status}" style="--ap-minute-offset:${event.start - start};--ap-minute-length:${length}"`;
           const range = formatRange(event.start, event.end);
           const label = e([lane.name, range, event.slot?.overlapBlocked ? 'Blocked by an overlap' : status, groupLabel, detailed && `${booked} of ${capacity} booked`].filter(Boolean).join(', '));
+          if (event.session) {
+            const session = event.session;
+            const title = callbackTimelineName(session);
+            const issues = callbackIssues(session, event.day, callbackSessions(event.day));
+            const description = [title, range, session.locked && 'Locked', ...issues].filter(Boolean).join(' · ');
+            return `<button type="button" ${attrs} data-planner-callback="${e(event.id)}" data-fixed="${callbackFixed(session)}"
+              aria-label="${e(description)}" title="${e(description)}" aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown">
+              <span>${issues.length ? 'Check timing · ' : ''}${e(title)}${session.locked ? ' · Locked' : ''}</span>
+              ${length * scale >= 36 ? `<span>${e(range)}</span>` : ''}
+            </button>`;
+          }
           if (event.status === 'break') {
             return `<div ${attrs}>
               <button type="button" class="ap-setup-timeline-break-edit" data-planner-edit-break="${e(event.id)}"
@@ -29025,11 +29041,11 @@ See you soon!
 
     function callbackIssues(session, day, sessions) {
       const issues = [];
-      const timed = session.start && session.end && session.end > session.start;
+      const timed = session.start && session.end && timeToMins(session.end) > timeToMins(session.start);
       if ((session.start || session.end) && !timed) issues.push('Enter a finish time after the start.');
-      if (timed && ((day.start && session.start < day.start) || (day.end && session.end > day.end))) issues.push('This session is outside the callback hours.');
-      if (timed && sessions.some(other => other !== session && other.start && other.end > other.start && other.start < session.end && other.end > session.start)) issues.push('This session overlaps another session.');
-      if (timed && (day.breaks || []).some(item => item.start && item.end && item.start < session.end && item.end > session.start)) issues.push('This session overlaps a Dayplanner break.');
+      if (timed && ((day.start && timeToMins(session.start) < timeToMins(day.start)) || (day.end && timeToMins(session.end) > timeToMins(day.end)))) issues.push('This session is outside the callback hours.');
+      if (timed && sessions.some(other => other !== session && other.start && other.end > other.start && timeToMins(other.start) < timeToMins(session.end) && timeToMins(other.end) > timeToMins(session.start))) issues.push('This session overlaps another session.');
+      if (timed && (day.breaks || []).some(item => item.start && item.end && timeToMins(item.start) < timeToMins(session.end) && timeToMins(item.end) > timeToMins(session.start))) issues.push('This session overlaps a Dayplanner break.');
       const available = timed ? timeToMins(session.end) - timeToMins(session.start) : null;
       const scheduled = session.entries || [];
       if (scheduled.some(entry => entry.timing === 'fixed' && (!entry.time || (timed && (entry.time < session.start || entry.time >= session.end))))) issues.push('Check fixed activity start times.');
@@ -29181,37 +29197,116 @@ See you soon!
       };
     }
 
-    function fillCallbackDay(record, day) {
+    function callbackTimelineName(session) {
+      const role = characters.find(item => item.id === session.roleId)?.name || session.roleName;
+      const name = role ? callbackRoleLabel(session.name, role) : session.name || callbackSessionTypes[session.type];
+      return session.groupSize ? `${name} · Group ${session.groupIndex + 1}` : name;
+    }
+
+    const callbackFixed = session => session.locked || session.type === 'break' ||
+      Boolean(session.entries?.some(entry => entry.timing === 'fixed'));
+
+    // Rotate the calls between two positions, keeping the gaps between positions intact.
+    function callbackMovePlan(day, session, target, minute) {
+      const ordered = callbackSessions(day).filter(item => item.start && item.end > item.start)
+        .sort((a, b) => a.start.localeCompare(b.start));
+      const from = ordered.indexOf(session);
+      const to = ordered.indexOf(target);
+      if (from < 0 || target === session || callbackFixed(session)) return null;
+      const slots = target ? ordered.slice(Math.min(from, to), Math.max(from, to) + 1) : [session];
+      if (slots.some(callbackFixed)) return null;
+      const items = slots.slice();
+      items.splice(items.indexOf(session), 1);
+      items.splice(to > from ? items.length : 0, 0, session);
+      let cursor = target ? timeToMins(slots[0].start) : minute;
+      const moves = items.map((item, index) => {
+        const start = cursor;
+        const end = start + timeToMins(item.end) - timeToMins(item.start);
+        if (slots[index + 1]) cursor = end + timeToMins(slots[index + 1].start) - timeToMins(slots[index].end);
+        return { item, start, end };
+      });
+      const obstacles = [...ordered.filter(item => !slots.includes(item)), ...(day.breaks || [])];
+      if (moves.some(({ start, end }, i) => start < timeToMins(day.start) || end > timeToMins(day.end) ||
+        (i && start < moves[i - 1].end) || obstacles.some(item => item.start && item.end &&
+          windowsOverlap([start, end], [timeToMins(item.start), timeToMins(item.end)])))) return null;
+      return moves;
+    }
+
+    // Delay only sessions displaced by a new break. Never move a fixed activity.
+    function callbackBreakPlan(day, breaks) {
+      const sessions = callbackSessions(day).filter(item => item.start && item.end > item.start)
+        .sort((a, b) => a.start.localeCompare(b.start));
+      const windows = auditionBreakWindows(breaks, timeToMins(day.start), timeToMins(day.end));
+      const moves = [];
+      let cursor = 0;
+      for (const item of sessions) {
+        const original = timeToMins(item.start);
+        const length = timeToMins(item.end) - original;
+        let start = Math.max(original, cursor);
+        for (const [from, until] of windows) {
+          if (start < until && start + length > from) start = until;
+        }
+        cursor = start + length;
+        if (start === original) continue;
+        if (callbackFixed(item) || cursor > timeToMins(day.end)) return null;
+        moves.push({ item, start, end: cursor });
+      }
+      return moves;
+    }
+
+    function applyCallbackMoves(moves) {
+      for (const { item, start, end } of moves) {
+        item.start = auditionSlotClock(start).slice(0, 5);
+        item.end = auditionSlotClock(end).slice(0, 5);
+      }
+    }
+
+    const callbackPlansSeen = new WeakMap();
+
+    function fillCallbackDay(record, day, { automatic = false, callId, start } = {}) {
       const { available, gaps } = callbackDayBudget(day);
       if (!available) return 0;
       const sessions = callbackSessions(day);
       const candidates = unscheduledCallbackCalls(record, day).flatMap(call => {
+        if (callId && call.id !== callId) return [];
+        if (!callbackCallReady(call) || (automatic && (day.unscheduledCallIds?.includes(call.id) ||
+          sessions.some(item => item.callId === call.id && !item.start && !item.end)))) return [];
         if (callbackGroupPlan(call)) return pendingCallbackGroups(record, day, call)
           .map(group => ({ call, group, minutes: group.minutes }));
         if (call.type === 'individual') return [{
           call, minutes: Number(call.appointmentMinutes), appointments: pendingIndividualAppointments(record, call),
         }].filter(item => item.appointments);
         return [{ call, minutes: callbackCallMinutes(call) }];
-      }).filter(item => item.minutes).sort((a, b) => b.minutes - a.minutes);
+      }).filter(item => item.minutes > 0);
+      if (start != null) {
+        const length = candidates.reduce((sum, item) => sum + item.minutes * (item.appointments ?? 1), 0);
+        if (!gaps.some(([from, to]) => from <= start && start + length <= to)) return 0;
+        gaps.splice(0, gaps.length, [start, start + length]);
+      }
       let added = 0;
+      let earliest = 0;
       for (const { call, group, minutes, appointments = 1 } of candidates) {
         let remaining = appointments;
         for (const gap of gaps) {
+          if (gap[0] < earliest) continue;
           const count = Math.min(remaining, Math.floor((gap[1] - gap[0]) / minutes));
           if (!count) continue;
           const existing = sessions.find(session => session.callId === call.id &&
             (session.groupIndex === group?.index || (group?.index === 0 && session.groupIndex === undefined)) &&
             !session.start && !session.end && !session.locked);
           const session = existing || callbackSessionFromCall(call, group);
+          if (!existing && callbackIsActivityCall(call)) session.name = callbackCallLabel(call, callbackActivities(record));
           if (callbackIsRoleCall(call)) Object.assign(session, callbackRoleSessionFields(call));
           if (callbackIsStaggered(call)) session.attendance = structuredClone(call.attendance || []);
           if (call.type === 'shared') session.minutes = call.appointmentMinutes;
           if (call.type === 'individual') Object.assign(session, { minutes: call.appointmentMinutes, gap: '0' });
           if (group) Object.assign(session, { groupIndex: group.index, groupSize: group.size });
-          session.start = auditionSlotClock(gap[0]);
+          session.start = auditionSlotClock(gap[0]).slice(0, 5);
           gap[0] += minutes * count;
-          session.end = auditionSlotClock(gap[0]);
+          session.end = auditionSlotClock(gap[0]).slice(0, 5);
+          earliest = gap[0];
           if (!existing) sessions.push(session);
+          if (day.unscheduledCallIds) day.unscheduledCallIds = day.unscheduledCallIds.filter(id => id !== call.id);
           added++;
           remaining -= count;
           if (!remaining) break;
@@ -29477,7 +29572,8 @@ See you soon!
           const checked = (root.isConnected ? root : document).querySelector(selector);
           if (checked && key === 'callActivity') checked.closest('[data-callback-call]').open = true;
           checked?.focus({ preventScroll: true });
-        } else if (input.matches('select') || key === 'repeat' || key === 'locked') refresh();
+        } else if (input.matches('select') || key === 'repeat' || key === 'locked' ||
+          (day && session && ['start', 'end', 'name'].includes(key))) refresh();
         else if (day) {
           root.querySelector('[data-callback-recalculate]').hidden = false;
           root.querySelector('[data-callback-budget]').outerHTML = callbackBudgetMarkup(record, day);
@@ -29638,6 +29734,18 @@ See you soon!
           }
           return;
         }
+        if (kind === 'session' && item?.start && item.end && ['up', 'down'].includes(action)) {
+          const ordered = sessions.filter(entry => entry.start && entry.end > entry.start)
+            .sort((a, b) => a.start.localeCompare(b.start));
+          const target = ordered[ordered.indexOf(item) + (action === 'up' ? -1 : 1)];
+          if (!target) return;
+          const moves = callbackMovePlan(day, item, target);
+          if (!moves) return showToast('This move conflicts with a break or a fixed call.');
+          applyCallbackMoves(moves);
+          save(record);
+          refresh();
+          return;
+        }
         const removedCallIndex = action === 'remove' && kind === 'call' ? list.indexOf(item) : -1;
         if (action === 'add' || action === 'create' || action === 'start' || action === 'schedule') {
           if (kind === 'call' && action === 'start') {
@@ -29667,6 +29775,9 @@ See you soon!
             if (kind === 'activity' && (calls.some(call => call.activityIds?.includes(item.id)) || ensureDays(record).some(date => callbackSessions(date).some(block => block.entries.some(entry => entry.activity === item.id))))) {
               showToast('Remove this activity from calls and the running order before deleting it.', true);
               return;
+            }
+            if (kind === 'session' && item.callId) {
+              day.unscheduledCallIds = [...new Set([...(day.unscheduledCallIds || []), item.callId])];
             }
             list.splice(index, 1);
           }
@@ -29742,7 +29853,17 @@ See you soon!
       const dates = [...byDate.keys()].sort((a, b) => a && b ? a.localeCompare(b) : Number(!a) - Number(!b));
       if (!byDate.has(state.plannerDate)) setDayplannerDate(dates[0]);
       const sameDate = previousDate === state.plannerDate;
-      const lanes = dayplannerLanes(byDate.get(state.plannerDate), comparison);
+      const entries = byDate.get(state.plannerDate);
+      for (const { record, index } of entries) {
+        if (record.type !== 'callback' || usesTimeSlots(record) || !state.plannerDate) continue;
+        const day = ensureDays(record)[index];
+        // Zoom, Undo, and manual session edits must never trigger another automatic fill.
+        const plan = JSON.stringify([day.date, day.start, day.end, callbackCalls(record)]);
+        if (callbackPlansSeen.get(day) === plan) continue;
+        callbackPlansSeen.set(day, plan);
+        if (fillCallbackDay(record, day, { automatic: true })) save(record);
+      }
+      const lanes = dayplannerLanes(entries, comparison);
       const displayColumns = dayplannerColumns(lanes);
       const active = lanes.find(lane => lane.id === state.plannerLane) || lanes[0];
       state.plannerLane = active.id;
@@ -29814,6 +29935,25 @@ See you soon!
             <div class="ap-setup-dayplanner-days" role="group" aria-label="Audition day">
               ${dates.map(date => dayplannerDateButton(date, byDate.get(date), date === state.plannerDate)).join('')}
             </div>
+            ${lanes.filter(lane => lane.record.type === 'callback' && !usesTimeSlots(lane.record)).map(lane => {
+              const { record, day } = lane;
+              const { available, free } = callbackDayBudget(day);
+              const pending = unscheduledCallbackCalls(record, day);
+              const calls = lane.events.filter(event => event.session && event.session.type !== 'break');
+              const minutes = calls.reduce((sum, event) => sum + event.end - event.start, 0);
+              return `<div class="callback-timeline-summary" style="--callback-accent:${lane.accent}">
+                <strong>${e(lane.label)} · ${calls.length} ${calls.length === 1 ? 'call' : 'calls'}</strong>
+                <span>${available ? callbackDurationLabel(minutes) + ' scheduled · ' + callbackDurationLabel(free) + ' free' : 'Add callback hours'}</span>
+                ${calls.length ? '<span>Drag calls to reorder or select one to edit.</span>' : ''}
+                ${pending.length ? `<strong>Unscheduled (${pending.length})</strong>${pending.map(call => {
+                  const duration = pendingCallbackMinutes(record, day, call);
+                  const label = e(callbackCallLabel(call, callbackActivities(record)));
+                  return duration && callbackCallReady(call)
+                    ? `<button type="button" data-pending-callback="${e(call.id)}" data-lane="${e(lane.id)}" title="Drag to a free time or select to schedule">${label} · ${callbackDurationLabel(duration)}</button>`
+                    : `<span>${label} · ${callbackCallReady(call) ? 'Add duration' : 'Check call settings'}</span>`;
+                }).join('')}<button type="button" data-fill-callback="${e(lane.id)}">Fill the day</button>` : ''}
+              </div>`;
+            }).join('')}
             <div class="ap-setup-dayplanner-sticky">
               ${timelineMarkup.heading}
             </div>
@@ -29859,7 +29999,14 @@ See you soon!
           const open = [...group.querySelectorAll('details')].map((details, order) => details.open ? order : -1);
           group.innerHTML = callbackPlanner(record, day);
           group.querySelectorAll('details').forEach((details, order) => { details.open = open.includes(order); });
-          bindCallbackPlan(group, record, day, refresh);
+          bindCallbackPlan(group, record, day, () => {
+            const expanded = [...group.querySelectorAll('details[data-callback-session][open]')].map(node => node.dataset.callbackSession);
+            render();
+            for (const id of expanded) {
+              const detail = host.querySelector(`[data-callback-session="${CSS.escape(id)}"]`);
+              if (detail) detail.open = true;
+            }
+          });
         };
         refresh();
         if (!characters.length || !materialFilesLoadedOnce) {
@@ -30033,6 +30180,83 @@ See you soon!
           }, { signal });
         };
       };
+      for (const button of host.querySelectorAll('[data-pending-callback]')) {
+        const lane = lanes.find(item => item.id === button.dataset.lane);
+        const { day, record } = lane;
+        const callId = button.dataset.pendingCallback;
+        const call = callbackScheduledCalls(record).find(item => item.id === callId);
+        const length = pendingCallbackMinutes(record, day, call);
+        const column = displayColumns.findIndex(item => item.lanes.includes(lane)) + 1;
+        const place = start => {
+          if (!fillCallbackDay(record, day, { callId, start })) return showToast('Choose a gap long enough for this call.');
+          save(record);
+          render();
+        };
+        button.onclick = () => place();
+        bindDrag(button, () => ({
+          preview(x, y) {
+            const start = snap(minuteAt(y));
+            const invalid = !callbackDayBudget(day).gaps.some(([from, to]) => from <= start && start + length <= to);
+            showPlacement(start, length, invalid ? 'Unavailable' : BTSFormatTimeRange(auditionSlotClock(start), auditionSlotClock(start + length)), column, { invalid });
+          },
+          drop(x, y) { place(snap(minuteAt(y))); },
+        }));
+      }
+      for (const button of host.querySelectorAll('[data-fill-callback]')) {
+        const lane = lanes.find(item => item.id === button.dataset.fillCallback);
+        button.onclick = () => {
+          if (!fillCallbackDay(lane.record, lane.day)) return showToast('Check the call durations and the gaps in the day.');
+          save(lane.record);
+          render();
+        };
+      }
+      for (const button of host.querySelectorAll('[data-planner-callback]')) {
+        const event = selectableEvents.get(button.dataset.plannerCallback);
+        const { day, record, session } = event;
+        const lane = lanes.find(item => item.id === event.lane);
+        const column = displayColumns.findIndex(item => item.lanes.includes(lane)) + 1;
+        button.onclick = () => {
+          const detail = host.querySelector(`[data-callback-session="${CSS.escape(session.id)}"]`);
+          if (!detail) return;
+          detail.open = true;
+          detail.querySelector('summary').focus({ preventScroll: true });
+          detail.scrollIntoView({ block: 'center' });
+        };
+        if (callbackFixed(session)) continue;
+        const apply = moves => {
+          if (!moves) return showToast('Choose a free time or move within the same block of calls.');
+          const remember = recordUndo([lane]);
+          applyCallbackMoves(moves);
+          remember();
+          save(record);
+          render();
+          focus(`[data-planner-callback$="-session-${CSS.escape(session.id)}"]`);
+        };
+        button.onkeydown = key => {
+          if (!key.shiftKey || !['ArrowUp', 'ArrowDown'].includes(key.key)) return;
+          key.preventDefault();
+          const ordered = lane.events.filter(item => item.session).sort((a, b) => a.start - b.start);
+          const target = ordered[ordered.indexOf(event) + (key.key === 'ArrowUp' ? -1 : 1)];
+          if (target) apply(callbackMovePlan(day, session, target.session));
+        };
+        bindDrag(button, pointer => {
+          const offset = minuteAt(pointer.clientY) - event.start;
+          const plan = y => {
+            const minute = minuteAt(y);
+            const target = lane.events.find(item => item.session && item.start <= minute && minute < item.end);
+            return callbackMovePlan(day, session, target?.session, snap(minute - offset));
+          };
+          return {
+            preview(x, y) {
+              const move = plan(y)?.find(item => item.item === session);
+              showPlacement(move?.start ?? snap(minuteAt(y) - offset), event.end - event.start,
+                move ? BTSFormatTimeRange(auditionSlotClock(move.start), auditionSlotClock(move.end)) : 'Unavailable',
+                column, { invalid: !move });
+            },
+            drop(x, y) { apply(plan(y)); },
+          };
+        });
+      }
       const undoButton = stickyHeader.querySelector('[data-planner-undo]');
       if (canUndo) undoButton.onclick = () => {
         const currentBookings = auditionSlotBookingCounts(null);
@@ -30046,7 +30270,7 @@ See you soon!
           return;
         }
         for (const [index, { day }] of undo.changes.entries()) {
-          for (const key of ['end', 'slotStarts', 'slotOverrides', 'breaks']) {
+          for (const key of ['end', 'slotStarts', 'slotOverrides', 'breaks', 'callbackSessions']) {
             if (Object.hasOwn(restored[index], key)) day[key] = restored[index][key];
             else delete day[key];
           }
@@ -30268,6 +30492,15 @@ See you soon!
         const currentBookings = auditionSlotBookingCounts(null);
         for (const { lane, breaks, released = [] } of changes) {
           const { record, day, slots, name } = lane;
+          if (record.type === 'callback' && !usesTimeSlots(record)) {
+            const moves = callbackBreakPlan(day, breaks);
+            if (!moves) {
+              status.textContent = 'This break would move a fixed call or extend the callback hours. Choose another time.';
+              return false;
+            }
+            plans.push({ record, day, breaks, moves });
+            continue;
+          }
           if (!usesTimeSlots(record)) {
             plans.push({ record, day, breaks });
             continue;
@@ -30321,7 +30554,8 @@ See you soon!
           plans.push({ record, day, breaks, slotStarts: retainedStarts, overrides });
         }
         const remember = recordUndo(plans);
-        for (const { day, breaks, slotStarts, overrides } of plans) {
+        for (const { day, breaks, slotStarts, overrides, moves } of plans) {
+          if (moves) applyCallbackMoves(moves);
           day.breaks = breaks;
           if (slotStarts) {
             day.slotStarts = slotStarts;
