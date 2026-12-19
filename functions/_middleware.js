@@ -1094,9 +1094,15 @@ async function withProductionFeatureCheck(response, required) {
 }
 const SITE_TIME_FORMATTER = '<script src="/ASSETS/scripts/time-format.js?v=20261128-root-time-format-v2"></script>';
 const PRODUCTION_PAGE_LAYOUT = '<link rel="stylesheet" href="/ASSETS/styles/production-page-layout.css?v=20261130-floating-audition-status">';
+const SITE_ICONS = `<link rel="icon" type="image/png" sizes="64x64" href="/ASSETS/Images/LogoBrand/favicon-64.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/ASSETS/Images/LogoBrand/favicon-32.png">`;
+
 async function withSiteTimeFormatter(response, method='GET', productionLayout = false) {
   if(method==='HEAD' || !response.headers.get('content-type')?.toLowerCase().includes('text/html')) return response;
-  const source = await response.clone().text();
+  const original = await response.clone().text();
+  const source = /<link\b[^>]*\brel=["'](?:shortcut )?icon["']/i.test(original)
+    ? original
+    : original.replace(/<head\b[^>]*>/i, head => head + SITE_ICONS);
   const html = productionLayout ? source.replace(/<\/head>/i, end => PRODUCTION_PAGE_LAYOUT + end) : source;
   const existingFormatter = /<script\b[^>]*\bsrc=(['"])[^'"]*\/ASSETS\/scripts\/time-format\.js(?:\?[^'"]*)?\1[^>]*>\s*<\/script>/i;
   if(existingFormatter.test(html)) {
